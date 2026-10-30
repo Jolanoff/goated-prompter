@@ -52,6 +52,13 @@ class ProcessManagerTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_the_projector_stays_on_the_gpu_unless_the_setting_moves_it(self):
+        self.assertNotIn("--no-mmproj-offload", self.config.command())
+        moved = replace(self.config, mmproj_on_cpu=True)
+        self.assertIn("--no-mmproj-offload", moved.command())
+        self.assertNotEqual(moved.compatibility_key, self.config.compatibility_key)
+        self.assertNotIn("--no-mmproj-offload", replace(moved, mmproj_path=None).command())
+
     def test_latest_acquire_retention_wins_in_both_directions(self):
         for first, latest in ((True, False), (False, True)):
             with self.subTest(first=first):

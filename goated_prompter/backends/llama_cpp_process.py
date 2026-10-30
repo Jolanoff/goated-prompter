@@ -175,6 +175,7 @@ class LlamaCppLaunchConfig:
     temperature: float
     alias: str
     requested_model: str
+    mmproj_on_cpu: bool = False
 
     @classmethod
     def from_mapping(cls, settings):
@@ -222,6 +223,7 @@ class LlamaCppLaunchConfig:
             temperature=_bounded_float(settings.get("temperature", 0.3), "temperature", 0, 2),
             alias=str(settings.get("alias") or "goated-prompter-vlm").strip(),
             requested_model=str(settings.get("requested_model") or model_path.name).strip(),
+            mmproj_on_cpu=as_bool(settings.get("mmproj_on_cpu", False)),
         )
 
     @property
@@ -229,7 +231,7 @@ class LlamaCppLaunchConfig:
         return (
             str(self.executable), str(self.model_path), str(self.mmproj_path), self.host,
             self.port, self.context_size, self.image_min_tokens, self.gpu_layers,
-            self.reasoning, self.alias,
+            self.reasoning, self.alias, self.mmproj_on_cpu,
         )
 
     @property
@@ -238,7 +240,7 @@ class LlamaCppLaunchConfig:
         return (
             str(self.executable), str(self.model_path), str(self.mmproj_path), self.host,
             self.context_size, self.image_min_tokens, self.gpu_layers,
-            self.reasoning, self.alias,
+            self.reasoning, self.alias, self.mmproj_on_cpu,
         )
 
     @property
@@ -252,7 +254,10 @@ class LlamaCppLaunchConfig:
         return f"http://{bracketed}:{self.port}"
 
     def command(self):
-        vision = ["--mmproj", str(self.mmproj_path), "--image-min-tokens", str(self.image_min_tokens)] if self.supports_vision else []
+        vision = ["--mmproj", str(self.mmproj_path), "--image-min-tokens", str(self.image_min_tokens),
+                  # Frees the projector's VRAM for the model's weights, for a model that does not fit with it; reading
+                  # an image gets slower.
+                  *(["--no-mmproj-offload"] if self.mmproj_on_cpu else [])] if self.supports_vision else []
         return [
             str(self.executable),
             "--model", str(self.model_path),
