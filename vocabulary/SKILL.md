@@ -139,8 +139,9 @@ B and C lifting A between them, A's arms around their shoulders
    Objects & Props packs supply the actual thing for each image, so a new prop never needs a changed act.
 4. **Everyday words** for the act, the position and the body parts, the ones people use and image models know;
    never rewrite an act into how the bodies fit together. The final prompt keeps them. Say an act done with a mouth
-   from the person whose mouth it is ("A kissing B's hand"): said from the other person, image models draw two faces
-   meeting.
+   from the person whose mouth it is ("A kissing B's hand"), and so is something landing on a face or tongue ("A
+   catching a raindrop on A's tongue"): said from the other person, image models draw two faces meeting. A mouth does
+   one act at a time; two in a row are joined with "then".
 5. **One cast size per pack or group**: set `"people"` on the pack (a Threesome pack, a Couple pack), or on a group
    when one pack holds several sizes (solo drills and partner sparring), not on each entry. A pack that already mixes
    cast sizes keeps its file, so saved selections still find it: `"people"` on the pack for the most common size and
@@ -156,9 +157,31 @@ B and C lifting A between them, A's arms around their shoulders
 7. **Say which hand holds a thing the act uses.** When someone moves, pushes, pulls or strikes with something they
    hold, write "with one hand" ("B brushing A's hair with a comb in one hand"); a hand the entry leaves out
    gets placed somewhere else, and the thing then moves on its own.
+8. **Give everyone a support and a place.** Say where A is and how each other person holds their own weight
+   relative to A, unless the position's name fixes both. Work it out from A's pose:
+
+   | A is | the one reaching A's face or head |
+   | --- | --- |
+   | kneeling | standing in front of A |
+   | on all fours | kneeling upright in front of A's face |
+   | on A's back, head over the edge of a bed or table | standing at that edge, at A's head |
+   | on A's back | kneeling beside A's head |
+   | tied to a chair | standing in front of the chair |
+   | held or strapped face down | standing at A's head |
+   | bent over | standing in front of A |
+
+   Left out, the scene writer guesses: two people kneeling at one height, or one lying flat on the other.
+   Two people doing the same thing to A share one place ("B and C standing in front of A").
+9. **A detail that moves a limb places the other body too.** A position name leaves the bodies open, and the scene
+   writer fills them with the most common version. When a detail raises, spreads or holds a limb, also say the
+   support it needs ("B holding A's ankles apart, kneeling upright between A's raised legs, A on A's back"). Otherwise
+   B is drawn lying flat and the detail has nowhere to go.
+10. **Every clause names who does it.** A clause without a person belongs to the line's first person. So after an act
+    said from A, write "B holding A's head", never ", holding A's head".
 
 Check each line before keeping it: in A's position, can B and C reach what the act says, with their own weight
-supported? Older entries written with "one person" and "the other person" keep working.
+supported, and does every limb a detail moves still fit that position? Older entries written with "one person" and
+"the other person" keep working.
 
 - Name people in other categories "the person" (solo) or "a group", never a gender: the scene writer replaces them
   with the scene's characters and their gender. Surfaces in an entry ("on the floor", "over a table") are examples it
