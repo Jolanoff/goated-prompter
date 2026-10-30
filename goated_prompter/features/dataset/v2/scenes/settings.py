@@ -45,6 +45,15 @@ FIELDS = SECTIONS
 
 
 MAX_FIELD = 2000
+# A Qwen model can loop on a phrase inside a field until the field's cap ends it, then loop again in the next one: a live
+# 8B set wrote 2000 characters per field, spent the whole answer's limit in image 2 and lost every image. A phrase that
+# changes field by field never reaches the repetition detector's share of the answer. So Qwen scenes get a repeat
+# penalty from the first attempt and caps that keep one image inside its share of the answer; a person's short details
+# take QWEN_DETAIL_CAP. An entry is copied word for word, so it keeps MAX_FIELD.
+QWEN_REPEAT_PENALTY = 1.1
+QWEN_DETAIL_CAP = 120
+QWEN_FIELD_CAPS = {"expression": 250, "genitals": 150, "actions": 400, "position": 300, "extras": 400, "space": 400,
+                   "camera": 600, "entry": MAX_FIELD}
 
 
 EARLIER = 25  # every earlier image of a run (25 is the largest amount)

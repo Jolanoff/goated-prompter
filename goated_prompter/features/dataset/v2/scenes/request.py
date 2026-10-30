@@ -19,7 +19,8 @@ from .clothing import CLOTHING
 from .props import OBJECTS
 from .entries import entry_cap
 from .settings import (ADULT_SUBJECT_FIELDS, EFFECTS, EXPRESSIONS, FACES, FIELDS, KNOWN_SUBJECT_FIELDS, LIGHTING,
-                       MAX_FIELD, MOOD, NONHUMAN_SUBJECT_FIELDS, SHOWS, SUBJECT_FIELDS)
+                       MAX_FIELD, MOOD, NONHUMAN_SUBJECT_FIELDS, QWEN_DETAIL_CAP, QWEN_FIELD_CAPS, QWEN_REPEAT_PENALTY, SHOWS,
+                       SUBJECT_FIELDS)
 from .texts import (ARRANGEMENT_RULE, ASPECT_RULE, CAMERA_RULE, COMPOSE_SYSTEM, CONSISTENCY_RULE, DEALT_FRAME_RULE,
                     COMPOSED_RULE, DETAILS_RULE, EFFECTS_RULE, ENTRY_RULE, FACE_RULE, FRAME_RULE, GUIDED_RULE,
                     LABELS_RULE, LIGHT_RULE, LOOK_RULE, MOOD_RULE, NO_COLOR_RULE, NEEDED_RULES, NO_PEOPLE_RULE,
@@ -206,12 +207,15 @@ def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", ent
     the SELECTED VOCABULARY section ("" for none); entry_cap: set when scenes name their Actions & Poses entry;
     placed: the images need objects of the user's selected packs that the request does not name."""
     labels = _labels(brief)
-    text = {"type": "string", "maxLength": MAX_FIELD}
+    qwen = brief["_family"] == "qwen"
+
+    def text(field):
+        return {"type": "string", "maxLength": QWEN_FIELD_CAPS.get(field, QWEN_DETAIL_CAP) if qwen else MAX_FIELD}
 
     def person(label):
         fields = subject_fields(brief, label)
         return {"type": "object", "additionalProperties": False, "required": list(fields),
-                "properties": {field: text for field in fields}}
+                "properties": {field: text(field) for field in fields}}
     subjects = {"type": "object", "additionalProperties": False, "required": labels,
                 "properties": {label: person(label) for label in labels}}
     framed = {"type": "object", "additionalProperties": False, "required": ["shows", "face"],
@@ -220,8 +224,8 @@ def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", ent
              "properties": {label: framed for label in labels}}
     fields = [*FIELDS, *(["frame"] if known_labels(brief) else []), *(["entry"] if entry_cap else [])]
     item = {"type": "object", "additionalProperties": False, "required": fields,
-            "properties": {field: subjects if field == "subjects" else frame if field == "frame" else _keyed(labels, text)
-                           if field == "position" else text for field in fields}}
+            "properties": {field: subjects if field == "subjects" else frame if field == "frame"
+                           else _keyed(labels, text(field)) if field == "position" else text(field) for field in fields}}
     count = len(images)
     schema = {"type": "object", "additionalProperties": False, "required": ["scenes"],
               "properties": {"scenes": {"type": "array", "minItems": count, "maxItems": count, "items": item}}}
@@ -244,6 +248,7 @@ def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", ent
                              stream_character_limit=per_image * 4 * count,
                              repetition_protected_terms=tuple([*labels, *FIELDS, *SUBJECT_FIELDS, *ADULT_SUBJECT_FIELDS]),
                              temperature=creativity_temperature(creativity, scene=True), top_p=.95,
+                             repeat_penalty=QWEN_REPEAT_PENALTY if qwen else None,
                              json_output=True, json_schema=schema, seed=brief["input"].get("seed"))
 
 
