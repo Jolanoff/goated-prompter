@@ -424,6 +424,16 @@ class RolesShownNotTold(unittest.TestCase):
                          {"guard": "the man with pale skin and short dark hair",
                           "prisoner": "the man with pale skin and long blond hair"})
 
+    def test_labels_that_share_a_word_get_their_own_look(self):
+        brief = {"characters": [{"label": "man", "gender": "male"}, {"label": "another man", "gender": "male"}],
+                 "settings": {"creativity": "Balanced"}, "consistency": {}}
+        scene = {"subjects": {"man": {"skin": "tan"}, "another man": {"skin": "pale"}}}
+        self.assertEqual(prompts.anchors(scene, brief), {"man": "the man with tan skin", "another man": "the man with pale skin"})
+        self.assertEqual(prompts.name_people("man kneels before another man's chair", brief, scene),
+                         "the man with tan skin kneels before the man with pale skin's chair")
+        anima = {**brief, "settings": {"creativity": "Balanced", "target": "Anima"}}
+        self.assertEqual(prompts.anchors(scene, anima), {})
+
     def test_named_known_or_triggered_people_keep_their_name(self):
         brief = {"characters": [{"label": "Mara", "gender": "female"}, {"label": "guard", "gender": "male", "triggers": [1]}],
                  "settings": {"creativity": "Dice"}}

@@ -31,6 +31,7 @@ from ....options.targets import canonical_target
 from ....output_repetition import anima_tag_key
 from ....prompt_library import pick_references
 from ....workflow_output import ideogram_json
+from ...vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
 from .safety import adult_text, explicit_text
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
@@ -129,15 +130,21 @@ def anchors(scene, brief):
     from .scenes import varied_labels
     varied, people = varied_labels(brief), {}
     shown = (brief.get("settings") or {}).get("creativity") in SHOWN_ROLES
+    # Labels that share a word ("man", "another man") tell nobody apart: a live prompt called both "the man". Anima's
+    # prose and tags keep the labels: named by a look, a live Anima writer took the look as said and dropped the rest.
+    said = [set(content_words(person["label"])) for person in brief["characters"]]
+    tagged = canonical_target((brief.get("settings") or {}).get("target") or "Generic") == "Anima"
+    alike = set() if tagged else {person["label"] for person, words in zip(brief["characters"], said)
+                                  if sum(bool(words & other) for other in said) > 1}
     # Written as words, never in brackets or with commas: brackets weigh tags in tag-based targets and commas split a
     # tag line, so an anchor reads the same in prose and in a tag line.
     plain = lambda value: re.sub(r"\s*[,;()\[\]]+\s*", " ", str(value or "")).strip()
     for person in brief["characters"]:
         found = re.fullmatch(r"(.+?)\s+(\d+)", person["label"].strip())
         look = (scene.get("subjects") or {}).get(person["label"]) or {}
-        if person["label"] not in varied or not (found or shown):
+        if person["label"] not in varied or not (found or shown or person["label"] in alike):
             continue
-        noun = _NOUN.get(stated_gender(person)) if shown and is_human(person) else None
+        noun = _NOUN.get(stated_gender(person)) if (shown or person["label"] in alike) and is_human(person) else None
         noun = noun or (found[1] if found else person["label"])
         hair = plain(look.get("hair"))
         hair = hair if not hair or re.search(r"\bhair\b", hair) else f"{hair} hair"
@@ -162,12 +169,14 @@ def anchors(scene, brief):
 def name_people(text, brief, scene):
     """The text with every anchored label replaced by its person's look anchor in this scene (anchors), and any
     numbered label without one by its ordinal (unlabel). Quoted words (text written on something) stay as they are."""
-    found = anchors(scene, brief)
+    found = {label.casefold(): anchor for label, anchor in anchors(scene, brief).items()}
     parts = re.split(r'("[^"]*"|“[^”]*”)', text)
-    for index in range(0, len(parts), 2):
-        for label, anchor in found.items():
-            parts[index] = re.sub(r"\b(?:(?:the|a|an|his|her|their|its)\s+)?" + re.escape(label) + r"\b",
-                                  lambda _match: anchor, parts[index], flags=re.IGNORECASE)
+    if found:
+        # One pass, longest label first: "another man" is one person, and a written anchor is never read as a label.
+        labels = "|".join(map(re.escape, sorted(found, key=len, reverse=True)))
+        pattern = re.compile(r"\b(?:(?:the|a|an|his|her|their|its)\s+)?(" + labels + r")\b", re.IGNORECASE)
+        for index in range(0, len(parts), 2):
+            parts[index] = pattern.sub(lambda match: found[match[1].casefold()], parts[index])
     return unlabel("".join(parts), brief)
 
 

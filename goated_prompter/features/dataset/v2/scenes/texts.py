@@ -19,21 +19,23 @@ POSITION = """one entry per character label, as ONE PHYSICAL MOMENT 2 says. In a
   is {{}}.
   """
 EXTRAS = """only visible details: first what each person wears (garment, colour, material; nothing over a body part the
-  act uses) or that they are bare; a character that wears no clothes by nature (an animal, most creatures) gets no
+  act uses) or that they are bare, naming each person; a character that wears no clothes by nature (an animal, most creatures) gets no
   clothing words at all, neither a garment nor bare, only what the request gives it, then
   the light source and where it falls, then the props and signs that make the request's abstract words visible
   (saying whose each one is); a mark on someone's body (a tattoo, a scar, a wound, blood) only when the request asks
   for it; a selected Clothing, Lighting or Mood & Tone entry is shown as visible things. Never
   what another field already says (the act, a pose, a hand, the place or what is in it) and no mood or feeling words."""
 SPACE = """the image's dealt place when IMAGES gives one (PLACES), else the place the request keeps, or one specific place a
-  viewer would recognise: what each person stands, sits or
-  lies on, what is directly behind them, and one or two features of this spot the other images do not show (another
+  viewer would recognise: what each person stands, sits, kneels or
+  lies on as their position says, what is directly behind them, and one or two features of this spot the other images do not show (another
   part of the place when the place is themed; the same spot and background in every image when it is locked)."""
 CAMERA = """what the image shows, never as a shot name alone: the viewpoint (side, height, distance), then for each person
   which body parts are inside the frame and visible (a part another body or a surface covers, or one turned away from
-  the viewpoint, is not), which edge of the frame they reach, and what lies in front of and behind them. Every person
-  of the cast is a primary subject: nobody is reduced to a hand, an arm or one body part. Show as much of each as the
-  act needs, head to feet when the pose needs it, and every body part the request asks to show in every image; when
+  the viewpoint, is not), and what lies in front of and behind them. Every person
+  of the cast is a primary subject: nobody is reduced to a hand, an arm or one body part. Every person's head is in the
+  frame, and each shows as much as the camera's shot says and never less than the act needs: in a full shot everyone
+  from the head down to what holds their weight, written that way for each person, and every body part the request
+  asks to show in every image; when
   the arrangement cannot show the act and everyone at once, change the arrangement or the viewpoint instead of
   cropping a person out."""
 
@@ -62,7 +64,9 @@ ONE PHYSICAL MOMENT
 Every fact of a scene is written once, in its own field:
 1. actions says the act: who does what to whom, with the position's name when it has one.
 2. Each position places one person around that act: where that person is in the frame and relative to the others,
-   their pose, which way they face, what holds their weight and what each hand does. A person has two hands and each
+   their pose, which way they face, what holds their weight and what each hand does. Each position names the person
+   that person faces or touches, says where both hands are, and is worded differently from that person's position in
+   every other image: the head, hands and legs differ even when images share a posture. A person has two hands and each
    does one thing; a held thing belongs to one person; a mouth touches someone only where the actions put it. A
    position never repeats the act, and the positions and the actions agree on who does what to whom.
 3. Read all positions together as one physically possible arrangement: everyone the act joins can reach each other, a
@@ -161,8 +165,9 @@ NSFW_RULE = ("- This dataset is adult content: nudity and sex are allowed wherev
              "only when the request, the entry or a selected Clothing entry names it, and never covers a body part "
              "the act uses.\n"
              "- Each person's subjects, except a known character's, also have genitals: only their size and state "
-             "(aroused when the act uses them), never a colour, in everyday words; new with every new look, kept "
-             "only where the look is kept. Where they are is the act's, so a position never places them. Everyone "
+             "(aroused when the act uses them), never a colour, in everyday words, always both and nothing else; the "
+             "size is new with every new look, kept only where the look is kept, and never set by the person's role in "
+             "the act. Where they are is the act's, so a position never places them. Everyone "
              "who takes part is framed at least head to hips.")
 
 
@@ -218,7 +223,8 @@ ENTRY_RULE = """ACTIONS & POSES ENTRY
 Every image in IMAGES names the Actions & Poses entry to build it on ("entry"). The entry is the image's act and
 arrangement and is used as written: its people (letters or placeholders) become this scene's people, chosen from the
 request, with their own pronouns and bodies; the actions copy its words with only its people replaced, and its pose,
-support and furniture stay. Images dealt the same entry share only its act and pose: each still gets its own place,
+support and furniture stay, with every thing it names on the body part it names (lying on the back stays on the back).
+Images dealt the same entry share only its act and pose: each still gets its own place,
 camera, light and props, and new looks for the people who may vary, as different from each other as from any other
 image, unless consistency holds that part. Adapt only the part that conflicts
 with the request, the cast or the kept place: furniture the kept place does not have becomes furniture it has that
@@ -295,7 +301,7 @@ field it belongs to (build, skin, hair, eyes or extras)."""
 # Only when places are dealt (scenes/places.py): the place is the code's, never the writer's choice.
 PLACE_RULE = """PLACES
 Every image in IMAGES names its place ("place"): the scene happens there and nowhere else. space is that place: what
-each person stands, sits or lies on in it, what is directly behind them and one or two of its features. An image that
+each person stands, sits, kneels or lies on in it, as their position says, what is directly behind them and one or two of its features. An image that
 also names a setting ("setting") has its place inside that setting: what is seen through its windows and doors, and
 what it stands in, belongs to the setting. What the
 request puts in the place still stands in it (a thing it names, a surface someone is on); furniture an Actions & Poses
