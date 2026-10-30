@@ -9,7 +9,8 @@ the cast), without those that say what the request rules out (retrieval.without_
 action ("dancing close", "one riding the other"), only the entries that show it stay (retrieval.match: a group's
 trigger words, then the entries that say the action's own words; closeness in meaning alone never finds one); when
 none does, none is dealt and the writer builds the scene from the request, which is never replaced by an unrelated
-entry. When the request leaves the action open, every fitting entry may be dealt.
+entry. When the request leaves the action open, every fitting entry may be dealt. The action's words are read without
+the cast's labels (_without_people), which say who does it and never which act.
 
 The request's act comes before the vocabulary. Understanding gives each separate act with who does it and who it is
 done to or for (the brief's acts). An entry is one interaction of its people. A request with one act is planned as a
@@ -116,6 +117,15 @@ def _with_things(groups, brief):
     return [group for group in kept if group["entries"]]
 
 
+def _without_people(text, brief):
+    """The kept action without the words of the cast's labels: they say who, never which act. Read as a detail the
+    groups do not explain, a live "man" of "man dominated by another man" narrowed 69 entries to 6 by meaning."""
+    people = {word_stem(word) for person in brief["characters"] for word in content_words(person["label"])}
+    kept = [word for word in str(text or "").split()
+            if not (stems := {word_stem(part) for part in content_words(word)}) or not stems <= people]
+    return " ".join(kept) if content_words(" ".join(kept)) else ""
+
+
 def action_plan(brief, groups, embeddings=None):
     """The Actions & Poses groups the images may be dealt, each with only its fitting entries; [] when none fits (see
     the module docstring)."""
@@ -126,7 +136,7 @@ def action_plan(brief, groups, embeddings=None):
     if any(act["to"] for act in acts):
         pool = [kept for group in pool if (kept := {**group, "entries": [
             entry for entry in group["entries"] if distinct_roles(entry, [group["name"], *group["words"]])]})["entries"]]
-    words = kept_words(brief).get("action", "")
+    words = _without_people(kept_words(brief).get("action", ""), brief)
     return _with_things(match(pool, words, embeddings, entry_words=True), brief) if words else pool
 
 

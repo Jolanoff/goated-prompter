@@ -55,6 +55,21 @@ class Actions(unittest.TestCase):
         self.assertEqual([group["name"] for group in found], ["sparring with a partner"], "a pair: the partner drills")
         self.assertEqual(actions.action_plan(brief(1, "sparring"), rows), [], "no solo entry spars")
 
+    def test_the_casts_labels_never_narrow_the_requests_action(self):
+        class NoMeaning:
+            def query(self, text):
+                raise AssertionError(f"nothing left to judge by meaning, asked: {text}")
+
+        rows = groups(*self.POSES)
+        cast = (("man", "human"), ("another man", "human"))
+        found = actions.action_plan(brief(0, "man dancing with another man", others=cast), rows, NoMeaning())
+        self.assertEqual(entries(found), entries(actions.action_plan(brief(0, "dancing", others=cast), rows)))
+        self.assertEqual([group["name"] for group in found], ["dancing"])
+        self.assertEqual(actions._without_people("man's dancing with another man", brief(0, others=cast)),
+                         "dancing with another")
+        self.assertEqual(actions.action_plan(brief(0, "another man", others=cast), rows),
+                         actions.action_plan(brief(0, others=cast), rows), "only people: the action is open")
+
     def test_an_action_no_entry_shows_deals_none(self):
         # The request's act is never replaced by an unrelated entry: the writer builds it from the request.
         self.assertEqual(actions.action_plan(brief(2, "juggling torches"), groups(*self.POSES)), [])
