@@ -25,6 +25,8 @@ import re
 
 from ...builder.service import GoatedPrompterService, PromptValidationError
 from ....backends.recovery import GenerationRecovery, RunawayRecoveryError
+from ....contracts import effective_model_family
+from ....director_profiles import resolve_director_config
 from ....options.targets import canonical_target
 from ....output_repetition import anima_tag_key
 from ....prompt_library import pick_references
@@ -298,12 +300,17 @@ MAX_TAG_WORDS = 8  # a field with more words is a phrase, not an Anima tag
 _BRACKETED = re.compile(r"\[[^\[\]]*\]")
 
 
-def _tag_line(text):
+# A Qwen tag line holds more phrases: a live one with a fifth of them was taken for prose and kept the template's
+# "safe, solo" on a two-person image. Prose is still told apart by its sentence ends.
+QWEN_TAG_SHARE = 0.6
+
+
+def _tag_line(text, share=0.9):
     """Whether text is a comma-separated tag line rather than prose. A few fields that are not tags (a phrase a model
     left among them) do not make it prose: a live tag line with one such phrase kept the model's "2men, solo"."""
     fields = [field.strip() for field in text.split(",") if field.strip()]
     tags = sum(1 <= len(field.split()) <= MAX_TAG_WORDS for field in fields)
-    return (len(fields) >= 2 and "\n" not in text.strip() and tags >= 0.9 * len(fields)
+    return (len(fields) >= 2 and "\n" not in text.strip() and tags >= share * len(fields)
             and not re.search(r"[a-z]{2,}[.!?](?:\s+[A-Z]|\s*$)", text))
 
 
@@ -350,17 +357,22 @@ def scene_shot(scene):
     return min(tags, key=SHOT_TAGS.index) if tags else None
 
 
-def anima_tag_line(prompt, brief, scene=None):
+def anima_tag_line(prompt, brief, scene=None, family=""):
     """An Anima prompt's tag line in Anima's own format: the cast's count tags (the app knows the cast; a model guesses
     them), quality tags first, then one safety tag, then the count tags; spaces instead of underscores (score tags keep
     theirs); no low-quality, unknown score or invented solo tags. With a scene, its framing tag is the one framing tag
     (scene_shot: a model's tighter shot tag would crop the people the scene keeps in frame), and with several people
-    "solo focus" is dropped. Prose is left as written."""
+    "solo focus" is dropped. Prose is left as written. A Qwen model's tag line may hold more phrases (QWEN_TAG_SHARE) and
+    loses an artist tag the brief does not say: live ones filled the template's slot with "@none" or a person's name;
+    the user's own triggers are placed after this."""
     # The tag lines are the leading lines that are tag lines (a model sometimes breaks them over several lines or
     # blocks); everything after them is prose, separated by one blank line as Anima expects.
+    qwen = family == "qwen"
+    said = json.dumps(brief, ensure_ascii=False, default=str).casefold().replace("_", " ") if qwen else ""
     lines = prompt.strip().splitlines()
     count = end = 0
-    while count < len(lines) and (not lines[count].strip() or _tag_line(lines[count].strip().rstrip(","))):
+    while count < len(lines) and (not lines[count].strip() or _tag_line(lines[count].strip().rstrip(","),
+                                                                        QWEN_TAG_SHARE if qwen else 0.9)):
         count += 1
         end = count if lines[count - 1].strip() else end
     count = end
@@ -384,6 +396,8 @@ def anima_tag_line(prompt, brief, scene=None):
             field = after.strip()
         plain = _plain_tag(field).strip("[]").strip()
         if not field or _COUNT_TAG.fullmatch(plain) or _LOW_QUALITY_TAG.fullmatch(plain):
+            continue
+        if qwen and field.startswith("@") and field.casefold().replace("_", " ") not in said:
             continue
         if re.sub(r"^(?:the|a|an)\s+", "", plain, flags=re.IGNORECASE).casefold() in named:
             continue
@@ -616,6 +630,8 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
     Each item is keyed by the scene's slot ("slot", and "index" with the same value), never by its
     position in the list, so a failed earlier image never renumbers a later one."""
     service = GoatedPrompterService(config, checkpoint=checkpoint)
+    effective, profile = resolve_director_config(config, request)
+    family = effective_model_family(request, profile, effective)
     known = frozenset(person["label"] for person in brief["characters"] if person.get("known") is True)
     # The raw request and "fixed" are sentences the scene already carries: shown again, the model pastes them into the
     # prompt as content. The people, rules and must/avoid stay, since a drifted scene could lose them.
@@ -669,7 +685,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact.
         prompt = plain_names(prompt, brief, scene)
         if canonical_target(brief["settings"]["target"]) == "Anima":
-            prompt = anima_tag_line(prompt, brief, scene)
+            prompt = anima_tag_line(prompt, brief, scene, family)
         prompt = place_triggers(prompt, brief)
         problem = trigger_problem(prompt, brief) or (meaning[0] if meaning and meaning[1] else None)
         recovery.finish("succeeded" if not problem else "failed")

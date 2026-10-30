@@ -448,6 +448,22 @@ class AnimaTagLine(unittest.TestCase):
                                       "night\n\nProse.", self.cast)
         self.assertEqual(line, "masterpiece, 1boy, 1girl, throne room, kneeling, candles, banners, night\n\nProse.")
 
+    def test_a_qwen_tag_line_with_more_phrases_still_gets_the_casts_tags(self):
+        phrases = ", ".join(f"the knight standing near the old stone throne number {word} today" for word in ("one", "two"))
+        raw = f"high quality, safe, solo, kneeling, throne room, candles, banners, night, {phrases}\n\nProse."
+        self.assertEqual(prompts.anima_tag_line(raw, self.cast, family="qwen"),
+                         "high quality, safe, 1boy, 1girl, kneeling, throne room, candles, banners, night\n\nProse.")
+        self.assertEqual(prompts.anima_tag_line(raw, self.cast, family="gemma"), raw)
+
+    def test_a_qwen_tag_line_keeps_only_the_artist_tags_the_brief_says(self):
+        raw = "masterpiece, @none, @artist: none, @some_artist, kneeling\n\nProse."
+        said = {**self.cast, "input": {"request": "a knight by @some_artist"}}
+        self.assertEqual(prompts.anima_tag_line(raw, said, family="qwen"),
+                         "masterpiece, 1boy, 1girl, @some artist, kneeling\n\nProse.")
+        self.assertEqual(prompts.anima_tag_line(raw, self.cast, family="qwen"),
+                         "masterpiece, 1boy, 1girl, kneeling\n\nProse.")
+        self.assertIn("@none", prompts.anima_tag_line(raw, self.cast, family="gemma"))
+
     def test_a_tag_beside_its_opposite_goes_with_it(self):
         # Each describes one person; a tag line cannot say whose.
         line = prompts.anima_tag_line("masterpiece, tired, kneeling, untired, armored, unarmored, throne room\n\nProse.",
