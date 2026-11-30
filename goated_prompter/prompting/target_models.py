@@ -144,14 +144,14 @@ ADAPTER_LAYOUTS = {
                "order: shot type; the scene with its light, palette and texture; the action from start to finish; the "
                "characters' age, hair and clothing; any requested camera movement and how subjects look after it; audio "
                "with a visible source.",
-    "Krea 2": 'Long prompts may be organized into labeled sections such as "Subject and action:", "Clothing and '
-              'pose:", "Background and lighting:", "Composition and camera:"{style_guidance}.',
+    "Krea 2": "Write one flowing paragraph with no headings or labels, in this order: the camera; each person with "
+              "their pose and how the bodies touch; the background and light{style_guidance}. Say each fact once.",
 }
 
 _STYLE_LAYOUT_GUIDANCE = {
     "FLUX.2 Klein": "style, ",
     "Z-Image": "the style and medium, and ",
-    "Krea 2": ' and "Aesthetic and style:"',
+    "Krea 2": "; the medium and style",
 }
 
 
@@ -161,7 +161,7 @@ _STYLE_LAYOUT_GUIDANCE = {
 _PEOPLE_RULE = ("When the image has two or more people, place each one in the frame (left, right, centre, front or "
                 "back) and describe them one after another. Give each person one short anchor from their own look and "
                 "repeat it every time they or one of their body parts is mentioned; when people share a pronoun, never "
-                "use the pronoun. For every body part that is shown or touches someone, say whose it is, its state and "
+                "use the pronoun. The anchor says its detail: never say that detail about them again. For every body part that is shown or touches someone, say whose it is, its state and "
                 "how many there are, and say where the bodies touch and where they stay apart.")
 _PEOPLE_RULES = {
     "Ideogram4": _PEOPLE_RULE.replace("place each one in the frame (left, right, centre, front or back) and describe "

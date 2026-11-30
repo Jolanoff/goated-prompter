@@ -10,11 +10,13 @@ from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft
 from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
-from tests.support.dataset_scenes import composer_user
+from tests.support.dataset_scenes import composer_user, without_looks, without_places
 
 
 class AdultDatasetTests(unittest.TestCase):
     def setUp(self):
+        without_places(self)
+        without_looks(self)
         self.backend = MockBackend()
         self.calls = []
         self.understood = None
@@ -48,7 +50,7 @@ class AdultDatasetTests(unittest.TestCase):
             "characters": cast, "fixed": "The named adults retain their identities, roles and assigned support.",
             "randomized": "Lighting and camera", "must": ["Use a red ribbon"], "avoid": ["No blindfold", "No collar"]}
         self.scene = {"subjects": {label: {"skin": "warm brown", "build": "adult", "hair": "short dark hair",
-            "detail": f"{label}'s recognizable face", "expression": "a soft smile", "genitals": "average size, relaxed",
+            "eyes": f"{label}'s dark brown eyes", "expression": "a soft smile", "genitals": "average size, relaxed",
             "clothing": "no clothing"} for label in labels},
             "position": {label: f"{label} sits on the bench, feet on the floor, holding a red ribbon in the right hand."
                          for label in labels}, "actions": f"{' and '.join(labels)} display their red ribbons without changing places.",
@@ -74,7 +76,7 @@ class AdultDatasetTests(unittest.TestCase):
             ([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"]),
             ([{"label": "Mara", "gender": "female", "custom": "", "pronoun": "she", "count": 1},
               {"label": "Rowan", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Mara", "Rowan"]),
-            ([{"label": "Kai", "gender": "custom", "custom": "nonbinary adult human", "pronoun": "it", "count": 1},
+            ([{"label": "Kai", "kind": "human", "gender": "", "custom": "", "pronoun": "", "count": 1},
               {"label": "performer", "gender": "female", "custom": "", "pronoun": "she", "count": 2}],
              ["Kai", "performer 1", "performer 2"]),
         ]
@@ -86,8 +88,8 @@ class AdultDatasetTests(unittest.TestCase):
                 self.assertEqual(brief["path"], "nsfw_character")
                 self.assertEqual(brief["people"], len(labels))
                 self.assertEqual([person["label"] for person in brief["characters"]], labels)
-                self.assertEqual([person["gender"] for person in brief["characters"]],
-                                 [person["gender"] for person in cast for _ in range(person["count"])])
+                # The request ("consenting adults") states no one's sex: no name or role invents one.
+                self.assertEqual([person["gender"] for person in brief["characters"]], [""] * len(labels))
                 self.assertEqual(brief["input"]["request"], data["subject"])
                 result = self.write(brief)
                 scene = result["scenes"][0]
@@ -104,7 +106,7 @@ class AdultDatasetTests(unittest.TestCase):
                 final = self.calls[-1]
                 for label in labels:
                     self.assertIn(prompts.name_people(self.scene["position"][label], brief, scene), final.user_message)
-                    self.assertIn(prompts.name_people(f"{label}'s recognizable face", brief, scene), final.user_message)
+                    self.assertIn(prompts.name_people(f"{label}'s dark brown eyes", brief, scene), final.user_message)
                 self.assertNotIn("performer 1", final.user_message)
                 self.assertIn(prompts.name_people(self.scene["actions"], brief, scene), final.user_message)
                 self.assertTrue(written[0]["trigger_ok"])
@@ -118,7 +120,7 @@ class AdultDatasetTests(unittest.TestCase):
         self.assertEqual(brief["path"], "nsfw_character")
         self.assertEqual(brief["people"], 1)
         self.assertEqual(len(self.users("understanding")), 2)
-        self.assertIn('path must be "character"', self.calls[1].system_message)
+        self.assertIn("the request is about people: list them in characters", self.calls[1].system_message)
 
     def test_stated_bodies_roles_and_interaction_reach_the_composer_and_builder(self):
         data = self.scenario([
@@ -132,8 +134,9 @@ class AdultDatasetTests(unittest.TestCase):
         self.scene.update(position={"Mara": "Mara stands on the floor facing Rowan, whose hips are at the bench edge.",
                                     "Rowan": "Rowan lies on the bench facing Mara, feet supported on the bench."},
                           actions="Mara rests her prosthetic hand on Rowan's tattooed back.")
-        self.scene["subjects"]["Mara"]["detail"] = "Mara's prosthetic arm and recognizable face"
-        self.scene["subjects"]["Rowan"]["detail"] = "Rowan's tattooed back and recognizable face"
+        # A body feature the request states is part of the build.
+        self.scene["subjects"]["Mara"]["build"] = "Mara's prosthetic arm and slim build"
+        self.scene["subjects"]["Rowan"]["build"] = "Rowan's tattooed back and broad build"
         brief = self.understand(data)
         result = self.write(brief)
         user = self.users("scenes")[0]
@@ -190,9 +193,15 @@ class AdultDatasetTests(unittest.TestCase):
                 # The request and "fixed" are already in the scene; repeated, the model pastes them in as content.
                 self.assertNotIn("Alex is the only participant and keeps the same identity.", final.system_message)
                 self.assertNotIn('"request":', final.system_message)
-                adult = "This is an adult dataset: word the act and the bodies in plain, explicit terms"
+                adult = "This is an adult dataset: word the act and the bodies exactly as the scene does, in its everyday words"
                 (self.assertIn if nsfw else self.assertNotIn)(adult, final.system_message + final.user_message)
                 visible = "they get their own short description in that person's description"
                 (self.assertIn if nsfw else self.assertNotIn)(visible, " ".join(final.system_message.split()))
-                self.assertIn("a body part the action uses is bare, so no garment covers it",
+                self.assertIn("A body part the action uses is bare, so no garment covers it",
                               " ".join(final.system_message.split()), "clothing never covers what the action uses")
+                # Live final prompts dressed people the adult scene left bare.
+                bare = "Everyone who takes part in the act is bare unless the scene's extras dress them"
+                (self.assertIn if nsfw else self.assertNotIn)(bare, " ".join(final.system_message.split()))
+                # A live final prompt gave a body part a colour and a state its scene never said.
+                (self.assertIn if nsfw else self.assertNotIn)("Every intimate body part gets only what the scene gives it",
+                                                              " ".join(final.system_message.split()))

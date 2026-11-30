@@ -1,7 +1,9 @@
 """The vocabulary library: Core's three files, the registered category folders and their packs (catalog.py)."""
 
+import itertools
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import unittest
@@ -50,18 +52,26 @@ class Bundled(unittest.TestCase):
 
     def test_every_starter_pack_has_a_description_and_20_to_40_entries_in_its_folder(self):
         loaded = load_catalog()
-        self.assertEqual(len(loaded["packs"]), 63)
+        self.assertEqual(len([pack for pack in loaded["packs"] if not pack.get("always")]), 66)
         folders = {row["folder"]: row["id"] for row in loaded["categories"]}
         self.assertEqual({pack["source"] for pack in loaded["packs"]}, {"built-in"})
         for path in sorted(catalog.ROOT.glob("*/*.json")):
-            if path.parent.name == "core":
-                continue
+            if path.parent.name == "core" or json.loads(path.read_text(encoding="utf-8")).get("always"):
+                continue  # always-on catalogs have their own shape (test_always_on_catalogs_are_distinct_and_safe)
             with self.subTest(pack=str(path.relative_to(catalog.ROOT))):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 # Actions & Poses packs give their cast size (vocabulary/SKILL.md): on the pack, and on an entry that differs.
                 acts = path.parent.name == "Actions & Poses"
-                self.assertEqual(set(data) - ({"people"} if acts else set()), {"name", "category", "description", "entries"})
+                content = "groups" if "groups" in data else "entries"
+                self.assertEqual(set(data) - ({"people"} if acts else set()), {"name", "category", "description", content})
                 self.assertEqual(data["category"], folders[path.parent.name])
+                if content == "groups":  # grouped packs: trigger words, people for poses and worlds for places
+                    places = path.parent.name == "Spaces"
+                    self.assertFalse([group["group"] for group in data["groups"]
+                                      if not {"group", "words", "entries"} <= set(group)
+                                      or set(group) - {"group", "words", "entries", *(["people"] if acts else []),
+                                                       *(["worlds"] if places else [])}])
+                    data["entries"] = [entry for group in data["groups"] for entry in group["entries"]]
                 data["entries"] = [entry["text"] if acts and isinstance(entry, dict) and set(entry) == {"text", "people"}
                                    else entry for entry in data["entries"]]
                 self.assertTrue(all(isinstance(entry, str) and entry for entry in data["entries"]))
@@ -74,6 +84,72 @@ class Bundled(unittest.TestCase):
         names = {pack["id"]: pack["name"] for pack in loaded["packs"]}
         self.assertEqual(names["Spaces/Sci-Fi"], "Sci-Fi")
         self.assertEqual(names["Actions & Poses/Solo-Activities"], "Solo Activities")
+
+    def test_always_on_catalogs_are_distinct_and_safe(self):
+        # The built-in catalogs every run deals from: groups of 20 to 50 places with the words a request uses for them,
+        # each place in one group and named once, no two places alike (a catalog that grows must not fill with near
+        # copies), every group's worlds named (a backdrop fits every world) and nothing adult (vocabulary/SKILL.md).
+        from goated_prompter.features.dataset.v2.safety import adult_text
+        from goated_prompter.features.vocabulary.retrieval import entry_name as head
+        from goated_prompter.options.dataset import WORLDS
+        words = lambda text: set(re.findall(r"[a-z0-9]+", text.casefold())) - {"a", "an", "the", "and", "with", "of", "on", "in"}
+        always = catalog.always_on(load_catalog(user_root=False), "Spaces")
+        self.assertEqual([pack["id"] for pack in always], ["Spaces/Backdrops", "Spaces/Everyday-Places",
+                                                           "Spaces/Fantasy-Places", "Spaces/Fun-and-Creative-Places",
+                                                           "Spaces/Outer-Space"])
+        groups = [group for pack in always for group in pack["groups"]]
+        entries = [entry for pack in always for entry in pack["entries"]]
+        self.assertGreater(len(entries), 1500)
+        self.assertEqual(sorted(place for group in groups for place in group["entries"]), sorted(entries))
+        self.assertFalse([group["name"] for group in groups if not 20 <= len(group["entries"]) <= 50], "20 to 50 a group")
+        self.assertEqual(len({group["name"] for group in groups}), len(groups), "every group named once")
+        self.assertEqual({group["name"] for group in groups if group.get("adult_default")}, {"bedroom", "hotel room"})
+        self.assertEqual([group["name"] for group in groups if not group.get("worlds")], ["plain backdrop"],
+                         "every group names its worlds but the backdrops, which fit every one")
+        self.assertTrue(set(WORLDS) >= {world for group in groups for world in group.get("worlds") or ()})
+        self.assertFalse([word for group in groups for word in group["words"] if adult_text(word)])
+        names = [head(entry).casefold() for entry in entries]
+        self.assertEqual(len(set(names)), len(names), "every place has its own name")
+        sets = [words(entry) for entry in entries]
+        near = [(entries[a], entries[b]) for a, b in itertools.combinations(range(len(entries)), 2)
+                if len(sets[a] & sets[b]) / len(sets[a] | sets[b]) >= .6]
+        self.assertEqual(near, [], "near copies")
+        self.assertFalse([entry for entry in entries if adult_text(entry)])
+
+    def test_the_built_in_looks_are_hair_eyes_and_skin_in_one_female_and_one_male_group(self):
+        # Looks the run deals to people whose looks vary: build and marks come from the request, never from a look, and
+        # no two looks share their eyes and skin.
+        from goated_prompter.features.dataset.v2.safety import adult_text
+        from goated_prompter.features.vocabulary.retrieval import entry_name as head
+        always = [pack for pack in catalog.always_on(load_catalog(user_root=False), "Subjects")
+                  if not any("kinds" in group for group in pack["groups"])]  # people's looks; Non-Human below
+        self.assertEqual([pack["id"] for pack in always], ["Subjects/Female", "Subjects/Male"])
+        self.assertEqual([[group["name"] for group in pack["groups"]] for pack in always], [["female"], ["male"]])
+        entries = [entry for pack in always for entry in pack["entries"]]
+        self.assertFalse([entry for entry in entries if not re.fullmatch(r"\S.* with \S.* eyes and \S.* skin", entry)],
+                         "hair, then eyes and skin")
+        self.assertEqual(len({head(entry).casefold() for entry in entries}), len(entries), "every look has its own name")
+        pairs = [entry.split(" with ", 1)[1] for entry in entries]
+        self.assertEqual(len(set(pairs)), len(pairs), "every look has its own eyes and skin")
+        words = [word for pack in always for group in pack["groups"] for word in group["words"]]
+        self.assertFalse([text for text in [*words, *entries] if adult_text(text)])
+
+    def test_the_built_in_non_human_looks_are_grouped_by_anatomy_in_four_parts(self):
+        # Looks dealt to characters that are not humans: each group fits kinds of character, never a human, and every
+        # entry is a covering, its texture or markings, eyes or lights and a build, so a part the request asks for is
+        # kept and the others are dealt anew; a covering names one colour ("a black cat" never turns black and white).
+        from goated_prompter.features.dataset.v2.safety import adult_text
+        from goated_prompter.features.vocabulary.retrieval import entry_parts
+        pack = next(pack for pack in catalog.always_on(load_catalog(user_root=False), "Subjects")
+                    if pack["id"] == "Subjects/Non-Human")
+        self.assertTrue(all(group.get("kinds") and "human" not in group["kinds"] for group in pack["groups"]))
+        for group in pack["groups"]:
+            shapes = {tuple(facet for facet, _ in entry_parts(entry)) for entry in group["entries"]}
+            self.assertEqual(len(shapes), 1, group["name"])
+            self.assertEqual(len(next(iter(shapes))), 4, group["name"])
+            self.assertGreaterEqual(len(group["entries"]), 20)
+        words = [word for group in pack["groups"] for word in group["words"]]
+        self.assertFalse([text for text in [*words, *pack["entries"]] if adult_text(text)])
 
 
 class Library(unittest.TestCase):
@@ -244,11 +320,52 @@ class Library(unittest.TestCase):
         self.assertEqual(loaded["problems"], [{"file": "core/prompt_instructions.json", "problem": 'no entry for the category "Lighting"'}])
         self.assertIn("Lighting", [row["id"] for row in loaded["categories"]])
 
-    def test_a_run_without_packs_reads_no_pack_folder(self):
-        with patch.object(catalog, "load_catalog", side_effect=AssertionError("no pack folder may be read")):
+    def test_a_run_without_packs_reads_only_the_built_in_packs(self):
+        # The built-in packs hold the always-on catalogs every run deals from; the user's own folder is not read.
+        with patch.object(catalog, "load_catalog", wraps=catalog.load_catalog) as loaded:
             empty = catalog_for({"packs": []}, self.root)
-        self.assertEqual(empty["packs"], [])
+        self.assertEqual(loaded.call_args.args, (self.root, False))
         self.assertEqual(len(empty["categories"]), 10)
+        self.assertTrue(all(pack["source"] == "built-in" for pack in empty["packs"]))
+
+    def test_a_pack_may_hold_groups_with_their_words_and_be_always_on(self):
+        data = {"name": "Places", "category": "Spaces", "always": True,
+                "groups": [{"group": "bedroom", "words": ["His Room", "my room", "his room"], "adult_default": True,
+                            "worlds": ["everyday", "fantasy", "everyday"], "entries": ["bedroom with a window", "attic bedroom"]},
+                           {"group": "garden", "words": ["gardening"], "shapes": ["wide", "square", "wide"],
+                            "entries": ["a garden"]}]}
+        name, category, entries, description, people, groups, always = catalog._checked(data)
+        self.assertEqual(entries, ["bedroom with a window", "attic bedroom", "a garden"], "the pack's entries are its groups'")
+        self.assertEqual(groups, [{"name": "bedroom", "words": ["his room", "my room"], "adult_default": True,
+                                   "worlds": ["everyday", "fantasy"], "entries": ["bedroom with a window", "attic bedroom"]},
+                                  {"name": "garden", "words": ["gardening"], "shapes": ["wide", "square"],
+                                   "entries": ["a garden"]}])
+        self.assertTrue(always)
+        saved = import_pack("places.json", json.dumps({**data, "always": False}), self.root)
+        self.assertEqual((saved["entries"], saved["groups"]), (entries, groups), "an import keeps its groups")
+
+    def test_a_group_may_give_how_many_people_its_entries_need(self):
+        data = {"name": "Poses", "category": "Actions & Poses", "people": 1,
+                "groups": [{"group": "stretching", "words": ["stretching"], "entries": ["A stretching"]},
+                           {"group": "sparring", "words": ["sparring"], "people": 2,
+                            "entries": ["A and B sparring", {"text": "A, B and C sparring", "people": 3}]}]}
+        people = catalog._checked(data)[4]
+        self.assertEqual(people, {"A stretching": 1, "A and B sparring": 2, "A, B and C sparring": 3},
+                         "an entry's own count, else its group's, else the pack's")
+        saved = import_pack("poses.json", json.dumps(data), self.root)
+        self.assertEqual((saved["people"], [group.get("people") for group in saved["groups"]]), (people, [None, 2]))
+        with self.assertRaises(ValueError):
+            catalog._checked({**data, "groups": [{"group": "g", "words": ["w"], "people": 0, "entries": ["a"]}]})
+        group = lambda **change: {"group": "g", "words": ["w"], "entries": ["a"], **change}
+        for broken in ({"always": "yes"}, {"entries": ["a"], "groups": [group()]}, {"groups": []},
+                       {"groups": [group(words=[])]}, {"groups": [group(words=["x"] * 101)]},
+                       {"groups": [group(), group(group="h", entries=["A"])]}, {"groups": [group(), group()]},
+                       {"groups": [group(adult_default="yes")]}, {"groups": [group(more=1)]},
+                       {"groups": [group(worlds=[])]}, {"groups": [group(worlds=["the moon"])]},
+                       {"groups": [group(shapes=[])]}, {"groups": [group(shapes=["round"])]}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                catalog._checked({"name": "Places", "category": "Spaces", **({"entries": ["a"]} if "groups" not in broken
+                                                                             else {}), **broken})
 
 
 class Selection(unittest.TestCase):
@@ -257,7 +374,7 @@ class Selection(unittest.TestCase):
         self.catalog = load_catalog()
 
     def test_only_selected_categories_reach_the_prompt_with_their_core_instruction(self):
-        selection = validate_selection(self.catalog, ["Spaces/Fantasy", "Clothing/Fantasy-Outfits", "Effects & Atmosphere/Magic-Effects"])
+        selection = validate_selection(self.catalog, ["Spaces/Fantasy", "Clothing/Fantasy-Outfits-Female", "Effects & Atmosphere/Magic-Effects"])
         text = vocabulary_prompt(selected_vocabulary(self.catalog, selection))
         self.assertTrue(text.startswith("SELECTED VOCABULARY:\n\nSpaces\nCore instruction:\nSpaces provides vocabulary"))
         for heading in ("Spaces\nCore instruction:", "Clothing\nCore instruction:", "Effects & Atmosphere\nCore instruction:"):
@@ -265,7 +382,8 @@ class Selection(unittest.TestCase):
         for absent in ("Subjects", "Actions & Poses", "Lighting"):
             self.assertNotIn(f"\n{absent}\nCore instruction:", text)
         self.assertIn('Pack "Fantasy" (its author\'s note:', text)
-        self.assertIn("enchanted forest\nancient dragon temple\nfloating castle", text)
+        for place in ("enchanted forest", "ancient dragon temple", "floating castle"):
+            self.assertIn(f"\n{place}\n", text)
         self.assertNotIn("foggy graveyard", text, "an unselected pack of a selected category is not sent")
 
     def test_two_packs_of_one_category_share_one_block(self):

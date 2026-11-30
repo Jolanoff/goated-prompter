@@ -5,15 +5,44 @@ vocabulary packs for the run, a SELECTED VOCABULARY section: only the categories
 its Core instruction and the entries of those packs (vocabulary/catalog.py), shuffled for every batch with a random
 generator seeded by the run's seed, so each seed leads the writer to different entries first. Vocabulary is used only
 when the scenes are invented (source "random"); with the user's own scene ideas (source "guided") no vocabulary is
-sent. With no pack selected the prompt has no vocabulary section. No Director takes part in composing.
+sent. With no pack selected the prompt has no vocabulary section. The run's Director decides what each scene
+emphasizes (request.director_emphasis); the final prompt writes the decided scene without it.
 
-Actions & Poses: when that category has a selected pack, one call first keeps only the entries that fit the request
-and the cast (fitting_entries; every entry when that call fails). Only those reach the writer: every image is dealt a
-different one from a seeded shuffle (deal_entries) and every scene names the entry it is built on ("entry", copied
-word for word); the writer keeps the dealt entry unless it cannot fit the cast. Code checks that the entry is one of
-the fitting entries and that no entry is used by more images than ENTRY_CAP allows (two, or more when fewer entries
-fit than images are requested), and asks again otherwise (the last round keeps the image). When no entry fits, the
-writer gets no Actions & Poses vocabulary and builds a logical pose for the request.
+Actions & Poses (actions.py): when that category has a selected pack, the shared vocabulary engine keeps only the
+entries made for the cast that show the action the request keeps, or every entry made for the cast when it keeps none
+(action_plan, no model call). Only those reach the writer: every image is dealt one, spread over the packs' groups
+(deal_actions), and every scene names the entry it is built on ("entry", copied word for word); the writer keeps the
+dealt entry unless it cannot fit the cast. Code checks that the entry is one of
+the fitting entries and asks again otherwise (the last round keeps the image). The writer is told how many images may
+share an entry (ENTRY_CAP: two, or more when fewer entries fit than images are requested) and how many already do; an
+entry used more often is kept, never asked again. When no entry fits, the writer gets no Actions & Poses vocabulary
+and builds a logical pose for the request.
+
+Places (places.py): unless the request keeps the place without words for it, every image is dealt one place from the
+selected Spaces packs or, after them, the always-on built-in places; the scene is built there (PLACE_RULE) and a scene
+built elsewhere is asked again. Each image's place is paired with its dealt pose. A request that places its subjects
+relative to anchors (in front of a castle, under a table, on a bench in a park) is dealt surroundings that keep every
+relation, never the inside of an anchor they are outside of, and every image carries the whole arrangement in the
+request's words for the writer to keep (ARRANGEMENT_RULE).
+
+Objects & Props (props.py): the things the request keeps (Understanding's kept objects, never any other word of the
+request) are needed in every image, in the vocabulary's words ("needed"); otherwise a selected pack is the user's
+instruction to use it: every image needs one object of all the selected packs, dealt across the set, placed or used
+without changing the act (PLACED_RULE). Without a selected Objects & Props pack, the built-in packs only give the
+things the request names (its kept objects and its acts) as needed in every image. Clothing (clothing.py): with a
+selected Clothing pack, every person who can be dressed wears the garments the request gives them, else one entry of
+the selected packs per image, outside adult sets; the writer completes the rest of the clothing. A selected
+Expressions pack gives every human their own expression per image the same way, and a selected Lighting pack gives
+every image one lighting setup, unless the request says its own; selected Mood & Tone and Effects & Atmosphere packs
+give every image one tone (unless the request gives its own) and one visible effect.
+
+Cameras (camera.py): every image is dealt one whole camera (shot, angle and view) that suits its dealt pose, the image
+shape and what the request asks to show, keeping the request's own camera words; a known character's frame is the
+dealt shot's. The user's own Camera & Composition packs stay suggestions instead.
+
+Every category's vocabulary is planned by one engine (policies.py plan_vocabulary): a VocabularyPolicy per category
+says when it takes part, when its built-in packs are used, what the scene needs without vocabulary and what its own
+functions filter and deal; the engine runs them in a fixed order, so every seed deals as before.
 
 Optional pack features: entries that need more people than the cast (a pack's "people") are removed before anything
 else (fit_cast), and so are entries with a slot ("holding [Kitchen-and-Dining]") that names a pack or category the run
@@ -23,17 +52,20 @@ more retries). Packs without them are used exactly as before.
 
 A scene has subjects (per character: skin, build, hair, detail, expression; a known character, which the
 image model draws from its name or trigger, has only expression), position (per character, with their place in the
-frame and every body part named with its owner), actions, space, camera and extras. Clothing, light and mood are left
-to the final prompt, which chooses them for the scene. Actions & Poses entries may define a pose with their action or leave it open, and
-name people as "one person" / "the other person": the writer maps them to the character labels (and their gender) and
-adapts named objects and supports to the scene.
+frame and every body part named with its owner), actions, space, camera and extras. Every fact is written once: the
+actions own the act, each position places one person around it (pose, facing, weight, hands) without repeating it,
+the camera owns what is visible, and extras hold only visible details, the clothing and the light source among them.
+An Actions & Poses entry is the image's act and arrangement, used as written: the writer maps its people to the
+character labels (and their gender) and adapts only what conflicts with the request, the cast or the kept place.
 
 Code checks the shape of each answer (every section filled, exactly the character labels, no phrase from the avoid
-list), that no image reuses another one's place together with its camera, actions or extras (repeated_parts) and that
-the actions name every person (unnamed_people), so no entry is copied with its placeholder people, and that the scene
-agrees with itself about who is in whose mouth or anus (opening_conflicts). Repeated looks are
-not asked again: an image asked again tends to copy an accepted one, and the people only need to differ by look. The last round keeps a repeat rather than lose the image; images still missing are
-asked again, up to ROUNDS times per batch.
+list), that the actions name every person (unnamed_people), so no entry is copied with its placeholder people, and
+that a known character is framed at least head to hips with the face visible (framing_problems). Only a scene that
+would ruin the image is asked again: a repeated place, camera, look, entry or dealt frame never is (a live run asked
+seven of ten images again for the place and camera the request kept), since variety is the prompt's and the
+vocabulary's job. The scene says each fact once (the act in the actions only), so code no longer reads or edits body
+parts in it. The last round keeps what it gets rather than lose the image; images still missing are asked again, up to
+ROUNDS times per batch.
 Later batches see what earlier images used as lists (already_used), not as scenes to imitate.
 
 Slot identity: image N is slot N from start to finish; a failed slot never shifts its siblings. result["slots"] has
@@ -42,20 +74,23 @@ separate planning step), "stage": None or "scene", "reasons", "tries"}. on_slot(
 as each scene is finished.
 """
 
+from contextlib import closing, nullcontext
 import random
 
 from .....backends.factory import create_backend
 from .....contracts import effective_model_family
 from .....director_profiles import resolve_director_config
 from ....vocabulary.catalog import catalog_for, selected_vocabulary, record as selection_record, validate_selection, vocabulary_prompt
+from ....vocabulary.embeddings import embeddings_for
 from ..understanding import validate_brief
 
 from .checks import _summary, avoid_patterns, retire_fields, scene_errors
-from .entries import _entry_key, deal_frames, _only, _shuffled, cast_size, deal_entries, deal_hands, entry_cap, fit_cast, fitting_entries, requested_entries, requested_words
+from .entries import _shuffled, cast_size, fit_cast, requested_entries
+from .policies import plan_vocabulary
 from .request import _system, compose_instruction, compose_message, known_labels, slot_inputs, subject_fields, trigger_notes, varied_labels
-from .settings import ACTIONS_CATEGORY, BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS, VOCABULARY_SAMPLE
+from .settings import BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS, VOCABULARY_SAMPLE
 from .slots import only_fillable
-from .texts import COMPOSE_SYSTEM, ENTRY_FIT_SYSTEM, ENTRY_RULE, GUIDED_RULE, NO_PEOPLE_RULE, NSFW_RULE, SFW_RULE, VOCABULARY_RULES
+from .texts import COMPOSE_SYSTEM, ENTRY_RULE, GUIDED_RULE, NO_PEOPLE_RULE, NSFW_RULE, SFW_RULE, VOCABULARY_RULES
 from .writer import _compose
 
 
@@ -78,25 +113,15 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     groups = only_fillable(fit_cast(selected_vocabulary(catalog, selection), cast_size(brief)))
     seed = brief["input"].get("seed")
     rng = random.Random(seed) if isinstance(seed, int) else random.Random()
-    actions = next((group for group in groups if group["category"] == ACTIONS_CATEGORY), None)
-    action_entries = list(dict.fromkeys(entry for pack in actions["packs"] for entry in pack["entries"])) if actions else []
     effective, profile = resolve_director_config(config, request)
     brief = {**brief, "_family": effective_model_family(request, profile, effective), "_avoid": avoid_patterns(brief),
              "_known": frozenset(known_labels(brief))}
     scenes, failed = {}, {}
-    with create_backend(effective).generation_session() as session:
-        if action_entries:
-            progress("Choosing the Actions & Poses entries that fit the request...")
-            notes = {pack["name"]: pack["description"] for pack in actions["packs"] if pack.get("description")}
-            action_entries = fitting_entries(session, brief, action_entries, checkpoint, progress, notes)
-            groups = _only(groups, ACTIONS_CATEGORY, action_entries)
-        plan = {"entries": {_entry_key(entry): entry for entry in action_entries} or None,
-                "cap": entry_cap(action_entries, total), "used": {}, "dealt": deal_entries(action_entries, total, rng),
-                "hands": deal_hands(groups, total, rng, words=requested_words(brief)),
-                "props": [entry for group in groups if group["category"] != ACTIONS_CATEGORY
-                          for pack in group["packs"] for entry in pack["entries"]]}
-        if brief["_known"]:  # dealt last, so runs without known characters deal exactly as before
-            plan["frames"] = deal_frames(total, rng)
+    # Vocabulary search by meaning: a small separate embedding model, started only when a search needs it.
+    embeddings = None if guided else embeddings_for(effective, progress)
+    with closing(embeddings) if embeddings else nullcontext(), create_backend(effective).generation_session() as session:
+        # Every image's vocabulary, category by category (policies.py: no model call).
+        plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
         for start in range(0, total, BATCH):
             numbers = list(range(start + 1, min(total, start + BATCH) + 1))
             earlier = [_summary(scenes[number]) for number in sorted(scenes)][-EARLIER:]

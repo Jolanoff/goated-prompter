@@ -40,6 +40,20 @@ class RebuildParityTests(unittest.TestCase):
         self.assertIn(scenes.GUIDED_RULE, prompt.system_message)
         self.assertEqual(prompt.seed, 73)
 
+    def test_qwen_scenes_get_a_repeat_penalty_and_tight_field_caps_and_gemma_scenes_do_not(self):
+        def caps(prompt):
+            item = prompt.json_schema["properties"]["scenes"]["items"]["properties"]
+            label = next(iter(item["subjects"]["properties"]))
+            person = item["subjects"]["properties"][label]["properties"]
+            return item["camera"]["maxLength"], item["position"]["properties"][label]["maxLength"], \
+                person["expression"]["maxLength"], person["hair"]["maxLength"]
+        qwen = scenes.compose_instruction({**self.brief, "_family": "qwen"}, [{"image": 1}])
+        self.assertEqual(qwen.repeat_penalty, 1.1)
+        self.assertEqual(caps(qwen), (600, 300, 250, 120))
+        gemma = scenes.compose_instruction({**self.brief, "_family": "gemma"}, [{"image": 1}])
+        self.assertIsNone(gemma.repeat_penalty)
+        self.assertEqual(caps(gemma), (2000, 2000, 2000, 2000))
+
     def test_adult_composer_does_not_invent_bodies_from_gender(self):
         brief = {**self.brief, "path": "nsfw_character", "_family": "qwen",
                  "must": ["The man has long braided hair; the woman has a shaved head"]}

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from tests.helpers import enter_context
 from tests.quality import audit, checks, judge, report, worker
+from tests.support.dataset_scenes import without_looks, without_places
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -80,6 +81,126 @@ class Checks(unittest.TestCase):
         self.assertEqual(values["cast_ok"], 1.0)
         self.assertEqual(values["actions_named"], 0.0, "\"they talk\" names nobody")
 
+    def test_every_requested_image_counts_once_and_wrong_slots_are_counted(self):
+        # written once counted the prompts that came back, so an extra one hid a missing one.
+        row = dataset_row([{**scene("fair", "a hall"), "slot": n} for n in (1, 1, 4)], ["One.", "Two.", "Three."])
+        row["case"]["amount"] = 3
+        row["output"]["prompts"] = [{"slot": 1, "prompt": "One."}, {"slot": 1, "prompt": "Again."},
+                                    {"slot": 4, "prompt": "Extra."}]
+        values = checks.case_checks(row)
+        self.assertEqual(values["written"], round(1 / 3, 3), "slots 2 and 3 have no prompt")
+        self.assertEqual(values["slot_problems"], 6, "two doubles, two unrequested slots, two images without a scene")
+        row["case"].pop("amount")
+        row["output"]["brief"]["input"].pop("amount")
+        self.assertIsNone(checks.case_checks(row)["written"], "never derived from what came back")
+
+    def test_the_format_check_wants_the_final_form(self):
+        normalize = lambda prompt, target, mode=None: prompt.strip().removeprefix("Prompt: ")
+        self.assertTrue(checks._format_ok("A knight kneels.", "Generic", normalize))
+        self.assertFalse(checks._format_ok("Prompt: A knight kneels.", "Generic", normalize), "it had to unwrap it")
+        self.assertTrue(checks._format_ok('{"a": 1}', "Generic", lambda prompt, target, mode=None: '{"a":1}'))
+
+    def test_ruled_out_words_count_only_when_described(self):
+        prompts = ["A man in a hat, no cars on the street.", "A red car waits.", "A carpet."]
+        self.assertEqual(checks._avoid_hits(prompts, ["car"]), 1, "negated and longer words are not hits")
+
+    def test_known_characters_keep_their_looks_and_safe_sets_stay_safe(self):
+        cast = [{"label": "knight", "known": True}, {"label": "squire"}]
+        mine = {"subjects": {"knight": {"expression": "calm"}, "squire": {"skin": "fair", "hair": "red"}},
+                "space": "a hall", "actions": "the knight talks to the squire"}
+        given = {**mine, "subjects": {**mine["subjects"], "knight": {"expression": "calm", "hair": "long white hair"}}}
+        row = dataset_row([mine, given], ["A knight talks.", "A knight talks."], characters=cast)
+        values = checks.case_checks(row)
+        self.assertEqual(values["known_changed"], 0.5)
+        self.assertEqual(values["repeated_looks"], 1.0, "the squire repeats; the knight is left out")
+        row["output"]["brief"]["input"]["nsfw"] = False
+        row["output"]["prompts"][1]["prompt"] = "A nude knight talks."
+        self.assertEqual(checks.case_checks(row)["sfw_leaks"], 0.5)
+
+    def test_a_kept_part_repeats_on_purpose(self):
+        # The request kept one place and one action, so the same place and act in every image are asked for.
+        first = {**scene("fair", "a library, a long oak table, shelves behind"), "entry": "A reads",
+                 "position": {"man 1": "sitting at the table", "man 2": "standing by the shelf"}}
+        second = {**scene("olive", "a library, a reading lamp, a window behind"), "entry": "A reads",
+                  "position": {"man 1": "standing at the window", "man 2": "sitting on the steps"}}
+        row = dataset_row([first, second], ["One.", "Two."])
+        self.assertEqual((checks.case_checks(row)["repeated_acts"]), 1.0, "the same entry")
+        row["output"]["brief"]["kept"] = ["place", "action"]
+        values = checks.case_checks(row)
+        self.assertEqual((values["repeated_acts"], values["repeated_places"]), (0.0, 0.0),
+                         "a different pose and spot of the kept place and act")
+        row["output"]["scenes"][1] = {**first, "subjects": second["subjects"]}
+        self.assertEqual(checks.case_checks(row)["repeated_acts"], 1.0, "the same pose again is still a repeat")
+
+    def test_a_locked_part_is_never_a_repeat_and_dropping_it_is_drift(self):
+        # A pose or location dataset repeats its locked part by design; an image without it is lost to the set.
+        first, second = scene("fair", "a library, a long oak table"), scene("olive", "a library, a long oak table")
+        row = dataset_row([first, second], ["One.", "Two."])
+        brief = row["output"]["brief"]
+        brief["consistency"] = {part: "free" for part in ("subject", "clothing", "action", "expression", "place",
+                                                          "objects", "camera", "light", "mood")}
+        self.assertEqual(checks.case_checks(row)["locked_drift"], None, "nothing locked, nothing to drift")
+        brief["consistency"].update(place="locked", action="locked")
+        brief["kept_words"] = {"place": "the same long oak table"}
+        values = checks.case_checks(row)
+        self.assertEqual((values["repeated_places"], values["repeated_acts"]), (None, None))
+        self.assertEqual(values["locked_drift"], 0.0)
+        row["output"]["scenes"][1] = scene("olive", "a kitchen")
+        self.assertEqual(checks.case_checks(row)["locked_drift"], 0.5)
+        self.assertIn("locked_drift", {name for name, *_ in checks.CHECKS})
+
+    def test_first_pass_counts_the_images_never_asked_again(self):
+        row = dataset_row([scene("fair", "a hall"), scene("olive", "a pier")], ["One.", "Two."])
+        row["log"] = ["Image 2 is asked again: it repeats image 1.", "Image 2 is asked again: still a repeat."]
+        values = checks.case_checks(row)
+        self.assertEqual((values["redone"], values["first_pass"]), (2, 0.5))
+
+    def test_model_calls_are_recorded_from_the_backends_events_and_counted(self):
+        calls = []
+        for event in ({"type": "request", "stage": "dataset_v2:scenes", "messages": ["kept out"]},
+                      {"type": "response_delta", "text": "{"},
+                      {"type": "response_complete", "finish_reason": "stop", "tokens": {"prompt": 900, "completion": 100}},
+                      {"type": "request", "stage": "dataset_v2:builder"}, {"type": "error", "message": "loop"},
+                      {"type": "request", "stage": "dataset_v2:builder"},
+                      {"type": "response_complete", "finish_reason": "stop", "tokens": {"prompt": 400, "completion": 100}}):
+            worker._record_call(calls, event)
+        self.assertEqual(calls, [{"stage": "dataset_v2:scenes", "outcome": "ok", "tokens": {"prompt": 900, "completion": 100}},
+                                 {"stage": "dataset_v2:builder", "outcome": "error"},
+                                 {"stage": "dataset_v2:builder", "outcome": "ok", "tokens": {"prompt": 400, "completion": 100}}])
+        row = dataset_row([scene("fair", "a hall"), scene("olive", "a pier")], ["One.", "Two."])
+        row.update(calls=calls, log=['Image 2 is asked again: the entry "A reads" is already used by 2 images'])
+        values = checks.case_checks(row)
+        self.assertEqual((values["calls_per_image"], values["tokens_per_image"], values["failed_calls"],
+                          values["entry_rejections"]), (1.5, 750, 1, 1))
+        self.assertEqual(checks.stage_calls({"cases": [row]}),
+                         {"dataset_v2:builder": {"calls": 2, "failed": 1, "tokens": 500},
+                          "dataset_v2:scenes": {"calls": 1, "failed": 0, "tokens": 1000}})
+        self.assertIsNone(checks.case_checks(dataset_row([scene("fair", "a hall")], ["One."]))["calls_per_image"],
+                          "a run recorded before calls were kept")
+
+    def test_the_scene_reviewer_sees_each_image_alone_and_its_answers_are_hints(self):
+        first = {**scene("fair", "a library"), "slot": 1, "entry": "A reads", "position": {"man 1": "sitting"}}
+        second = {**scene("olive", "a library"), "slot": 2}
+        old, new = (dataset_row([first, second], ["One.", "Two."]) for _ in range(2))
+        new["output"]["brief"]["kept"] = ["place"]
+        new["output"]["brief"]["input"]["guided_inputs"] = ["he reads by the window"]
+        sides = {"baseline": {"cases": [old]}, "candidate": {"cases": [new]}}
+        packet = judge.build_scene_packet(sides, seed=3)
+        self.assertEqual(len(packet["items"]), 4, "every written image of both sides")
+        text = next(item["text"] for item in packet["items"] if item["side"] == "candidate" and item["slot"] == 1)
+        self.assertIn("PARTS THE REQUEST KEEPS: place", text)
+        self.assertIn("GUIDED INPUT FOR THIS IMAGE: he reads by the window", text)
+        self.assertIn("entry: A reads", text)
+        self.assertNotIn("candidate", text, "the text never says which side it is")
+        answers = {str(number): {**{name: "yes" for name in judge.SCENE_QUESTIONS}, "spatial": "no", "guided": "n/a",
+                                 "roles": "maybe"} for number in range(len(packet["items"]))}
+        judge.attach_scene_review(sides, packet, answers)
+        values = checks.case_checks(new)
+        self.assertEqual((values["review_spatial"], values["review_fidelity"], values["review_guided"],
+                          values["review_roles"]), (1.0, 0.0, None, None), "n/a and unknown answers do not count")
+        self.assertEqual(next(kind for name, _, kind, _ in checks.CHECKS if name == "review_spatial"), "hint")
+        self.assertIsNone(checks.case_checks(dataset_row([first], ["One."]))["review_spatial"], "no review: no number")
+
     def test_anima_count_tags_and_bad_tags(self):
         cast = [{"label": "knight", "gender": "male"}, {"label": "queen", "gender": "female"}]
         good = "score_9, score_8_up, 1boy, 1girl, knight, throne room\n\nA knight kneels."
@@ -121,34 +242,37 @@ class Checks(unittest.TestCase):
         self.assertEqual([checks._genitals_conflict(scene) for scene in (used, placed)], [True, False])
 
     def test_genitals_given_two_places_are_counted(self):
-        actions = "man 2's penis in man 1's anus, man 1 sitting on man 2's lap"
+        actions = "man 2's penis in man 1's body, man 1 sitting on man 2's lap"
         twice = {"actions": actions, "position": {"man 1": "his genitals are pressed against man 2's, his penis is "
                                                             "tucked under him", "man 2": "sitting, hands on man 1's hips"}}
-        tucked = {"actions": actions, "position": {"man 1": "sitting astride, his penis resting on man 2's belly",
+        tucked = {"actions": actions, "position": {"man 1": "sitting on man 2's lap, his penis resting on man 2's belly",
                                                    "man 2": "his penis is tucked under him"}}
-        one = {"actions": actions, "position": {"man 1": "sitting astride, his penis is hanging free",
-                                                "man 2": "his genitals are pressed against man 1's buttocks"}}
+        one = {"actions": actions, "position": {"man 1": "sitting on man 2's lap, his penis is hanging free",
+                                                "man 2": "his genitals are pressed against man 1's back"}}
         self.assertEqual([checks._genitals_conflict(scene) for scene in (twice, tucked, one)], [True, True, False])
 
     def test_a_person_being_entered_meets_the_other_at_the_hips(self):
+        # The check reads the act's anatomical words, so this one case needs them.
         labels = ["man 1", "man 2"]
-        chest = {"actions": "man 2's penis in man 1's anus", "position": {
-            "man 1": "lying on his back, his buttocks are pressed against man 2's chest", "man 2": "kneeling"}}
-        hips = {"actions": "man 2's penis in man 1's anus", "position": {
-            "man 1": "on all fours", "man 2": "kneeling, man 1's buttocks pressed against his hips"}}
-        touch = {"actions": "man 2's fingers on man 1's back", "position": {
-            "man 1": "lying down, his buttocks against man 2's chest", "man 2": "kneeling"}}
+        act = "man 2's penis in man 1's anus"
+        chest = {"actions": act, "position": {"man 1": "lying on his back, his hips are pressed against man 2's chest",
+                                              "man 2": "kneeling"}}
+        hips = {"actions": act, "position": {"man 1": "lying down", "man 2": "kneeling, man 1's hips pressed against his hips"}}
+        touch = {"actions": "man 2's hand on man 1's back", "position": {
+            "man 1": "lying down, his hips against man 2's chest", "man 2": "kneeling"}}
         self.assertEqual([checks._contact_misplaced(scene, labels) for scene in (chest, hips, touch)],
                          [True, False, False])
 
     def test_anima_tags_for_an_act_the_scene_does_not_show_or_beside_their_opposite_are_counted(self):
         entered = {"actions": "man 2's penis in man 1's anus", "position": {}}
-        touched = {"actions": "man 2's fingers spreading man 1's buttocks", "position": {}}
+        touched = {"actions": "man 2's hand on man 1's back", "position": {}}
+        everyday = {"actions": "man 2 having sex with man 1 in missionary", "position": {}}
         self.assertEqual([checks._tags_misfit(prompt, scene) for prompt, scene in (
-            ("masterpiece, 2boys, anal, kneeling\n\nProse.", entered),
-            ("masterpiece, 2boys, sex, anal, kneeling\n\nProse.", touched),
-            ("masterpiece, 2boys, aroused, unaroused\n\nProse.", entered),
-            ("masterpiece, 2boys, kneeling\n\nProse.", touched))], [False, True, True, False])
+            ("masterpiece, 2boys, penetration, kneeling\n\nProse.", entered),
+            ("masterpiece, 2boys, penetration, kneeling\n\nProse.", touched),
+            ("masterpiece, 2boys, tired, untired\n\nProse.", entered),
+            ("masterpiece, 2boys, kneeling\n\nProse.", touched),
+            ("masterpiece, 2boys, penetration, lying\n\nProse.", everyday))], [False, True, True, False, False])
 
     def test_template_text_left_in_a_scene_is_counted(self):
         labels = ["man 1", "man 2"]
@@ -185,13 +309,13 @@ class Checks(unittest.TestCase):
         three = ["man 1", "man 2", "man 3"]
         sharing = {"actions": "man 2 and man 3 are holding man 1's arms", "position": {
             "man 1": "kneeling", "man 2": "standing, holding man 1's left arm", "man 3": "standing, holding man 1's right arm"}}
-        waiting = {"actions": "man 1's fingers are in man 2's mouth, man 3 and man 2 are waiting", "position": {
+        waiting = {"actions": "man 1's hand is on man 2's shoulder, man 3 and man 2 are waiting", "position": {
             "man 1": "standing", "man 2": "kneeling at man 1's hips", "man 3": "sitting nearby"}}
         apart = {**sharing, "position": {**sharing["position"], "man 3": "standing at the door"}}
         both = {"actions": "man 1's hands are holding man 2's and man 3's wrists", "position": {
             "man 1": "kneeling between man 2 and man 3", "man 2": "standing", "man 3": "standing"}}
-        during = {"actions": "man 2's fingers are in man 1's mouth as man 1 sits on man 3's lap", "position": {
-            "man 1": "sitting on man 3's lap", "man 2": "standing in front of man 1, fingers in man 1's mouth", "man 3": "sitting on a chair"}}
+        during = {"actions": "man 2's hand is on man 1's cheek as man 1 sits on man 3's lap", "position": {
+            "man 1": "sitting on man 3's lap", "man 2": "standing in front of man 1, hand on man 1's cheek", "man 3": "sitting on a chair"}}
         self.assertEqual([checks._pose_act_gap(scene, three) for scene in (sharing, waiting, apart, both, during)],
                          [False, False, True, False, False],
                          "people who share a role are not joined; each must still reach whoever they act on")
@@ -203,6 +327,11 @@ class Checks(unittest.TestCase):
         shown = {**base, "position": {"man 1": "standing; his torso and hips are visible", "man 2": "bent over; his back and buttocks are visible"}}
         unlisted = {**base, "position": {"man 1": "standing behind", "man 2": "bent over"}}
         self.assertEqual([checks._out_of_frame(scene, labels) for scene in (hidden, shown, unlisted)], [True, False, False])
+        # The camera is read too: its clauses about a person, the whole body or the knees, and a lower-body focus.
+        framed = {**unlisted, "camera": "side view, man 1's head and torso are in frame, man 2's hips are in frame"}
+        knees = {**unlisted, "camera": "side view, man 1's knees reach the bottom edge, man 2's hips are in frame"}
+        focus = {**framed, "camera": framed["camera"] + ", the contact at man 2's buttocks is the focus"}
+        self.assertEqual([checks._out_of_frame(scene, labels) for scene in (framed, knees, focus)], [True, False, False])
 
     def test_the_shape_hint_needs_a_ratio_and_reads_the_arrangement(self):
         labels = ["man 1", "man 2", "man 3"]
@@ -210,14 +339,19 @@ class Checks(unittest.TestCase):
         stacked = {"position": {"man 1": "left, standing", "man 2": "centre, above man 1", "man 3": "right, standing"}}
         self.assertEqual([checks._shape_misfit(row, labels, ratio) for ratio in ("3:4", "16:9", "Auto")], [True, False, False])
         self.assertFalse(checks._shape_misfit(stacked, labels, "3:4"))
+        # Standing people in a wide frame are often right, so the hint no longer counts them.
         standing = {"position": {"man 1": "standing, entire body visible", "man 2": "standing"}}
-        self.assertTrue(checks._shape_misfit(standing, labels[:2], "16:9"))
-        self.assertFalse(checks._shape_misfit(standing, labels[:2], "3:4"))
+        self.assertEqual([checks._shape_misfit(standing, labels[:2], ratio) for ratio in ("16:9", "3:4")], [False, False])
 
     def test_body_parts_the_request_names_but_no_scene_shows_are_counted(self):
         scenes = [{"actions": "man 1's penis is in man 2's mouth", "position": {"man 1": "standing", "man 2": "kneeling"}}]
         self.assertEqual(checks._parts_missing("oral sex on the penis and on the anus", scenes), 0.5)
         self.assertIsNone(checks._parts_missing("two men talk", scenes))
+        # A part the request names belongs in every image: shown in one of two, it is missing from the other.
+        hands = [{"actions": "man 1 holds man 2's hand", "position": {}}, {"actions": "man 1 waves", "position": {}}]
+        self.assertEqual(checks._parts_missing("two men holding hands", hands), None, "hands are not a listed part")
+        two = [scenes[0], {"actions": "man 1 kneels", "position": {"man 1": "kneeling"}}]
+        self.assertEqual(checks._parts_missing("a scene about the penis", two), 0.5)
 
     def test_the_same_act_is_the_same_entry_or_the_same_words(self):
         same = "man 1's penis is inside man 2's anus while man 1 grips man 2's hair"
@@ -286,14 +420,36 @@ class Verdict(unittest.TestCase):
         tiny = checks.compare({"totals": {"repeated_looks": .30}}, {"totals": {"repeated_looks": .28}})
         self.assertEqual(report.verdict(self.audit_ok, tiny, None)[0], "No real difference")
 
-    def test_a_difference_within_the_seed_noise_is_chance(self):
-        old = {"totals": {"label_leaks": .3}, "noise": {"label_leaks": .1}}
-        rows = {row["check"]: row for row in checks.compare(old, {"totals": {"label_leaks": .45}, "noise": {}})}
-        self.assertEqual((rows["label_leaks"]["change"], rows["label_leaks"]["noise"]), ("same", .2))
+    def test_a_difference_within_the_seed_noise_is_chance_but_a_guard_change_never_is(self):
+        old = {"totals": {"repeated_looks": .3, "label_leaks": .3}, "noise": {"repeated_looks": .1, "label_leaks": .1}}
+        new = {"totals": {"repeated_looks": .45, "label_leaks": .45}, "noise": {}}
+        rows = {row["check"]: row for row in checks.compare(old, new)}
+        self.assertEqual((rows["repeated_looks"]["change"], rows["repeated_looks"]["noise"]), ("same", .2))
         notes = report.verdict(self.audit_ok, list(rows.values()), None)[3]
-        self.assertTrue(any("label_leaks may have got worse" in note for note in notes), notes)
-        rows = {row["check"]: row for row in checks.compare(old, {"totals": {"label_leaks": .6}, "noise": {}})}
-        self.assertEqual(rows["label_leaks"]["change"], "worse")
+        self.assertTrue(any("repeated_looks may have got worse" in note for note in notes), notes)
+        self.assertEqual(rows["label_leaks"]["change"], "worse", "a leftover label is a fact, not a sample")
+        rows = {row["check"]: row for row in checks.compare(old, {**new, "totals": {"repeated_looks": .6}})}
+        self.assertEqual(rows["repeated_looks"]["change"], "worse")
+
+    def test_the_noise_comes_from_paired_runs_and_info_changes_show(self):
+        # Both sides run the same cases and seeds: the spread of the per-run differences is the noise.
+        old = {"cases": {"a / seed 1": {"repeated_looks": 0.0, "seconds": 100}, "b / seed 1": {"repeated_looks": 0.0,
+                                                                                               "seconds": 100}},
+               "totals": {"repeated_looks": 0.0, "seconds": 100}, "noise": {}}
+        new = {"cases": {"a / seed 1": {"repeated_looks": 0.5, "seconds": 50}, "b / seed 1": {"repeated_looks": 0.0,
+                                                                                             "seconds": 50}},
+               "totals": {"repeated_looks": 0.25, "seconds": 50}, "noise": {}}
+        rows = {row["check"]: row for row in checks.compare(old, new)}
+        self.assertEqual((rows["repeated_looks"]["noise"], rows["repeated_looks"]["change"]), (0.5, "same"),
+                         "one run of two moved: within the paired noise")
+        self.assertEqual(rows["seconds"]["change"], "better", "half the time is a real change, shown")
+        notes = report.verdict(self.audit_ok, list(rows.values()), None)
+        self.assertEqual(notes[0], "No real difference", "info never decides the verdict")
+        self.assertTrue(any("seconds (info) went down (100 -> 50)" in note for note in notes[3]), notes[3])
+
+    def test_a_case_and_seed_run_twice_keep_both_runs(self):
+        rows = [dataset_row([scene("fair", "a kitchen")], ["Two men talk."]) | {"seed": 1} for _ in range(2)]
+        self.assertEqual(list(checks.side_checks({"cases": rows})["cases"]), ["d / seed 1", "d / seed 1 (run 2)"])
 
     def test_seed_noise_and_per_request_averages(self):
         row = lambda seed, looks: dataset_row([scene(looks, "a kitchen"), scene("fair", f"a pier {seed}")],
@@ -336,6 +492,10 @@ class ModelChoice(unittest.TestCase):
 class LivePipeline(unittest.TestCase):
     """The worker drives the app's real Dataset pipeline (scripted model answers, so this checks wiring only)."""
 
+    def setUp(self):
+        without_places(self)
+        without_looks(self)
+
     def generate(self, instruction):
         stage = instruction.diagnostic_stage
         if stage == "dataset_v2:understanding":
@@ -344,7 +504,7 @@ class LivePipeline(unittest.TestCase):
                                    {"label": "dancer", "gender": "", "custom": "", "pronoun": "", "count": 2}]})
         if stage == "dataset_v2:scenes":
             images = json.loads(instruction.user_message.rsplit("IMAGES:\n", 1)[1])["images"]
-            person = {"skin": "fair", "build": "slim", "hair": "dark", "detail": "a scar", "expression": "calm"}
+            person = {"skin": "fair", "build": "slim", "hair": "dark", "eyes": "brown", "expression": "calm"}
             return json.dumps({"scenes": [{"subjects": {"dancer 1": person, "dancer 2": person},
                                            "position": {"dancer 1": "left", "dancer 2": "right"},
                                            "actions": "dancer 1 lifts dancer 2", "space": f"studio {row['image']}",

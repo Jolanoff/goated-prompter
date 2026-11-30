@@ -131,9 +131,10 @@ class PromptLibraryTests(unittest.TestCase):
         self.assertNotIn("STYLE EXAMPLE", unrelated.system_message, "Any saved prompt beats the built-in example.")
         self.assertEqual(set(unrelated.reference_prompts), {CAR, KITCHEN})
 
-    def test_without_templates_krea_keeps_its_default_section_layout(self):
+    def test_without_templates_krea_writes_one_flowing_paragraph(self):
         system = assemble_instruction(GoatedPrompterRequest(idea="a chef plating dessert", target_model="Krea 2")).system_message
-        self.assertIn('"Subject and action:", "Clothing and pose:"', system)
+        self.assertIn("Write one flowing paragraph with no headings or labels", system)
+        self.assertNotIn("Subject and action:", system)
 
     def test_library_templates_shape_the_prompt_while_style_and_director_set_the_look(self):
         sectioned = "Subject and action:\nA courier sprints.\n\nComposition and camera:\nLow angle."
@@ -145,7 +146,7 @@ class PromptLibraryTests(unittest.TestCase):
         self.assertLess(templates, contract)
         self.assertIn("DIRECTOR BEHAVIOR — General", system, "The Director keeps deciding the look.")
         self.assertIn("rewards concrete natural-language description", system[:templates], "The full target adapter keeps its model knowledge.")
-        self.assertNotIn("Clothing and pose:", system[:templates], "The templates decide the layout, not the adapter.")
+        self.assertNotIn("flowing paragraph", system[:templates], "The templates decide the layout, not the adapter.")
         flat = " ".join(system.split())
         self.assertIn("Do not take the look of the image from them: the medium, visual style, aesthetic, palette, mood", flat)
         self.assertIn("come from this request, the selected Style and the Director", flat)

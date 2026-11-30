@@ -11,11 +11,11 @@ from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-from goated_prompter.features.dataset.v2.safety import adults_only_error, minor_reference
+from goated_prompter.features.dataset.v2.safety import adult_text, adults_only_error, minor_reference, sexual_text
 from goated_prompter.workflow_output import ideogram_json
 from tests.helpers import enter_context
 from tests.support.backends import ScriptedBackend
-from tests.support.dataset_scenes import composer_user
+from tests.support.dataset_scenes import composer_user, without_looks, without_places
 
 NARUTO = "uzumaki naruto, naruto \\(series\\)"
 HINATA = "hyuuga hinata, naruto \\(series\\)"
@@ -73,11 +73,12 @@ class TriggerPlacement(unittest.TestCase):
     def test_a_role_noun_or_numbered_person_gets_the_trigger_at_its_mention(self):
         woman = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1, "triggers": [1]},
                  {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
-        brief = brief_for("Krea 2", triggers=[trigger("clo21", "character")], cast=woman)
+        brief = brief_for("Krea 2", triggers=[trigger("clo21", "character")], cast=woman,
+                          subject="a man holds a woman close")
         self.assertEqual(prompts.place_triggers("A man holds the woman close.", brief), "A man holds the clo21 woman close.")
         men = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1, "triggers": [1]},
                {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
-        brief = brief_for("Krea 2", triggers=[trigger("clo21", "character")], cast=men)
+        brief = brief_for("Krea 2", triggers=[trigger("clo21", "character")], cast=men, subject="two men kneel")
         self.assertEqual(brief["characters"][0]["label"], "man 1")
         self.assertEqual(prompts.place_triggers("The first man kneels behind the second man.", brief),
                          "The clo21 first man kneels behind the second man.")
@@ -174,7 +175,7 @@ class TriggerCast(unittest.TestCase):
     def test_an_exact_character_trigger_makes_its_person_known_and_a_meaning_one_does_not(self):
         brief = brief_for()
         self.assertEqual([(person["known"], person["triggers"]) for person in brief["characters"]], [(True, [1]), (True, [2])])
-        self.assertEqual(brief["version"], 13)
+        self.assertEqual(brief["version"], 21)
         self.assertEqual(understanding.validate_brief(brief), brief)
         meaning = brief_for(triggers=[trigger("red-haired elf girl", "character", expand="on")], cast=mara(1))
         self.assertEqual([person["known"] for person in meaning["characters"]], [False])
@@ -211,10 +212,10 @@ class KnownCharacters(unittest.TestCase):
         self.assertEqual([person["known"] for person in named["characters"]], [True, False])
 
     def test_older_briefs_stay_valid_and_keep_their_single_trigger(self):
-        brief = brief_for()
+        brief = {key: value for key, value in brief_for().items() if key not in ("kept", "consistency", "kept_words", "acts", "places", "framing")}
         brief["version"] = 11
         for person in brief["characters"]:
-            del person["known"], person["triggers"]
+            del person["known"], person["triggers"], person["appearance"], person["kind"]
         brief["input"] = {key: value for key, value in brief["input"].items() if key != "triggers"}
         brief["input"].update(trigger="ohwx", trigger_at_start=True)
         self.assertEqual(understanding.validate_brief(brief), brief)
@@ -235,6 +236,8 @@ class KnownCharacters(unittest.TestCase):
 
 class KnownCharacterScenes(unittest.TestCase):
     def setUp(self):
+        without_places(self)
+        without_looks(self)
         self.calls = []
         self.backend = MockBackend()
         enter_context(self, patch.object(self.backend, "generate", side_effect=self.generate))
@@ -244,7 +247,7 @@ class KnownCharacterScenes(unittest.TestCase):
         self.request = GoatedPrompterRequest(idea="dataset", planning_mode="Direct", director_preset="general_director")
         self.brief = brief_for(cast=[PAIR[0], {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}],
                                triggers=[trigger(NARUTO, "character"), trigger("mystyle", "style")],
-                               style="Realistic")
+                               style="Realistic", subject="Naruto talks with a woman")
 
     @staticmethod
     def scene(number=1):
@@ -352,7 +355,8 @@ class EverydayWords(unittest.TestCase):
 
     def test_ordinary_requests_are_not_treated_as_adult_content(self):
         for subject in ("A kid in a collared shirt at school", "A child walking a dog on a leash",
-                        "A teen with kinky hair", "A cum laude graduation, teens cheering"):
+                        "A teen with kinky hair", "A cum laude graduation, teens cheering",
+                        "A kid in a black high-collared tunic", "A child in a fur-collared coat"):
             with self.subTest(subject=subject):
                 self.assertIsNone(self.check(subject))
         self.assertIsNone(self.check("A dog on a leash in the park", trigger_type="Animal"))
@@ -360,10 +364,32 @@ class EverydayWords(unittest.TestCase):
 
     def test_sexual_requests_with_a_minor_or_an_animal_are_still_refused(self):
         for subject in ("A collared submissive teen", "A teen on a leash", "Explicit sex with a schoolgirl",
-                        "A 16 year old in lingerie"):
+                        "A 16 year old in lingerie", "A leather-collared teen kneeling"):
             with self.subTest(subject=subject):
                 self.assertIsNotNone(self.check(subject))
         self.assertIsNotNone(self.check("A leashed woman in bdsm gear", trigger_type="Animal"))
+
+    def test_a_pets_leash_is_everyday_and_a_leash_on_anyone_else_is_not(self):
+        # A live safe set walking a dog was flagged for "holds a leather leash": only "dog on a leash" was known.
+        for text in ("A woman holding a leash, her dog trotting ahead", "1girl, walking, holding leash, dog, silver fur",
+                     "She holds a leather leash in her left hand. The dog walks ahead of her",
+                     "A man carrying a leash to the park with his puppy", "She clips the leash to the dog's collar",
+                     "Her hand grips a leash that connects to the collar of a large white dog",
+                     "A boy leads a dog by a thin leash", "A leashed dog sniffing the grass",
+                     "The dog walks on, its head up and neck extended by the leash",
+                     "He hands the leash to his friend while the dog waits"):
+            with self.subTest(text=text):
+                self.assertFalse(adult_text(text))
+                self.assertIsNone(self.check(text))
+        for text in ("A woman on a leash", "A woman on a leash, her dog beside her",
+                     "A man keeps her on a leash while walking his dog", "A leashed woman walking a dog",
+                     "A girl wearing a collar and leash next to a dog", "A leash around his neck, a dog watching",
+                     "Holding a leash attached to her collar, a dog nearby", "A man led by a leash past a dog",
+                     "A dog and a woman on a leash", "A leash clipped to the woman's collar while a dog sleeps",
+                     "1girl, collar, leash", "A leash"):
+            with self.subTest(text=text):
+                self.assertTrue(adult_text(text), "a leash on a person, whatever animal is near")
+                self.assertTrue(sexual_text(text))
 
 
 class RolesShownNotTold(unittest.TestCase):
@@ -398,6 +424,16 @@ class RolesShownNotTold(unittest.TestCase):
                          {"guard": "the man with pale skin and short dark hair",
                           "prisoner": "the man with pale skin and long blond hair"})
 
+    def test_labels_that_share_a_word_get_their_own_look(self):
+        brief = {"characters": [{"label": "man", "gender": "male"}, {"label": "another man", "gender": "male"}],
+                 "settings": {"creativity": "Balanced"}, "consistency": {}}
+        scene = {"subjects": {"man": {"skin": "tan"}, "another man": {"skin": "pale"}}}
+        self.assertEqual(prompts.anchors(scene, brief), {"man": "the man with tan skin", "another man": "the man with pale skin"})
+        self.assertEqual(prompts.name_people("man kneels before another man's chair", brief, scene),
+                         "the man with tan skin kneels before the man with pale skin's chair")
+        anima = {**brief, "settings": {"creativity": "Balanced", "target": "Anima"}}
+        self.assertEqual(prompts.anchors(scene, anima), {})
+
     def test_named_known_or_triggered_people_keep_their_name(self):
         brief = {"characters": [{"label": "Mara", "gender": "female"}, {"label": "guard", "gender": "male", "triggers": [1]}],
                  "settings": {"creativity": "Dice"}}
@@ -422,11 +458,32 @@ class AnimaTagLine(unittest.TestCase):
                                       "night\n\nProse.", self.cast)
         self.assertEqual(line, "masterpiece, 1boy, 1girl, throne room, kneeling, candles, banners, night\n\nProse.")
 
+    def test_a_qwen_tag_line_with_more_phrases_still_gets_the_casts_tags(self):
+        phrases = ", ".join(f"the knight standing near the old stone throne number {word} today" for word in ("one", "two"))
+        raw = f"high quality, safe, solo, kneeling, throne room, candles, banners, night, {phrases}\n\nProse."
+        self.assertEqual(prompts.anima_tag_line(raw, self.cast, family="qwen"),
+                         "high quality, safe, 1boy, 1girl, kneeling, throne room, candles, banners, night\n\nProse.")
+        self.assertEqual(prompts.anima_tag_line(raw, self.cast, family="gemma"), raw)
+
+    def test_a_qwen_tag_line_keeps_only_the_artist_tags_the_brief_says(self):
+        raw = "masterpiece, @none, @artist: none, @some_artist, kneeling\n\nProse."
+        said = {**self.cast, "input": {"request": "a knight by @some_artist"}}
+        self.assertEqual(prompts.anima_tag_line(raw, said, family="qwen"),
+                         "masterpiece, 1boy, 1girl, @some artist, kneeling\n\nProse.")
+        self.assertEqual(prompts.anima_tag_line(raw, self.cast, family="qwen"),
+                         "masterpiece, 1boy, 1girl, kneeling\n\nProse.")
+        self.assertIn("@none", prompts.anima_tag_line(raw, self.cast, family="gemma"))
+
     def test_a_tag_beside_its_opposite_goes_with_it(self):
         # Each describes one person; a tag line cannot say whose.
         line = prompts.anima_tag_line("masterpiece, tired, kneeling, untired, armored, unarmored, throne room\n\nProse.",
                                       self.cast)
         self.assertEqual(line, "masterpiece, 1boy, 1girl, kneeling, throne room\n\nProse.")
+
+    def test_tags_wrapped_in_braces_lose_them(self):
+        # A live tag line wrapped every tag in braces, which are no Anima syntax.
+        line = prompts.anima_tag_line("masterpiece, {kneeling}, {throne room}, {candles}\n\nProse.", self.cast)
+        self.assertEqual(line, "masterpiece, 1boy, 1girl, kneeling, throne room, candles\n\nProse.")
 
     def test_underscores_become_spaces_except_score_tags_and_low_quality_tags_go(self):
         line = prompts.anima_tag_line("score_8_up, low_quality, worst quality, lowres, knight_is_kneeling, \\(armor\\)\n\nA_b.",
@@ -478,6 +535,15 @@ class AnimaTagLine(unittest.TestCase):
         self.assertEqual(prompts.anima_tag_line("masterpiece, explicit, walking\n\nProse.",
                                                 {**self.cast, "input": {"nsfw": True}}),
                          "masterpiece, explicit, 1boy, 1girl, walking\n\nProse.", "with NSFW on the model's rating stays")
+        # A scene in everyday words names its act without an anatomical word, and is still rated explicit.
+        scene = {"actions": "the man having sex with the woman in missionary", "position": {}}
+        self.assertEqual(prompts.anima_tag_line("masterpiece, nsfw, lying\n\nProse.",
+                                                {**self.cast, "input": {"nsfw": True}}, scene),
+                         "masterpiece, explicit, 1boy, 1girl, lying\n\nProse.")
+        self.assertEqual(prompts.anima_tag_line("masterpiece, nsfw, lying\n\nProse.",
+                                                {**self.cast, "input": {"nsfw": True}},
+                                                {"actions": "the man lying beside the woman", "position": {}}),
+                         "masterpiece, nsfw, 1boy, 1girl, lying\n\nProse.", "no act, no explicit rating")
 
     def test_brackets_around_the_apps_names_and_over_several_tags_go(self):
         # A live prose wrapped every person in brackets ("[the man with tan skin] lies"), which weighs them on Anima, and
@@ -502,14 +568,29 @@ class AnimaTagLine(unittest.TestCase):
                          "\n\nProse.", "without a scene nothing says who they are")
 
     def test_a_scene_that_shows_genitals_is_rated_explicit_with_nsfw_on(self):
-        # Live tag lines rated sex scenes "sensitive".
+        # Live tag lines gave scenes that show genitals a milder rating.
         brief = {**self.cast, "input": {"nsfw": True}}
-        scene = {"actions": "the knight's penis in the queen's mouth", "position": {}}
+        scene = {"actions": "the knight stands, his genitals are visible", "position": {}}
         self.assertEqual(prompts.anima_tag_line("masterpiece, sensitive, kneeling\n\nProse.", brief, scene),
                          "masterpiece, explicit, 1boy, 1girl, kneeling\n\nProse.")
         scene = {"actions": "the knight kisses the queen", "position": {}}
         self.assertEqual(prompts.anima_tag_line("masterpiece, sensitive, kneeling\n\nProse.", brief, scene),
                          "masterpiece, sensitive, 1boy, 1girl, kneeling\n\nProse.", "nothing explicit shown: it stays")
+        # A live solo display image, whose scene named no act, was tagged "safe" while its prompt described his genitals.
+        scene = {"actions": "the knight kneels by the bed", "position": {}}
+        self.assertEqual(prompts.anima_tag_line("masterpiece, safe, kneeling\n\nThe knight kneels, his genitals visible.",
+                                                brief, scene),
+                         "masterpiece, explicit, 1boy, 1girl, kneeling\n\nThe knight kneels, his genitals visible.")
+        self.assertEqual(prompts.anima_tag_line("masterpiece, safe, kneeling\n\nThe knight kneels by the bed.", brief, scene),
+                         "masterpiece, safe, 1boy, 1girl, kneeling\n\nThe knight kneels by the bed.",
+                         "a prompt that shows nothing explicit keeps its rating")
+        # A live nude image whose prompt named no genitals was still tagged "safe".
+        self.assertEqual(prompts.anima_tag_line("masterpiece, safe, naked, kneeling\n\nThe knight kneels.", brief, scene),
+                         "masterpiece, nsfw, 1boy, 1girl, naked, kneeling\n\nThe knight kneels.")
+        self.assertEqual(prompts.anima_tag_line("masterpiece, sensitive, naked, kneeling\n\nThe knight kneels.", brief,
+                                                scene),
+                         "masterpiece, sensitive, 1boy, 1girl, naked, kneeling\n\nThe knight kneels.",
+                         "a rating the model gave above safe stays")
 
     def test_tag_blocks_split_by_blank_lines_become_one_line(self):
         line = prompts.anima_tag_line("masterpiece, 1boy\n\nkneeling, collar,\n\nA knight kneels. He waits.", self.cast)

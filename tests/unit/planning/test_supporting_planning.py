@@ -103,16 +103,16 @@ class SupportingPlanningTests(unittest.TestCase):
         # Updated when Creativity became the only owner of how much is invented.
         # Updated for show-don't-tell: the request's abstract words become visible signs.
         golden = {
-            "Generic": "781f7d8811215dd53637c320a7217859838e4fe20f1f19dbd3d49b4b3a2e9a76",
+            "Generic": "c0f41f7974ce2fe702119a5f3561f4b860261aadfc8a5bdf2adf94c17f949ec1",
             "Anima": "a3c9631152d07d8ad21d39794641c13118d51c009c41bda85403695534477e80",
-            "Krea 2": "3186cf2417b4ce9b33c94f6d3a853238e6746f5e32666df42683badc46d24ff8",
-            "FLUX.2 Klein": "0185c9f19c3e28264502cdad24b3f953f0213a55aeb7e94396259ce41923ac61",
-            "Z-Image": "e3662b2be7d29e90d343070ec3f3bbd2ba38937057236e8d8d15ee2776292c82",
-            "Qwen Image (original)": "2c34c26cfcfea5b06d224f5404c9a97fc35b90be60db10c0e0d5b9c95297872a",
-            "Qwen Image 2.1": "26bec9d57854d4f5de589ecfb4fa75f2740f16ef8efde4df2bfcda6b54ca0556",
+            "Krea 2": "2782648fbb339bf246359f04cda3ae9b5f74fadb148071dee076549a3e39bc5a",
+            "FLUX.2 Klein": "9f123ffc43a15e1a1bd16e9cf6f9984c495ae1ef4cc54d769c463c77a9a915a1",
+            "Z-Image": "42bd6f4d5675af625984ce6a8ad6adeb8547726d3f69955a6dd5075fc54ed5d0",
+            "Qwen Image (original)": "f69308927732e35a8961cd4690ff21b745b7666c95a8b2bc5efa323152b39f71",
+            "Qwen Image 2.1": "3ce1e56b5df87208e9aa833617cf90851e8103c3e0917dcc5b899746434f7285",
             "MiniMax H3": "7086d0ade15d77e6e1da7821025ab6a5860e233f68ca0795ecc75d9ac98530e9",
-            "LTX 2.5": "f583a882752c561e1cf246a4f071d0e96d9a3a2b2e61cca8b2fd0a2829b91e60",
-            "Ideogram4": "b1ca4371bb23acdac8476d268b682ff4ecf39a83703345316420f0406eb57835"}
+            "LTX 2.5": "6922bc2dd32e00ccd3485057eb506d8df22d23b2f4dda10af61bde36de592b42",
+            "Ideogram4": "75d6f4eb0b1bc1367aa1005fd05d26bea5094ca440381e9ec9ea46626056354d"}
         self.assertEqual(set(golden), set(TARGET_MODEL_NAMES))
         for target, digest in golden.items():
             with self.subTest(target=target):

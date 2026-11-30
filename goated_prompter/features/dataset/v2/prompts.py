@@ -3,9 +3,10 @@
 The scene is fixed: the Builder writes it in the target model's format, style and length and may not move anyone,
 change the action, add subjects, objects or a conflicting camera. Builder's own target formatting and clean-up apply
 unchanged; one set of library templates is picked for the whole run, so every prompt has the same structure. An
-entry's position name reaches the Builder only when the scene's actions say it (position_name). The Director chosen for the run (request.director_preset) and the target
-model shape the final prompt together, as in the Prompt Builder; the scene rules keep the Director from redesigning
-what happens. The scene writer itself never sees a Director.
+entry's position name reaches the Builder only when the scene's actions say it (position_name). The Builder is asked
+for a decided scene (decided_scene): it leaves out its free-form layers (analysis, priority, frame default, mode,
+creativity, preservation, Director), which would design the scene again. The run's Director shapes the scenes instead
+(scenes.request.director_emphasis), so its emphasis is decided once.
 
 The user's triggers (v2/triggers.py) are applied by code, never left to the model. Exact-text triggers are placed by
 place_triggers in the user's exact spelling, pinned ones first, the rest where their kind belongs in the target's
@@ -24,12 +25,17 @@ import re
 
 from ...builder.service import GoatedPrompterService, PromptValidationError
 from ....backends.recovery import GenerationRecovery, RunawayRecoveryError
+from ....contracts import effective_model_family
+from ....director_profiles import resolve_director_config
 from ....options.targets import canonical_target
 from ....output_repetition import anima_tag_key
 from ....prompt_library import pick_references
 from ....workflow_output import ideogram_json
+from ...vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
+from .safety import adult_text, explicit_text
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
+from .understanding import GENDER_PRONOUNS, is_human, stated_gender
 
 SHAPE_RULE = ("IMAGE SHAPE: the image is {ratio}, a {shape} frame. Describe the framing for it: the people and the action "
               "spread over {along}. Keep the scene's arrangement and camera, and never write the ratio itself.")
@@ -42,11 +48,10 @@ The idea is one scene of an IMAGE, already decided. Write it as one prompt for t
 target model. Keep every person, their appearance, every placement, orientation, support, contact, where each one
 looks and the action exactly as given; do not move anyone, change the action or add a touch or gaze the positions
 cannot reach. What the scene
-leaves open follows the Creativity setting. The actions line is the whole action of the image: write
-exactly that, with no other act. When the idea gives a position name, use that name word for word together with
+leaves open is chosen to suit it. The actions line is the whole action of the image: write
+exactly that, in its own words, with no other act. When the idea gives a position name, use that name word for word together with
 the action, as plain words and never in quotes (quotes mark text drawn in the image): the target model knows it, so
-name it instead of only describing the pose. When the idea gives no position name, name no position, in a tag or in
-prose (no doggystyle, missionary or cowgirl): describe the pose instead.
+name it instead of only describing the pose.
 Do not add subjects or actions. Keep the camera's viewpoint (side and height); its distance gives way only when it
 would show a person of the scene as nothing more than a body part: then show enough of that person to join the part to
 them. Each person's frame is decided: show at least that much of them, and
@@ -56,15 +61,17 @@ person is relative to the others, which parts of each body are visible and where
 are when it matters, how much space each takes, and what lies in the foreground, middle ground and background. A
 shot name or a phrase such as "fully visible" never stands in for that description. Every person of the scene gets a
 real presence in the prompt, not only the body parts of the action, and every body part shown is joined to its
-owner, who is described in the frame. The scene leaves clothing, light and mood to you: choose
-them to suit the scene and the request (and any Clothing, Lighting or Mood entry in its extras). Dress each person
-after reading the action: a body part the action uses is bare, so no garment covers it (no underwear, shorts or
-trousers over hips the action uses, no top over a chest it uses); clothing goes only on the rest of the body. Describe a body part only when the scene's positions and camera let the camera see it; a
+owner, who is described in the frame. The scene's extras give the clothing and the light: write them as given, a
+person they call bare stays bare with no garment added, and choose only what they leave open, as visible things that suit the scene and the request. A body
+part the action uses is bare, so no garment covers it even when the extras give one (no underwear, shorts or
+trousers over hips the action uses, no top over a chest it uses). Describe a body part only when the scene's positions and camera let the camera see it; a
 body part turned away, hidden behind or under another body, or inside someone is never described as visible.
 Never mention anything the image does not show: no hidden or covered body part, nothing outside the frame and no
-object the scene does not have, not even to say it is hidden or missing.
+object the scene does not have, not even to say it is hidden or missing. A still image shows no sound, smell,
+breathing, motion over time, feeling named as a word, intention or backstory: write what the camera sees instead (a
+face, a pose, a garment, the light). Keep the scene's everyday words for bodies and the act, never clinical terms.
 A person's label or number only tells the people apart: never write it, and never call a person by their order;
-describe each person by their own appearance instead."""
+describe each person by their own appearance instead. Never give anyone an age the idea does not give."""
 
 KNOWN_RULE = """
 KNOWN CHARACTERS: {names} {verb} {noun} the target model already knows. Refer to them by name (with
@@ -72,11 +79,13 @@ the character and series tag on tag-based targets) and never describe or change 
 write only their expression, clothing, pose and action."""
 
 ADULT_RULE = """
-This is an adult dataset: word the act and the bodies in plain, explicit terms, exactly as direct as the scene, in
-every prompt. Never soften them into euphemisms, implications or vague wording. Whenever the positions and camera let
-the camera see a person's genitals, they get their own short description in that person's description, as concrete as
-their skin and build: size, shape and state (relaxed or aroused). Naming them only in the action is not enough.
-Genitals the camera cannot see are not described. Tags name only the act the scene's actions name and body parts this
+This is an adult dataset: word the act and the bodies exactly as the scene does, in its everyday words, in every
+prompt. Never soften them into euphemisms, implications or vague wording, and never turn them into clinical terms.
+Everyone who takes part in the act is bare unless the scene's extras dress them: never add a garment. Whenever the positions and camera let
+the camera see a person's genitals, they get their own short description in that person's description: only their
+size and state (relaxed or aroused), never a colour; a known character's get only their state and where
+they are. Naming them only in the action is not enough. Every intimate body part gets only what the scene gives it:
+never a colour, wetness or other detail the scene does not say. Genitals the camera cannot see are not described. Tags name only the act the scene's actions name and body parts this
 cast has: no tag for an act the image does not show."""
 
 
@@ -121,22 +130,32 @@ def anchors(scene, brief):
     from .scenes import varied_labels
     varied, people = varied_labels(brief), {}
     shown = (brief.get("settings") or {}).get("creativity") in SHOWN_ROLES
+    # Labels that share a word ("man", "another man") tell nobody apart: a live prompt called both "the man". Anima's
+    # prose and tags keep the labels: named by a look, a live Anima writer took the look as said and dropped the rest.
+    said = [set(content_words(person["label"])) for person in brief["characters"]]
+    tagged = canonical_target((brief.get("settings") or {}).get("target") or "Generic") == "Anima"
+    alike = set() if tagged else {person["label"] for person, words in zip(brief["characters"], said)
+                                  if sum(bool(words & other) for other in said) > 1}
     # Written as words, never in brackets or with commas: brackets weigh tags in tag-based targets and commas split a
     # tag line, so an anchor reads the same in prose and in a tag line.
     plain = lambda value: re.sub(r"\s*[,;()\[\]]+\s*", " ", str(value or "")).strip()
     for person in brief["characters"]:
         found = re.fullmatch(r"(.+?)\s+(\d+)", person["label"].strip())
         look = (scene.get("subjects") or {}).get(person["label"]) or {}
-        if person["label"] not in varied or not (found or shown):
+        if person["label"] not in varied or not (found or shown or person["label"] in alike):
             continue
-        noun = _NOUN.get(person.get("gender")) if shown else None
+        noun = _NOUN.get(stated_gender(person)) if (shown or person["label"] in alike) and is_human(person) else None
         noun = noun or (found[1] if found else person["label"])
         hair = plain(look.get("hair"))
         hair = hair if not hair or re.search(r"\bhair\b", hair) else f"{hair} hair"
         # The name takes the skin's tone (its first part); the full skin description still reaches the prompt.
         tone = plain(str(look.get("skin") or "").split(",")[0])
-        details = [part for part in (f"{tone} skin" if tone else "", hair,
-                                     plain(look.get("detail"))) if part]
+        eyes = plain(look.get("eyes"))
+        eyes = eyes if not eyes or re.search(r"\beyes\b", eyes) else f"{eyes} eyes"
+        details = [part for part in (f"{tone} skin" if tone else "", hair, eyes) if part]
+        # A character that is not a human is named by its own covering and parts ("the wolf with grey fur").
+        details = details or [part for part in (plain(str(look.get("covering") or "").split(",")[0]),
+                                                plain(str(look.get("features") or "").split(",")[0])) if part]
         if details:
             people[person["label"]] = (noun, details)
     # Everyone gets the same amount of look: the least that tells them all apart, so no anchor is part of another.
@@ -150,12 +169,14 @@ def anchors(scene, brief):
 def name_people(text, brief, scene):
     """The text with every anchored label replaced by its person's look anchor in this scene (anchors), and any
     numbered label without one by its ordinal (unlabel). Quoted words (text written on something) stay as they are."""
-    found = anchors(scene, brief)
+    found = {label.casefold(): anchor for label, anchor in anchors(scene, brief).items()}
     parts = re.split(r'("[^"]*"|“[^”]*”)', text)
-    for index in range(0, len(parts), 2):
-        for label, anchor in found.items():
-            parts[index] = re.sub(r"\b(?:(?:the|a|an|his|her|their|its)\s+)?" + re.escape(label) + r"\b",
-                                  lambda _match: anchor, parts[index], flags=re.IGNORECASE)
+    if found:
+        # One pass, longest label first: "another man" is one person, and a written anchor is never read as a label.
+        labels = "|".join(map(re.escape, sorted(found, key=len, reverse=True)))
+        pattern = re.compile(r"\b(?:(?:the|a|an|his|her|their|its)\s+)?(" + labels + r")\b", re.IGNORECASE)
+        for index in range(0, len(parts), 2):
+            parts[index] = pattern.sub(lambda match: found[match[1].casefold()], parts[index])
     return unlabel("".join(parts), brief)
 
 
@@ -288,12 +309,17 @@ MAX_TAG_WORDS = 8  # a field with more words is a phrase, not an Anima tag
 _BRACKETED = re.compile(r"\[[^\[\]]*\]")
 
 
-def _tag_line(text):
+# A Qwen tag line holds more phrases: a live one with a fifth of them was taken for prose and kept the template's
+# "safe, solo" on a two-person image. Prose is still told apart by its sentence ends.
+QWEN_TAG_SHARE = 0.6
+
+
+def _tag_line(text, share=0.9):
     """Whether text is a comma-separated tag line rather than prose. A few fields that are not tags (a phrase a model
     left among them) do not make it prose: a live tag line with one such phrase kept the model's "2men, solo"."""
     fields = [field.strip() for field in text.split(",") if field.strip()]
     tags = sum(1 <= len(field.split()) <= MAX_TAG_WORDS for field in fields)
-    return (len(fields) >= 2 and "\n" not in text.strip() and tags >= 0.9 * len(fields)
+    return (len(fields) >= 2 and "\n" not in text.strip() and tags >= share * len(fields)
             and not re.search(r"[a-z]{2,}[.!?](?:\s+[A-Z]|\s*$)", text))
 
 
@@ -316,21 +342,17 @@ SHOT_TAGS = ("full body", "cowboy shot", "upper body", "portrait", "close-up")
 def scene_gender(scene, label):
     """The gender a scene gives a person the cast leaves open (a couple of unnamed genders): "male" or "female" when that
     person's own position calls them only he or only she (positions name everyone else by label), else None."""
-    text = str(((scene or {}).get("position") or {}).get(label) or "")
-    he = re.search(r"\b(?:he|his|him|himself)\b", text, re.IGNORECASE)
-    she = re.search(r"\b(?:she|her|hers|herself)\b", text, re.IGNORECASE)
+    said = set(re.findall(r"[a-z]+", str(((scene or {}).get("position") or {}).get(label) or "").casefold()))
+    he, she = said & GENDER_PRONOUNS["male"], said & GENDER_PRONOUNS["female"]
     return "male" if he and not she else "female" if she and not he else None
 
 
-# Body parts whose sight makes an image explicit (Anima's rating); the scene names them in these anatomical words.
-_EXPLICIT_PARTS = re.compile(r"\b(?:penis(?:es)?|testicles|anus|vagina|vulva|clitoris|genitals)\b", re.IGNORECASE)
-
-
 def count_tags(characters):
-    """The cast as Anima count tags: men are boys, women are girls, anyone else other; solo for one person."""
+    """The cast as Anima count tags: men are boys, women are girls, anyone else other (a character that is not a human
+    whatever its sex, a person of unstated sex); solo for one character."""
     counts = {}
     for person in characters:
-        kind = {"male": "boy", "female": "girl"}.get(person.get("gender"), "other")
+        kind = {"male": "boy", "female": "girl"}.get(stated_gender(person), "other") if is_human(person) else "other"
         counts[kind] = counts.get(kind, 0) + int(person.get("count") or 1)
     tags = [f"{number}{kind}{'s' if number > 1 else ''}" for kind in ("boy", "girl", "other")
             if (number := counts.get(kind))]
@@ -344,17 +366,22 @@ def scene_shot(scene):
     return min(tags, key=SHOT_TAGS.index) if tags else None
 
 
-def anima_tag_line(prompt, brief, scene=None):
+def anima_tag_line(prompt, brief, scene=None, family=""):
     """An Anima prompt's tag line in Anima's own format: the cast's count tags (the app knows the cast; a model guesses
     them), quality tags first, then one safety tag, then the count tags; spaces instead of underscores (score tags keep
     theirs); no low-quality, unknown score or invented solo tags. With a scene, its framing tag is the one framing tag
     (scene_shot: a model's tighter shot tag would crop the people the scene keeps in frame), and with several people
-    "solo focus" is dropped. Prose is left as written."""
+    "solo focus" is dropped. Prose is left as written. A Qwen model's tag line may hold more phrases (QWEN_TAG_SHARE) and
+    loses an artist tag the brief does not say: live ones filled the template's slot with "@none" or a person's name;
+    the user's own triggers are placed after this."""
     # The tag lines are the leading lines that are tag lines (a model sometimes breaks them over several lines or
     # blocks); everything after them is prose, separated by one blank line as Anima expects.
+    qwen = family == "qwen"
+    said = json.dumps(brief, ensure_ascii=False, default=str).casefold().replace("_", " ") if qwen else ""
     lines = prompt.strip().splitlines()
     count = end = 0
-    while count < len(lines) and (not lines[count].strip() or _tag_line(lines[count].strip().rstrip(","))):
+    while count < len(lines) and (not lines[count].strip() or _tag_line(lines[count].strip().rstrip(","),
+                                                                        QWEN_TAG_SHARE if qwen else 0.9)):
         count += 1
         end = count if lines[count - 1].strip() else end
     count = end
@@ -371,11 +398,15 @@ def anima_tag_line(prompt, brief, scene=None):
     for field in (field.strip() for field in head.split(",")):
         if field.count("[") != field.count("]"):  # a bracket opened over several tags ("[pale skin, ..., visible]")
             field = field.replace("[", "").replace("]", "").strip()
+        if field.startswith("{") and field.endswith("}"):  # braces are no Anima syntax; a live line wrapped every tag
+            field = field[1:-1].strip()
         name, colon, after = field.partition(":")  # a person's tags led by their name ("the man with fair skin: fair skin")
         if colon and re.sub(r"^(?:the|a|an)\s+", "", name.strip(), flags=re.IGNORECASE).casefold() in named:
             field = after.strip()
         plain = _plain_tag(field).strip("[]").strip()
         if not field or _COUNT_TAG.fullmatch(plain) or _LOW_QUALITY_TAG.fullmatch(plain):
+            continue
+        if qwen and field.startswith("@") and field.casefold().replace("_", " ") not in said:
             continue
         if re.sub(r"^(?:the|a|an)\s+", "", plain, flags=re.IGNORECASE).casefold() in named:
             continue
@@ -393,18 +424,24 @@ def anima_tag_line(prompt, brief, scene=None):
         group = quality if _QUALITY_TAG.fullmatch(plain) else tags
         if field.casefold() not in (tag.casefold() for tag in quality + tags):
             group.append(field)
-    # A tag beside its opposite ("aroused", "unaroused") describes one person each; a tag line cannot say whose.
+    # A tag beside its opposite ("tired", "untired") describes one person each; a tag line cannot say whose.
     kept = {tag.casefold() for tag in tags}
     tags = [tag for tag in tags if "un" + tag.casefold() not in kept
             and not (tag.casefold().startswith("un") and tag.casefold()[2:] in kept)]
-    people = count_tags([{**person, "gender": person.get("gender") or scene_gender(scene, person["label"])}
+    people = count_tags([{**person, "gender": stated_gender(person)
+                          or (scene_gender(scene, person["label"]) if is_human(person) else "")}
                          for person in brief["characters"]]) if brief["characters"] else []
     nsfw = (brief.get("input") or {}).get("nsfw")
     if nsfw is False:
         safety = ["safe"]  # the NSFW switch is off: the content is safe whatever rating the model guessed
-    elif nsfw and scene and _EXPLICIT_PARTS.search(" ".join(_strings({"actions": scene.get("actions"),
-                                                                     "position": scene.get("position")}))):
-        safety = ["explicit"]  # the scene shows genitals or a sex act: a live run still guessed "sensitive"
+    elif nsfw and scene:
+        shown = " ".join([*_strings({"actions": scene.get("actions"), "position": scene.get("position")}), *tags, rest])
+        if explicit_text(shown):
+            # The scene or the prompt shows genitals or a sexual act: live runs still guessed a milder rating, also
+            # for a solo image whose genitals only the prompt describes.
+            safety = ["explicit"]
+        elif safety[:1] in ([], ["safe"]) and adult_text(shown):
+            safety = ["nsfw"]  # a live nude image whose prompt named no genitals was still tagged "safe"
     # Every sentence of the prose starts with a capital: a live prose started some in lowercase ("her left hand is").
     rest = re.sub(r"(^|[.!?]\s+)([a-z])", lambda match: match[1] + match[2].upper(), rest)
     return ", ".join([*quality, *safety[:1], *people, *([shot] if shot else []), *tags]) + separator + rest
@@ -602,6 +639,8 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
     Each item is keyed by the scene's slot ("slot", and "index" with the same value), never by its
     position in the list, so a failed earlier image never renumbers a later one."""
     service = GoatedPrompterService(config, checkpoint=checkpoint)
+    effective, profile = resolve_director_config(config, request)
+    family = effective_model_family(request, profile, effective)
     known = frozenset(person["label"] for person in brief["characters"] if person.get("known") is True)
     # The raw request and "fixed" are sentences the scene already carries: shown again, the model pastes them into the
     # prompt as content. The people, rules and must/avoid stay, since a drifted scene could lose them.
@@ -631,7 +670,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
                                       target_model=brief["settings"]["target"], prompt_length=brief["settings"]["length"],
                                       creativity=brief["settings"]["creativity"], style=style, capture=capture, describe_style=describe_style,
                                       director_preset=request.director_preset, custom_instructions=rules,
-                                      compile_rules=False, library_references=templates)
+                                      compile_rules=False, library_references=templates, decided_scene=True)
             try:
                 prompt = service.generate_text_only(builder_request, seed=brief["input"].get("seed"), recovery=recovery).prompt
             except RunawayRecoveryError as error:
@@ -655,7 +694,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact.
         prompt = plain_names(prompt, brief, scene)
         if canonical_target(brief["settings"]["target"]) == "Anima":
-            prompt = anima_tag_line(prompt, brief, scene)
+            prompt = anima_tag_line(prompt, brief, scene, family)
         prompt = place_triggers(prompt, brief)
         problem = trigger_problem(prompt, brief) or (meaning[0] if meaning and meaning[1] else None)
         recovery.finish("succeeded" if not problem else "failed")

@@ -43,7 +43,7 @@ class TargetControlTests(unittest.TestCase):
         self.assertIn("State the medium in words", adapter)
         self.assertIn("rewards concrete natural-language description", adapter)
         self.assertNotIn("exhaustive", adapter, "How long the prompt is belongs to Length.")
-        self.assertIn('"Composition and camera:"', adapter)
+        self.assertIn("one flowing paragraph", adapter)
         for owned_elsewhere in ("anime", "photographic", "aesthetic freedom"):
             self.assertNotIn(owned_elsewhere, adapter)
 
