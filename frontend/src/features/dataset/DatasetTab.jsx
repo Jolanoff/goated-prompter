@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignLeft, ChevronDown, CircleHelp, Cpu, Database, Download, Frame, Layers3, LoaderCircle, SlidersHorizontal, Sparkles, WandSparkles } from "lucide-react";
 import { ui } from "../../ui.js";
+import { Toggle } from "../../components/StudioPrimitives.jsx";
 import { orderDisplayPresets, presetDisplayLabel } from "../../presetPresentation.js";
 import { TargetSelect } from "../../shared/workflow/WorkflowControls.jsx";
 import { useWorkflowSettings } from "../../shared/workflow/useWorkflowSettings.js";
@@ -46,7 +47,7 @@ function download(name, content, type) {
 }
 
 export default function DatasetTab({ visible, job, busy, active, noEngine, engineLabel, presets,
-  targets, lengths, onGenerate, onCancel, onCopy }) {
+  targets, lengths, comfyui, onGenerate, onCancel, onCopy, onSendToComfyUI }) {
   const preferences = useWorkflowSettings("dataset");
   const { draft, update } = preferences;
   const [page, setPage] = useState("configure");
@@ -56,7 +57,8 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
   const selectedPacks = cleanSelection(vocabulary.catalog, draft?.vocabulary_packs);
   const { error, workflowActive, disabled, guidedLines, canPlanScenes, canWrite, generateDataset, generateScenes,
     confirmation, understanding, run, cancelConfirmation } = useDatasetWorkflow({ preferences, job, busy, active, noEngine,
-      director, onGenerate });
+      director, onGenerate, onSendToComfyUI });
+  const rendering = active && job?.kind === "comfyui";
   // A run shows the vocabulary it was confirmed with, never the library's current choice.
   const runPacks = run && (run.result?.vocabulary?.selection ? recordedNames(run.result.vocabulary.selection)
     : selectedNames(vocabulary.catalog, run.vocabulary));
@@ -138,8 +140,10 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
     <WorkflowSettingsStatus settings={preferences} label="Dataset" className="" />
     <div className={ui.workflowStatus}>
       <span>{noEngine ? "Choose a prompt engine in Builder or Settings to generate." : `Engine: ${engineLabel}`}</span>
-      <span role="status" className="flex items-center gap-2">{workflowActive && <LoaderCircle size={15} className="dataset-loader" aria-hidden="true" />}{workflowActive ? job.status === "cancelling" ? "Ending batch…" : <>{job.progress || "Starting dataset generation…"}{stageSeconds >= 5 && ` · ${elapsedLabel(stageSeconds)}`}</> : run ? `${run.result?.prompts?.length || 0} prompts in the current batch` : "No batch yet"}</span>
-      {active && <button className={ui.button} onClick={onCancel} disabled={job.status === "cancelling"}>End generation</button>}
+      <span role="status" className="flex items-center gap-2">{(workflowActive || rendering) && <LoaderCircle size={15} className="dataset-loader" aria-hidden="true" />}{rendering
+        ? job.status === "cancelling" ? "Cancelling the ComfyUI job…" : job.progress || "Sending to ComfyUI…"
+        : workflowActive ? job.status === "cancelling" ? "Ending batch…" : <>{job.progress || "Starting dataset generation…"}{stageSeconds >= 5 && ` · ${elapsedLabel(stageSeconds)}`}</> : run ? `${run.result?.prompts?.length || 0} prompts in the current batch` : "No batch yet"}</span>
+      {active && <button className={ui.button} onClick={onCancel} disabled={job.status === "cancelling"}>{rendering ? "Cancel ComfyUI job" : "End generation"}</button>}
     </div>
     </div>
     {workflowActive && stageSeconds >= 45 && <p className={`${ui.subtleNote} mb-5`} role="status">
@@ -295,6 +299,14 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
             </div>
 
           </fieldset>
+          {/* Outside the locked fieldset: it can still be turned on or off while a run is going. */}
+          <div className="mt-5 border-t border-line pt-4">
+            <Toggle label="Send to ComfyUI after generating" checked={draft.send_to_comfyui}
+              disabled={preferences.working} onChange={(send_to_comfyui) => update({ send_to_comfyui })}
+              description="When a run finishes, its final prompts render in your ComfyUI workflow at the run's aspect ratio, each with its own seed. Each image is saved with its prompt in ComfyUI's output/goated-prompter folder and shows in Gallery." />
+            {draft.send_to_comfyui && !(comfyui?.workflow_name && comfyui.prompt_node != null) &&
+              <p className={`${ui.warningNote} mt-3`}>Load your ComfyUI workflow in Settings before the run finishes.</p>}
+          </div>
         </section>
       </div>
         <footer className="dataset-config-actions">

@@ -88,7 +88,8 @@ from .checks import _summary, avoid_patterns, retire_fields, scene_errors
 from .entries import _shuffled, cast_size, fit_cast, requested_entries
 from .policies import plan_vocabulary
 from .request import _system, compose_instruction, compose_message, known_labels, slot_inputs, subject_fields, trigger_notes, varied_labels
-from .settings import BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS, VOCABULARY_SAMPLE
+from .settings import (ACTIONS_CATEGORY, BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS,
+                       VOCABULARY_SAMPLE)
 from .slots import only_fillable
 from .texts import COMPOSE_SYSTEM, ENTRY_RULE, GUIDED_RULE, NO_PEOPLE_RULE, NSFW_RULE, SFW_RULE, VOCABULARY_RULES
 from .writer import _compose
@@ -137,4 +138,32 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
                for number in range(1, total + 1)]
     return {"complete": not failed, "requested": total, "written": len(scenes), "missing": missing,
             "slots": records, "scenes": [scenes[number] for number in sorted(scenes)],
-            "vocabulary": {"selection": selection_record(catalog, selection)}}
+            "vocabulary": {"selection": selection_record(catalog, selection)}, "dealt": dealt_entries(plan, total)}
+
+
+def _entry_text(value):
+    if isinstance(value, dict):
+        return "; ".join(f"{key}: {_entry_text(item)}" for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return ", ".join(_entry_text(item) for item in value)
+    return " ".join(str(value).split())
+
+
+def dealt_entries(plan, total):
+    """{slot: {category: entry}}: the vocabulary each image was dealt, word for word, kept beside the scenes so a
+    finished image can be traced to the entries it was built from. Nothing that writes scenes or prompts reads it."""
+    dealt = {}
+    for number in range(1, total + 1):
+        row = {}
+        for name, label in (("dealt", ACTIONS_CATEGORY), ("places", "Place"), ("cameras", "Camera")):
+            if (value := (plan.get(name) or {}).get(number)):
+                row[label] = _entry_text(value)
+        for person, look in ((plan.get("looks") or {}).get(number) or {}).items():
+            row[f"Look · {person}"] = _entry_text(look)
+        for name in ("needed", "hands"):
+            for category, entries in ((plan.get(name) or {}).get(number) or {}).items():
+                if entries and category not in row:
+                    row[category] = _entry_text(entries)
+        if row:
+            dealt[number] = row
+    return dealt

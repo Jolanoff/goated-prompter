@@ -29,6 +29,7 @@ def default_dataset_draft():
         "seed": 0, "seed_mode": "randomize",
         "vocabulary_packs": [],
         "consistency": {},  # {part: level} the user set by hand; a part not listed is Auto (the type and the request)
+        "send_to_comfyui": False,  # the tab sends a finished run's final prompts to ComfyUI; the run itself ignores it
     }
 
 
@@ -76,7 +77,7 @@ def validate_dataset_draft(value, *, generation=False, planning=False):
         raise ValueError("Invalid seed mode.")
     if type(result["amount"]) is not int or not 1 <= result["amount"] <= MAX_AMOUNT:
         raise ValueError(f"Dataset prompt amount must be between 1 and {MAX_AMOUNT}.")
-    for key in ("nsfw",):
+    for key in ("nsfw", "send_to_comfyui"):
         if type(result[key]) is not bool:
             raise ValueError(f"{key} must be enabled or disabled.")
     packs = result["vocabulary_packs"]

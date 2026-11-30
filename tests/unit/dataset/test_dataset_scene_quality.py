@@ -569,6 +569,27 @@ class AspectRatio(Harness):
             validate_dataset_draft({**default_dataset_draft(), "aspect": "7:5"})
         self.assertEqual(understanding.copied_settings({**default_dataset_draft(), "aspect": "2:3"})["aspect"], "2:3")
 
+    def test_the_send_to_comfyui_switch_is_saved_but_never_part_of_the_reviewed_request(self):
+        from goated_prompter.features.dataset.v2.draft import validate_dataset_draft
+        self.assertIs(default_dataset_draft()["send_to_comfyui"], False)
+        draft = validate_dataset_draft({**default_dataset_draft(), "send_to_comfyui": True})
+        self.assertIs(draft["send_to_comfyui"], True)
+        with self.assertRaisesRegex(ValueError, "send_to_comfyui must be enabled or disabled"):
+            validate_dataset_draft({**default_dataset_draft(), "send_to_comfyui": "yes"})
+        self.assertNotIn("send_to_comfyui", understanding.copied_input(draft))
+        self.assertNotIn("send_to_comfyui", understanding.copied_settings(draft))
+
+    def test_each_image_keeps_the_entries_it_was_dealt_word_for_word(self):
+        from goated_prompter.features.dataset.v2.scenes import dealt_entries
+        plan = {"dealt": {1: "two people read  side by side"}, "places": {1: "a reading room", 2: "a porch"},
+                "cameras": {2: "medium shot with eye level and front view"},
+                "looks": {1: {"Alex": "short hair"}}, "hands": {2: {"Lighting": ["soft window light"]}},
+                "needed": {}}
+        self.assertEqual(dealt_entries(plan, 3), {
+            1: {"Actions & Poses": "two people read side by side", "Place": "a reading room", "Look · Alex": "short hair"},
+            2: {"Place": "a porch", "Camera": "medium shot with eye level and front view", "Lighting": "soft window light"}})
+        self.assertEqual(dealt_entries({}, 2), {})
+
 
 if __name__ == "__main__":
     unittest.main()
