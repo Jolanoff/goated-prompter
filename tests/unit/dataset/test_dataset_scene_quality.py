@@ -543,7 +543,10 @@ class AspectRatio(Harness):
         self.assertEqual(aspect_shape("3:4")[0], "tall")
         self.assertEqual(aspect_shape("16:9")[0], "wide")
         self.assertEqual(aspect_shape("1:1")[0], "square")
-        for ratio in ("Auto", "", None, "3x4", "0:4", "-3:4"):
+        # An exact size (Custom size) has its shape too.
+        self.assertEqual(aspect_shape("832x1216")[0], "tall")
+        self.assertEqual(aspect_shape("1216X832")[0], "wide")
+        for ratio in ("Auto", "", None, "3 by 4", "0:4", "-3:4", "0x1024"):
             self.assertIsNone(aspect_shape(ratio), ratio)
 
     def test_no_ratio_adds_nothing_to_either_writer(self):
