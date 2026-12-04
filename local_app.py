@@ -12,8 +12,9 @@ from pathlib import Path
 from aiohttp import web
 
 from goated_prompter.prompt_library import ensure_library_files
-from goated_prompter.api import workflow_settings_routes
+from goated_prompter.api import comfyui_routes, workflow_settings_routes
 from goated_prompter.api.common import STATE
+from goated_prompter.backends.comfyui import merge_comfyui_settings, public_comfyui_settings
 from goated_prompter.backends.base import GoatedPrompterError
 from goated_prompter.backends.llama_cpp_process import get_process_manager, _resolve_server_executable
 from goated_prompter.config import load_config
@@ -25,6 +26,7 @@ from goated_prompter.options.references import REFERENCE_SOURCES
 from goated_prompter.features.builder.service import GoatedPrompterService
 from goated_prompter.features.dataset import routes as dataset_routes
 from goated_prompter.features.dataset.v2.tickets import DatasetIntentTickets
+from goated_prompter.features.gallery import routes as gallery_routes
 from goated_prompter.features.minimax import routes as minimax_routes
 from goated_prompter.features.presets import routes as presets_routes
 from goated_prompter.features.prompt_library import routes as prompt_library_routes
@@ -73,6 +75,8 @@ class LocalState:
         if workflow_settings_path in {self.settings_path, self.prompts_path}:
             raise ValueError("Workflow settings require a separate JSON path.")
         self.workflow_settings = WorkflowSettingsStore(workflow_settings_path, read_store, atomic_json)
+        # One record per ComfyUI job this app queued; the Gallery shows only the images these name.
+        self.renders_path = self.settings_path.parent / "comfyui_renders"
         self.jobs = OrderedDict()
         self.dataset_intents = DatasetIntentTickets()
         self.tasks = set()
@@ -146,7 +150,8 @@ class LocalState:
         return {"models_directory": str(discover_director_profiles(local).llm_root),
                 "keep_model_loaded": as_bool(local.get("keep_model_loaded", False)),
                 "selected_profile": self.saved_settings.get("selected_profile", ""),
-                "builder": self.saved_settings.get("builder", {"director_preset": "general_director"})}
+                "builder": self.saved_settings.get("builder", {"director_preset": "general_director"}),
+                "comfyui": public_comfyui_settings(self.saved_settings.get("comfyui"))}
 
     def save_settings(self, payload):
         if isinstance(payload, dict) and isinstance(payload.get("builder"), dict):
@@ -161,7 +166,10 @@ class LocalState:
             if not directory.is_dir():
                 raise ValueError("models_directory must be an existing directory.")
             payload["models_directory"] = str(directory)
-        saved = {**read_store(self.settings_path, {}, validate_settings), **payload}
+        current = read_store(self.settings_path, {}, validate_settings)
+        if "comfyui" in payload:
+            payload["comfyui"] = merge_comfyui_settings(current.get("comfyui"), payload["comfyui"])
+        saved = {**current, **payload}
         if "builder" in saved:
             saved["builder"] = self.canonical_builder(saved["builder"])
         atomic_json(self.settings_path, saved)
@@ -187,18 +195,19 @@ class LocalState:
     def execute(self, job, director_request, config, text_only, workflow=None):
         try:
             job.checkpoint()
-            config = {**config, "_activity_callback": job.record_llm_activity,
-                      "_register_interrupt": job.register_interrupt,
-                      "_unregister_interrupt": job.unregister_interrupt}
-            effective, _ = resolve_director_config(config, director_request)
-            local_settings = effective.get("local_llama_cpp", {})
-            validate_local_paths(local_settings)
-            if effective.get("backend") == "local_llama_cpp":
-                executable = _resolve_server_executable(local_settings.get("llama_server"), local_settings.get("runtime_root"))
-                validate_local_paths({"llama_server": executable})
-                # This app owns the active llama.cpp process, so ending its
-                # job can interrupt the blocking inference request.
-                job.set_interrupt(get_process_manager().interrupt_active)
+            if director_request is not None:  # None: the job does not use the prompt engine (ComfyUI handoff)
+                config = {**config, "_activity_callback": job.record_llm_activity,
+                          "_register_interrupt": job.register_interrupt,
+                          "_unregister_interrupt": job.unregister_interrupt}
+                effective, _ = resolve_director_config(config, director_request)
+                local_settings = effective.get("local_llama_cpp", {})
+                validate_local_paths(local_settings)
+                if effective.get("backend") == "local_llama_cpp":
+                    executable = _resolve_server_executable(local_settings.get("llama_server"), local_settings.get("runtime_root"))
+                    validate_local_paths({"llama_server": executable})
+                    # This app owns the active llama.cpp process, so ending its
+                    # job can interrupt the blocking inference request.
+                    job.set_interrupt(get_process_manager().interrupt_active)
             execute_workflow(self, job, director_request, config,
                              workflow if workflow is not None else {"operation": "builder", "text_only": text_only})
         except JobCancelled:
@@ -345,7 +354,8 @@ def create_app(*, port=8190, dist=None, config_loader=load_config, service_facto
                     web.get("/api/jobs/{id}", job_endpoint),
                     web.post("/api/jobs/{id}/{action:pause|resume|cancel}", job_endpoint)])
     for routes in (builder_routes, settings_routes, presets_routes, saved_prompts_routes, prompt_library_routes,
-                   minimax_routes, dataset_routes, workflow_settings_routes, refine_routes, vocabulary_routes):
+                   minimax_routes, dataset_routes, workflow_settings_routes, refine_routes, vocabulary_routes, comfyui_routes,
+                   gallery_routes):
         routes.register(app)
     root = Path(dist or Path(__file__).parent / "frontend" / "dist").resolve()
 

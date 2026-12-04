@@ -19,7 +19,7 @@
     "llama_server": "llama-server",
     "host": "127.0.0.1",
     "port": 8189,
-    "context_size": 32768,
+    "context_size": 65536,
     "reasoning": "off",
     "image_min_tokens": 1024,
     "mmproj_on_cpu": false,

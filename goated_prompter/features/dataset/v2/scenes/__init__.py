@@ -40,6 +40,11 @@ Cameras (camera.py): every image is dealt one whole camera (shot, angle and view
 shape and what the request asks to show, keeping the request's own camera words; a known character's frame is the
 dealt shot's. The user's own Camera & Composition packs stay suggestions instead.
 
+Staging (staging.py): with two or more people and no Actions & Poses entry, one short model call plans VARIANTS
+moments of the request's act, each with its bodies (each person's support, side and depth in the frame, facing and
+hands); code keeps the complete ones with a moment of their own in which nobody shares a place and deals one per image,
+mirrored when one comes round again (STAGING_RULE: the actions say the act at that moment). It is planned after the cameras, so the writer fits each staging to its image's camera.
+
 Every category's vocabulary is planned by one engine (policies.py plan_vocabulary): a VocabularyPolicy per category
 says when it takes part, when its built-in packs are used, what the scene needs without vocabulary and what its own
 functions filter and deal; the engine runs them in a fixed order, so every seed deals as before.
@@ -88,8 +93,10 @@ from .checks import _summary, avoid_patterns, retire_fields, scene_errors
 from .entries import _shuffled, cast_size, fit_cast, requested_entries
 from .policies import plan_vocabulary
 from .request import _system, compose_instruction, compose_message, known_labels, slot_inputs, subject_fields, trigger_notes, varied_labels
-from .settings import BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS, VOCABULARY_SAMPLE
+from .settings import (ACTIONS_CATEGORY, BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS,
+                       VOCABULARY_SAMPLE)
 from .slots import only_fillable
+from .staging import staging_applies, staging_plan
 from .texts import COMPOSE_SYSTEM, ENTRY_RULE, GUIDED_RULE, NO_PEOPLE_RULE, NSFW_RULE, SFW_RULE, VOCABULARY_RULES
 from .writer import _compose
 
@@ -122,6 +129,9 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     with closing(embeddings) if embeddings else nullcontext(), create_backend(effective).generation_session() as session:
         # Every image's vocabulary, category by category (policies.py: no model call).
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
+        # Two or more people with no Actions & Poses entry: one short call plans their arrangements (staging.py).
+        if staging_applies(brief, plan, guided):
+            plan["staging"] = staging_plan(session, brief, total, rng, checkpoint=checkpoint, progress=progress)
         for start in range(0, total, BATCH):
             numbers = list(range(start + 1, min(total, start + BATCH) + 1))
             earlier = [_summary(scenes[number]) for number in sorted(scenes)][-EARLIER:]
@@ -137,4 +147,36 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
                for number in range(1, total + 1)]
     return {"complete": not failed, "requested": total, "written": len(scenes), "missing": missing,
             "slots": records, "scenes": [scenes[number] for number in sorted(scenes)],
-            "vocabulary": {"selection": selection_record(catalog, selection)}}
+            "vocabulary": {"selection": selection_record(catalog, selection)}, "dealt": dealt_entries(plan, total)}
+
+
+def _entry_text(value):
+    if isinstance(value, dict):
+        return "; ".join(f"{key}: {_entry_text(item)}" for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return ", ".join(_entry_text(item) for item in value)
+    return " ".join(str(value).split())
+
+
+def dealt_entries(plan, total):
+    """{slot: {category: entry}}: the vocabulary each image was dealt, word for word, kept beside the scenes so a
+    finished image can be traced to the entries it was built from. Nothing that writes scenes or prompts reads it."""
+    dealt = {}
+    for number in range(1, total + 1):
+        row = {}
+        for name, label in (("dealt", ACTIONS_CATEGORY), ("places", "Place"), ("cameras", "Camera")):
+            if (value := (plan.get(name) or {}).get(number)):
+                row[label] = _entry_text(value)
+        for person, look in ((plan.get("looks") or {}).get(number) or {}).items():
+            row[f"Look · {person}"] = _entry_text(look)
+        if (staging := (plan.get("staging") or {}).get(number)):
+            row["Staging · moment"] = _entry_text(staging["moment"])
+            for person, text in staging["people"].items():
+                row[f"Staging · {person}"] = _entry_text(text)
+        for name in ("needed", "hands"):
+            for category, entries in ((plan.get(name) or {}).get(number) or {}).items():
+                if entries and category not in row:
+                    row[category] = _entry_text(entries)
+        if row:
+            dealt[number] = row
+    return dealt

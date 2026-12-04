@@ -102,6 +102,32 @@ test("partial TXT, Copy all and JSON exports keep slots and never write blank pr
   assert.deepEqual(run, before, "exports never change the run");
 });
 
+test("a finished run hands ComfyUI its final prompts in slot order and nothing else", async () => {
+  const { finishedSend } = await loadPages();
+  assert.deepEqual(finishedSend({ status: "done", result: partial }).prompts,
+    ["Prompt from location1.", "Prompt from location3."]);
+  for (const status of ["running", "failed"])
+    assert.deepEqual(finishedSend({ status, result: partial }).prompts, [], status);
+  assert.deepEqual(finishedSend({ status: "done", result: { ...partial, prompts: [] } }).prompts, [], "scenes only");
+  assert.deepEqual(finishedSend(null), { prompts: [], aspect: "Auto", details: [] });
+});
+
+test("each sent prompt carries its run's aspect ratio and what its image was made from", async () => {
+  const { finishedSend } = await loadPages();
+  const result = { ...partial, scenes: [scene(1), { ...scene(3), entry: "two people read side by side" }, scene(4)],
+    dealt: { 1: { Place: "a reading room" }, 3: { Place: "a porch", Camera: "medium shot at eye level" } } };
+  const sent = finishedSend({ status: "done", result,
+    brief: { input: { request: "Two adults reading" }, settings: { aspect: "2:3" } } });
+  assert.equal(sent.aspect, "2:3");
+  assert.equal(sent.details.length, sent.prompts.length);
+  assert.deepEqual(sent.details[1], {
+    request: "Two adults reading",
+    entries: { Place: "a porch", Camera: "medium shot at eye level", "Actions & Poses": "two people read side by side" },
+    scene: { Actions: "reads at location3", Place: "location3", Camera: "wide", Extras: "books", "Position · Alex": "seated" },
+  });
+  assert.deepEqual(sent.details[0].entries, { Place: "a reading room" });
+});
+
 test("incomplete-run notice names images by slot", async () => {
   const { RunPrompts } = await loadPages();
   const page = RunPrompts({ run: { status: "done", result: partial }, onCopy: () => {}, onDownload: () => {} });

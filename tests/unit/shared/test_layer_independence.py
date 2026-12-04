@@ -65,7 +65,10 @@ class LayerIndependence(unittest.TestCase):
         self.assertIn("Image models frame by what the prompt says is visible, not by shot names", CORE_SYSTEM_PROMPT)
         self.assertNotIn("one shot size", MODEL_ADAPTERS["Krea 2"])
         self.assertIn("composition shown through what is visible rather than a shot size", MODEL_ADAPTERS["Krea 2"])
-        self.assertIn('A shot name or a phrase such as "fully visible" never stands in for that description', " ".join(SCENE_RULES.split()))
+        # The description always comes first; a plain statement such as "full bodies visible" may go with it, since it
+        # kept bodies and faces in multi-person Krea 2 frames.
+        self.assertIn('A shot name or a phrase such as "fully visible" never stands in for that description: it may only '
+                      'go with it', " ".join(SCENE_RULES.split()))
         self.assertIn("every body part shown is joined to its owner, who is described in the frame", " ".join(SCENE_RULES.split()))
 
     def test_two_or_more_people_are_kept_apart_by_every_prose_target(self):

@@ -40,12 +40,21 @@ from .understanding import GENDER_PRONOUNS, is_human, stated_gender
 SHAPE_RULE = ("IMAGE SHAPE: the image is {ratio}, a {shape} frame. Describe the framing for it: the people and the action "
               "spread over {along}. Keep the scene's arrangement and camera, and never write the ratio itself.")
 SCENE_ORDER = ("subjects", "position", "actions", "space", "camera", "frame", "extras")
+# Each image's final prompt samples with its own seed, worked out from the run's seed: the same run seed repeats every
+# prompt, and no two images of a run share one. The stride keeps them apart from the next run's (Increment adds one
+# to the run's seed) and from a recovery's retries (which add their attempt number).
+IMAGE_SEED_STRIDE = 1_000_003
+# What the scene writer puts in a person's eyes and expression when the camera cannot see their face (scenes/texts.py
+# SUBJECTS). The final writer never sees those fields: image models draw a face the prompt describes, and Krea 2 rear
+# views with a described face can come back with a face and a back mixed on one body.
+NOT_VISIBLE = "not visible"
 FRAME_TAGS = {"full body": "full body", "head to knees": "cowboy shot", "head to hips": "upper body",
               "head and shoulders": "portrait"}
 
 SCENE_RULES = """
 The idea is one scene of an IMAGE, already decided. Write it as one prompt for the
-target model. Keep every person, their appearance, every placement, orientation, support, contact, where each one
+target model by polishing and ordering the scene's own words, not by rewriting them: where they already say what the
+camera sees, keep them. Keep every person, their appearance, every placement, orientation, support, contact, where each one
 looks and the action exactly as given; do not move anyone, change the action or add a touch or gaze the positions
 cannot reach. What the scene
 leaves open is chosen to suit it. The actions line is the whole action of the image: write
@@ -59,7 +68,7 @@ their face when it is visible; on a tag-based target write the frame's tag for t
 scene), never a tighter shot tag. Show the framing by describing what the camera sees: where each
 person is relative to the others, which parts of each body are visible and where their faces, torsos, hands and feet
 are when it matters, how much space each takes, and what lies in the foreground, middle ground and background. A
-shot name or a phrase such as "fully visible" never stands in for that description. Every person of the scene gets a
+shot name or a phrase such as "fully visible" never stands in for that description: it may only go with it. Every person of the scene gets a
 real presence in the prompt, not only the body parts of the action, and every body part shown is joined to its
 owner, who is described in the frame. The scene's extras give the clothing and the light: write them as given, a
 person they call bare stays bare with no garment added, and choose only what they leave open, as visible things that suit the scene and the request. A body
@@ -150,9 +159,10 @@ def anchors(scene, brief):
         hair = hair if not hair or re.search(r"\bhair\b", hair) else f"{hair} hair"
         # The name takes the skin's tone (its first part); the full skin description still reaches the prompt.
         tone = plain(str(look.get("skin") or "").split(",")[0])
-        eyes = plain(look.get("eyes"))
+        eyes = "" if hidden(look.get("eyes")) else plain(look.get("eyes"))
         eyes = eyes if not eyes or re.search(r"\beyes\b", eyes) else f"{eyes} eyes"
-        details = [part for part in (f"{tone} skin" if tone else "", hair, eyes) if part]
+        skin = tone if not tone or re.search(r"\bskin\b", tone) else f"{tone} skin"  # "fair skin" is not "fair skin skin"
+        details = [part for part in (skin, hair, eyes) if part]
         # A character that is not a human is named by its own covering and parts ("the wolf with grey fur").
         details = details or [part for part in (plain(str(look.get("covering") or "").split(",")[0]),
                                                 plain(str(look.get("features") or "").split(",")[0])) if part]
@@ -204,6 +214,11 @@ def _requirements(brief, scene):
         "avoid": [name(item) for item in brief["avoid"]]}, ensure_ascii=False)
 
 
+def hidden(text):
+    """Whether a subject field says the camera cannot see it (NOT_VISIBLE), however it is capitalized or punctuated."""
+    return " ".join(re.sub(r"[^\w\s]", " ", str(text or "")).split()).casefold() == NOT_VISIBLE
+
+
 def scene_text(scene, known=frozenset()):
     """The scene as plain labelled lines, the Builder's idea. known: labels of known characters. A scene saved with
     retired fields (clothing, light, mood) is read without them: the final prompt chooses those."""
@@ -217,7 +232,8 @@ def scene_text(scene, known=frozenset()):
         if key == "subjects":
             for label, person in value.items():
                 prefix = f"{label} (known character)" if label in known else label
-                lines.append(f"{prefix}: " + "; ".join(f"{field} {text}" for field, text in person.items()))
+                lines.append(f"{prefix}: " + "; ".join(f"{field} {text}" for field, text in person.items()
+                                                       if not hidden(text)))
         elif key == "frame":
             lines.extend(f"frame of {label}: shows {item['shows']} (tag: {FRAME_TAGS[item['shows']]}), face {item['face']}"
                          for label, item in value.items())
@@ -628,10 +644,37 @@ def label_problem(prompt, brief):
     return None
 
 
+def anchored_names(prompt, brief, scene):
+    """The prompt with every numbered label ("person 1") or its ordinal ("the first person") still left in it after the
+    retry replaced by that person's look anchor in this scene (anchors), the name the rest of the prompt already uses.
+    A person without an anchor keeps what the writer wrote; an anchor that starts a sentence starts with a capital."""
+    found = anchors(scene, brief) if (scene or {}).get("subjects") else {}
+    for person in brief["characters"]:
+        numbered = re.fullmatch(r"(.+?)\s+(\d+)", person["label"].strip())
+        if person["label"] not in found or not numbered:
+            continue
+        stem, number = numbered.groups()
+        words = r"\W*".join(map(re.escape, stem.split()))
+        ordinal = ORDINALS[int(number) - 1] + r"\s+" + words if 0 < int(number) <= len(ORDINALS) else None
+        pattern = r"\b(?:the\s+|a\s+)?(?:" + words + r"[\s_-]*" + number + r"\b" + _UNIT + (
+            r"|" + ordinal + r"\b" if ordinal else "") + r")"
+        def named(match, anchor=found[person["label"]]):
+            before = match.string[:match.start()].rstrip()
+            return anchor[:1].upper() + anchor[1:] if not before or before[-1] in ".!?" else anchor
+        prompt = re.sub(pattern, named, prompt, flags=re.IGNORECASE)
+    return prompt
+
+
 def scene_slot(scene, position):
     """The image a scene belongs to: its "slot" (write_scenes sets it), else its 1-based position."""
     slot = scene.get("slot")
     return slot if type(slot) is int and slot > 0 else position
+
+
+def image_seed(seed, slot):
+    """The sampling seed of one image's final prompt, from the run's seed and the image's slot; None (the engine
+    chooses) when the run has no seed."""
+    return (seed + slot * IMAGE_SEED_STRIDE) % 2**32 if type(seed) is int and seed >= 0 else None
 
 
 def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, progress=print, on_prompt=lambda item: None):
@@ -672,7 +715,8 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
                                       director_preset=request.director_preset, custom_instructions=rules,
                                       compile_rules=False, library_references=templates, decided_scene=True)
             try:
-                prompt = service.generate_text_only(builder_request, seed=brief["input"].get("seed"), recovery=recovery).prompt
+                prompt = service.generate_text_only(builder_request, seed=image_seed(brief["input"].get("seed"), number),
+                                                    recovery=recovery).prompt
             except RunawayRecoveryError as error:
                 recovery.finish("failed")
                 results.append({"slot": number, "index": number, "prompt": "", "trigger_ok": False, "error": str(error),
@@ -692,7 +736,9 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         if results and results[-1]["slot"] == number:
             continue
         # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact.
-        prompt = plain_names(prompt, brief, scene)
+        # A numbered label or its ordinal still left becomes the person's own anchor (a live tango prompt kept "behind
+        # the first person" after its retry).
+        prompt = anchored_names(plain_names(prompt, brief, scene), brief, scene)
         if canonical_target(brief["settings"]["target"]) == "Anima":
             prompt = anima_tag_line(prompt, brief, scene, family)
         prompt = place_triggers(prompt, brief)

@@ -10,7 +10,7 @@ from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from tests.support.dataset_scenes import composer_user, without_looks, without_places
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 MEN = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 2}]
 LOOK = {"skin": "tan", "build": "athletic", "hair": "short dark hair", "eyes": "brown", "expression": "a soft smile",
@@ -21,6 +21,7 @@ class Harness(unittest.TestCase):
     def setUp(self):
         without_places(self)
         without_looks(self)
+        without_staging(self)
         self.calls, self.replies = [], []
         self.backend = MockBackend()
         enter_context(self, patch.object(self.backend, "generate", side_effect=self.generate))
@@ -78,9 +79,13 @@ class SceneVariety(Harness):
                       "people", system)
         # Live extras left the clothing out and repeated the act, a hand or the place; a kept place gave every image
         # the same spot once the scene was no longer asked for another part of it.
-        # Once the scene owned the clothing, live scenes dressed a body part the act uses.
-        self.assertIn("first what each person wears (garment, colour, material; nothing over a body part the act uses) "
-                      "or that they are bare", system)
+        # Once the scene owned the clothing, live scenes dressed a body part the act uses. Krea 2 draws only the
+        # garments a prompt names (a top named alone left nothing below the waist), so every outfit goes top to bottom.
+        self.assertIn("first what each person wears from top to bottom (every garment with its colour and material, the "
+                      "lower garment, legwear and footwear named with the top; nothing over a body part the act uses) or "
+                      "which parts of them are bare", system)
+        # A figure behind a table, desk, counter or bench is drawn fused with it.
+        self.assertIn("No table, desk, counter or bench stands between a person and the camera", system)
         self.assertIn("Never what another field already says (the act, a pose, a hand, the place or what is in it)", system)
         # Local models added wounds and blood as "marks" for a request's abstract words, and dressed animals.
         self.assertIn("a mark on someone's body (a tattoo, a scar, a wound, blood) only when the request asks for it",
@@ -448,7 +453,10 @@ class FinalLabels(Harness):
 
     def test_a_label_left_after_the_retry_keeps_the_prompt(self):
         written = self.write(["Man1 kneels.", "man_2 leans back."])
-        self.assertEqual(written[0]["prompt"], "man_2 leans back.")
+        # The image is kept, and the label still left becomes that person's own look anchor (prompts.anchored_names).
+        self.assertTrue(written[0]["prompt"].startswith("The man with "))
+        self.assertTrue(written[0]["prompt"].endswith(" leans back."))
+        self.assertIsNone(prompts.label_problem(written[0]["prompt"], self.brief))
         self.assertFalse(written[0].get("error"))
 
     def test_the_runs_director_shapes_the_scene_and_the_final_prompt_writes_it_as_decided(self):
@@ -535,7 +543,10 @@ class AspectRatio(Harness):
         self.assertEqual(aspect_shape("3:4")[0], "tall")
         self.assertEqual(aspect_shape("16:9")[0], "wide")
         self.assertEqual(aspect_shape("1:1")[0], "square")
-        for ratio in ("Auto", "", None, "3x4", "0:4", "-3:4"):
+        # An exact size (Custom size) has its shape too.
+        self.assertEqual(aspect_shape("832x1216")[0], "tall")
+        self.assertEqual(aspect_shape("1216X832")[0], "wide")
+        for ratio in ("Auto", "", None, "3 by 4", "0:4", "-3:4", "0x1024"):
             self.assertIsNone(aspect_shape(ratio), ratio)
 
     def test_no_ratio_adds_nothing_to_either_writer(self):
@@ -568,6 +579,38 @@ class AspectRatio(Harness):
         with self.assertRaises(ValueError):
             validate_dataset_draft({**default_dataset_draft(), "aspect": "7:5"})
         self.assertEqual(understanding.copied_settings({**default_dataset_draft(), "aspect": "2:3"})["aspect"], "2:3")
+
+    def test_the_draft_keeps_an_exact_size_and_its_shape_is_the_shape_of_its_sides(self):
+        from goated_prompter.features.dataset.v2.aspect import aspect_shape
+        from goated_prompter.features.dataset.v2.draft import validate_dataset_draft
+        for typed, kept in (("1024x1024", "1024x1024"), (" 832 X 1216 ", "832x1216")):
+            self.assertEqual(validate_dataset_draft({**default_dataset_draft(), "aspect": typed})["aspect"], kept)
+        for refused in ("1000x1000", "128x128", "8192x1024", "1024x"):
+            with self.subTest(refused=refused), self.assertRaises(ValueError):
+                validate_dataset_draft({**default_dataset_draft(), "aspect": refused})
+        self.assertEqual([aspect_shape(size)[0] for size in ("1024x1024", "832x1216", "1216x832")],
+                         ["square", "tall", "wide"])
+
+    def test_the_send_to_comfyui_switch_is_saved_but_never_part_of_the_reviewed_request(self):
+        from goated_prompter.features.dataset.v2.draft import validate_dataset_draft
+        self.assertIs(default_dataset_draft()["send_to_comfyui"], False)
+        draft = validate_dataset_draft({**default_dataset_draft(), "send_to_comfyui": True})
+        self.assertIs(draft["send_to_comfyui"], True)
+        with self.assertRaisesRegex(ValueError, "send_to_comfyui must be enabled or disabled"):
+            validate_dataset_draft({**default_dataset_draft(), "send_to_comfyui": "yes"})
+        self.assertNotIn("send_to_comfyui", understanding.copied_input(draft))
+        self.assertNotIn("send_to_comfyui", understanding.copied_settings(draft))
+
+    def test_each_image_keeps_the_entries_it_was_dealt_word_for_word(self):
+        from goated_prompter.features.dataset.v2.scenes import dealt_entries
+        plan = {"dealt": {1: "two people read  side by side"}, "places": {1: "a reading room", 2: "a porch"},
+                "cameras": {2: "medium shot with eye level and front view"},
+                "looks": {1: {"Alex": "short hair"}}, "hands": {2: {"Lighting": ["soft window light"]}},
+                "needed": {}}
+        self.assertEqual(dealt_entries(plan, 3), {
+            1: {"Actions & Poses": "two people read side by side", "Place": "a reading room", "Look · Alex": "short hair"},
+            2: {"Place": "a porch", "Camera": "medium shot with eye level and front view", "Lighting": "soft window light"}})
+        self.assertEqual(dealt_entries({}, 2), {})
 
 
 if __name__ == "__main__":

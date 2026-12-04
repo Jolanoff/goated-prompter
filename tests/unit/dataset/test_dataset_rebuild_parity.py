@@ -9,7 +9,8 @@ from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset import runner
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft
 from goated_prompter.features.dataset.v2 import scenes, understanding
-from goated_prompter.features.dataset.v2.prompts import write_prompts
+from goated_prompter.features.dataset.v2.prompts import (anchored_names, anchors, image_seed, label_problem, scene_text,
+                                                         write_prompts)
 from goated_prompter.backends.mock import MockBackend
 from tests.support.dataset_scenes import composer_user
 
@@ -109,16 +110,69 @@ class RebuildParityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "NSFW|path"):
             understanding.validate_brief({**self.brief, "path": "nsfw_character"})
 
-    def test_final_builder_instruction_keeps_dataset_seed(self):
+    def test_each_final_prompt_samples_with_its_own_seed_from_the_dataset_seed(self):
         scene = {"subjects": {}, "position": {}, "actions": "reading", "space": "library", "lighting": "daylight",
                  "mood": "calm", "camera": "wide", "extras": "shelves", "frame": {}}
         backend = MockBackend()
-        with patch("goated_prompter.features.builder.service.create_backend", return_value=backend), \
-                patch.object(backend, "generate", return_value="Two adults reading in a library.") as generate:
-            result = write_prompts({"backend": "mock"}, GoatedPrompterRequest(idea="reading", planning_mode="Direct"),
-                                   self.brief, [scene], progress=lambda _message: None)
-        self.assertEqual(len(result), 1)
-        self.assertEqual(generate.call_args.args[0].seed, 73)
+        def seeds():
+            with patch("goated_prompter.features.builder.service.create_backend", return_value=backend), \
+                    patch.object(backend, "generate", return_value="Two adults reading in a library.") as generate:
+                result = write_prompts({"backend": "mock"}, GoatedPrompterRequest(idea="reading", planning_mode="Direct"),
+                                       self.brief, [{**scene, "slot": slot} for slot in (1, 2, 3)],
+                                       progress=lambda _message: None)
+            self.assertEqual(len(result), 3)
+            return [call.args[0].seed for call in generate.call_args_list]
+        first = seeds()
+        self.assertEqual(first, [image_seed(73, slot) for slot in (1, 2, 3)])
+        self.assertEqual(len(set(first)), 3, "no two images of a run share a sampling seed")
+        self.assertEqual(seeds(), first, "the same dataset seed repeats every image's seed")
+
+    def test_a_label_or_ordinal_left_after_the_retry_becomes_the_persons_anchor(self):
+        people = [{"label": f"person {number}", "kind": "human", "gender": "", "custom": "", "pronoun": "", "count": 1}
+                  for number in (1, 2)]
+        brief = {**self.brief, "characters": people}
+        scene = {"subjects": {"person 1": {"skin": "fair skin", "hair": "short red hair", "eyes": "grey eyes"},
+                              "person 2": {"skin": "dark skin", "hair": "long black hair", "eyes": "brown eyes"}}}
+        prompt = ("The first person reads by the window. On the right, behind the first person, stands Person 2; "
+                  "person 2's hand rests on the back of the chair.")
+        fixed = anchored_names(prompt, brief, scene)
+        self.assertEqual(fixed, "The person with fair skin reads by the window. On the right, behind the person with "
+                                "fair skin, stands the person with dark skin; the person with dark skin's hand rests on "
+                                "the back of the chair.")
+        self.assertIsNone(label_problem(fixed, brief))
+        self.assertEqual(anchored_names("A man reads.", brief, {"subjects": {}}), "A man reads.", "nothing to name")
+
+    def test_the_final_writer_polishes_the_decided_scene_instead_of_rewriting_it(self):
+        # Krea's own prompt-expansion guide: an input that is already detailed is lightly polished, its phrasing kept.
+        from goated_prompter.features.dataset.v2.prompts import SCENE_RULES
+        self.assertIn("by polishing and ordering the scene's own words, not by rewriting them", " ".join(SCENE_RULES.split()))
+
+    def test_a_face_the_camera_cannot_see_never_reaches_the_final_writer(self):
+        scene = {"subjects": {"reader": {"skin": "fair skin", "build": "lean build", "hair": "short red hair",
+                                         "eyes": "Not visible.", "expression": "not visible"},
+                              "guest": {"skin": "dark skin", "build": "broad build", "hair": "black curls",
+                                        "eyes": "brown eyes", "expression": "a calm smile"}},
+                 "position": {"reader": "seated, back to the camera", "guest": "standing, facing the reader"},
+                 "actions": "the guest hands the reader a cup", "space": "a quiet room", "camera": "behind the reader",
+                 "extras": "a blue sweater"}
+        text = scene_text(scene)
+        self.assertNotIn("not visible", text.casefold())
+        self.assertIn("reader: skin fair skin; build lean build; hair short red hair", text)
+        self.assertIn("eyes brown eyes; expression a calm smile", text, "a visible face keeps every field")
+        brief = {**self.brief, "characters": [{"label": "man 1", "kind": "human", "gender": "male", "custom": "",
+                                               "pronoun": "he", "count": 1}]}
+        scene = {"subjects": {"man 1": {"skin": "tan skin", "hair": "short grey hair", "eyes": "not visible"}}}
+        self.assertNotIn("visible", " ".join(anchors(scene, brief).values()), "a hidden face never names anyone")
+
+    def test_image_seeds_stay_in_range_and_apart_from_the_next_runs(self):
+        self.assertIsNone(image_seed(None, 1))
+        top = 2**32 - 1
+        self.assertTrue(all(0 <= image_seed(top, slot) < 2**32 for slot in range(1, 26)))
+        for seed in (0, 73, top):
+            run = {image_seed(seed, slot) for slot in range(1, 26)}
+            self.assertEqual(len(run), 25)
+            self.assertFalse(run & {image_seed((seed + 1) % 2**32, slot) for slot in range(1, 26)},
+                             "an Increment run never reuses the previous run's image seeds")
 
     def test_confirmation_rechecks_adults_and_animal_eligibility(self):
         for request, label in (("A nude 16-year-old", "person"), ("A dog in a sexual scene", "dog")):

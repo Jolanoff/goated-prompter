@@ -52,7 +52,9 @@ MAX_FIELD = 2000
 # take QWEN_DETAIL_CAP. An entry is copied word for word, so it keeps MAX_FIELD.
 QWEN_REPEAT_PENALTY = 1.1
 QWEN_DETAIL_CAP = 120
-QWEN_FIELD_CAPS = {"expression": 250, "genitals": 150, "actions": 400, "position": 300, "extras": 400, "space": 400,
+# Extras carry every person's outfit from top to bottom with its colours (a garment left unnamed is not drawn), then
+# the light and the props: two people's full outfits alone can fill most of 400 characters.
+QWEN_FIELD_CAPS = {"expression": 250, "genitals": 150, "actions": 400, "position": 300, "extras": 600, "space": 400,
                    "camera": 600, "entry": MAX_FIELD}
 
 

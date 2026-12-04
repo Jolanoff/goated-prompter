@@ -129,6 +129,9 @@ def read_categories(root=None):
         categories.append({"id": name, "name": name, "folder": folder,
                            "description": str(definition.get("description", "")),
                            "use_when": str(definition.get("use_when", "")),
+                           # What a pack of the category gives each image, in words ("a place"): a pack tagged in a
+                           # Dataset request is read as these words.
+                           "tag_words": str(definition.get("tag_words", "")),
                            "instruction": str(instruction.get("prompt_text", "")).replace("{" + name + "}", name)})
     return categories, problems
 

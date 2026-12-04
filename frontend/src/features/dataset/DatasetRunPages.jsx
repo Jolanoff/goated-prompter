@@ -28,6 +28,28 @@ export function writtenPrompts(result) {
   return runSlots(result).map((record) => record.prompt).filter((item) => item?.prompt?.trim());
 }
 
+const sceneParts = [["Actions", "actions"], ["Place", "space"], ["Camera", "camera"], ["Extras", "extras"]];
+
+/** What a finished run hands to ComfyUI: its final prompts in slot order, what each was made from (the request, the
+ * vocabulary entries its image was dealt and the scene's own words, so the Gallery can trace a rejected image) and
+ * the aspect ratio or exact size the run was confirmed with ("Auto" keeps the workflow's own shape). No prompts while it runs,
+ * after it failed or stopped, or when it wrote scenes only. */
+export function finishedSend(run) {
+  const records = run?.status === "done" ? runSlots(run.result).filter((record) => record.prompt?.prompt?.trim()) : [];
+  return {
+    prompts: records.map((record) => record.prompt.prompt),
+    aspect: run?.brief?.settings?.aspect || "Auto",
+    details: records.map(({ slot, scene }) => ({
+      request: run.brief?.input?.request || "",
+      entries: { ...(run.result?.dealt?.[slot] || {}), ...(scene?.entry ? { "Actions & Poses": scene.entry } : {}) },
+      scene: Object.fromEntries([
+        ...sceneParts.filter(([, key]) => scene?.[key]).map(([label, key]) => [label, String(scene[key])]),
+        ...Object.entries(scene?.position || {}).map(([person, text]) => [`Position · ${person}`, String(text)]),
+      ]),
+    })),
+  };
+}
+
 function Line({ label, children }) {
   return <p className="dataset-scene-source"><strong>{label}</strong><span>{children}</span></p>;
 }

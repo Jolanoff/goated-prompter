@@ -1,12 +1,15 @@
-"""The image shape a dataset is made in (the Aspect ratio setting): what it means in words for the scene writer, the
-final prompt writer and the quality checks. Auto, or a brief saved before the setting, has no shape."""
+"""The image shape a dataset is made in (the Aspect ratio setting, a ratio or an exact size): what it means in words for
+the scene writer, the final prompt writer and the quality checks. Auto, or a brief saved before the setting, has no
+shape."""
+
+import re
 
 
 def aspect_shape(ratio):
-    """(shape, where to spread the people) for a ratio such as "3:4": ("tall", its height), ("wide", its width) or
-    ("square", the whole frame); None for Auto or anything that is not two numbers."""
+    """(shape, where to spread the people) for a ratio such as "3:4" or an exact size such as "832x1216": ("tall", its
+    height), ("wide", its width) or ("square", the whole frame); None for Auto or anything that is not two numbers."""
     try:
-        width, height = (float(part) for part in str(ratio).split(":"))
+        width, height = (float(part) for part in re.split(r"[:x]", str(ratio), flags=re.IGNORECASE))
     except ValueError:
         return None
     if width <= 0 or height <= 0:

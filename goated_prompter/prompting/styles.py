@@ -77,6 +77,10 @@ SUB_STYLE_ADAPTERS = {
         "Ink and wash": "Ink and wash: expressive pen lines with loose watercolor washes laid over them.",
         "Fashion illustration": "Fashion illustration: elongated elegant figures, quick confident marker and ink strokes, garments in focus, minimal background.",
         "Retro poster": "Mid-century poster illustration: bold simplified shapes, limited flat palette, printed grain and strong graphic composition.",
+        "Cut-paper mosaic": "Cut-paper mosaic: every shape built from torn and cut pieces of coloured paper fitted together, visible paper edges and fibres, small gaps between the pieces, a muted earthy palette with one bright accent and no gradients.",
+        "Spot colour ink": "Spot-colour ink: black brush ink on off-white paper with confident strokes and large solid blacks, and one single bright accent colour kept for what matters most in the image.",
+        "Woodblock print": "Woodblock print in the ukiyo-e tradition: flat colour inside carved outlines, wood grain visible in the colour fields, a limited palette of indigo, vermilion and ochre, and stylized water, cloud and wind.",
+        "Neon light art": "Neon light art: subjects drawn as glowing neon tubes and bent wire outlines against near-black, saturated colours casting a soft glow onto a dark wet surface, and no solid fills.",
     },
     "Concept art": {
         "Environment": "Environment concept: the place is the subject, with clear scale, depth, atmosphere and a readable path through the image.",
@@ -109,6 +113,7 @@ SUB_STYLE_ADAPTERS = {
         "Realistic CGI": "Realistic CGI: physically accurate materials, subsurface skin, ray-traced light and detailed surfaces.",
         "Low poly": "Low poly 3D: visible flat-shaded facets, simple geometry and a clean limited palette.",
         "Clay": "Clay or stop-motion look: soft handmade clay forms, fingerprints and tool marks, slightly imperfect shapes and miniature-set lighting.",
+        "Miniature diorama": "Miniature diorama: the whole scene built as a handmade tabletop model with tiny figures, painted resin, flocked grass and card details, warm practical lights inside the model, seen through a tilt-shift lens that keeps one thin band sharp.",
     },
     "Product": {
         "Studio white": "Seamless white studio background, soft even light and a clean shadow under the product.",

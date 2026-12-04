@@ -47,6 +47,25 @@ class TargetControlTests(unittest.TestCase):
         for owned_elsewhere in ("anime", "photographic", "aesthetic freedom"):
             self.assertNotIn(owned_elsewhere, adapter)
 
+    def test_krea_follows_the_rules_krea_renders_measured(self):
+        # Same-seed Krea 2 runs (krea2-prompting skill): a medium named only at the end was ignored; a companion's face
+        # dropped out of a busy frame until a clause said it was visible; a top named without the lower half drew
+        # nothing below the waist; a figure behind a bench fused with it.
+        adapter = " ".join(get_model_adapter("Krea 2").split())
+        self.assertIn("State the medium in words, in the prompt's opening words", adapter)
+        self.assertIn("in this order: the medium and style; each person with their pose", adapter)
+        self.assertIn("say plainly that their full bodies are visible or how far down each shows", adapter)
+        self.assertIn("each person's face is visible when it is", adapter)
+        self.assertIn("one whole-body camera angle that sees every person", adapter)
+        self.assertIn("clothing dressed from top to bottom in one clause", adapter)
+        self.assertIn("Keep tables, desks, counters and benches out of the space between a person and the camera", adapter)
+        # A style trigger carries the medium, so neither the medium demand nor its place in the order is sent.
+        bare = " ".join(get_model_adapter("Krea 2", describe_style=False).split())
+        self.assertNotIn("opening words", bare)
+        self.assertIn("in this order: each person with their pose", bare)
+        # The user's library templates replace the default order.
+        self.assertNotIn("in this order", get_model_adapter("Krea 2", templates=True))
+
     def test_flux_maximum_detail_stays_moderate(self):
         message = self.instruction("FLUX.2 Klein", prompt_length="Maximum Detail")
         self.assertIn("roughly 40 to 100 words", message)

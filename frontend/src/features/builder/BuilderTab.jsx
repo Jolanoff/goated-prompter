@@ -6,6 +6,7 @@ import { taskLabels } from "./options.js";
 import { engineOptionLabel } from "./engineImages.js";
 import { styleChoices, styleFamily, subStyleChoices } from "../../shared/workflow/options.js";
 import LibraryStatus from "../../shared/workflow/LibraryStatus.jsx";
+import SendToComfyUI from "../../shared/workflow/SendToComfyUI.jsx";
 
 function BuilderField({ name, label, short, schema, value, choices: override, onChange }) {
   const [type, options = {}] = schema;
@@ -34,7 +35,7 @@ function BuilderField({ name, label, short, schema, value, choices: override, on
 export default function BuilderTab({ settings, inputs, presets, preset, engine, job,
   busy, active, status, actionBusy, settingsBusy, uploading, canSave, hasImages,
   hasMissingReferences, onChange, onManagePresets, onSelectEngine, onNavigate,
-  onCopy, onSave, onGenerate, onCancel, children }) {
+  onCopy, onSave, onGenerate, onCancel, onSendToComfyUI, children }) {
   const prompt = settings.generated_prompt || "";
   const { backend, configuredBackend, selectedProfile, profiles, noEngine } = engine;
   const generationDisabled = busy || !!uploading || actionBusy || settingsBusy || noEngine;
@@ -164,6 +165,8 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                 </button>
               </div>
             </fieldset>
+            <SendToComfyUI prompts={[prompt]} job={job} disabled={busy || actionBusy || settingsBusy}
+              actionBusy={actionBusy} onSend={onSendToComfyUI} onCancel={onCancel} />
           </section>
           <fieldset disabled={busy} className={ui.referenceStack}>{children}</fieldset>
         </div>

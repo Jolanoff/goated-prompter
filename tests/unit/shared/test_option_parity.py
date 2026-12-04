@@ -40,6 +40,8 @@ class OptionParityTests(unittest.TestCase):
         self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "seedModes")),
                          dataset.SEED_MODES)
         self.assertEqual(exported("features/dataset/options.js", "maxSeed"), dataset.MAX_SEED)
+        self.assertEqual(exported("features/dataset/options.js", "imageSizeLimits"),
+                         {"min": dataset.MIN_SIDE, "max": dataset.MAX_SIDE, "step": dataset.SIDE_STEP})
 
     def test_dataset_trigger_options_match_backend(self):
         self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "triggerKinds")),

@@ -12,3 +12,6 @@ PROMPT_MODEL_NAMES = (
     "Custom",
 )
 DIRECTOR_AI_NAMES = ("Default", "Uncensored", "Gemma", "Custom")
+# Tokens a local prompt model loads with: room for the longest structured answer (a Dataset scene batch) plus its
+# input. A profile, the config file or a Custom model can set their own.
+DEFAULT_CONTEXT_SIZE = 65536

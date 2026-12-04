@@ -1,6 +1,6 @@
 // Dataset types, consistency, seed modes, Directors Dataset does not offer and identity-policy labels.
-// Keep triggerTypes, consistencyParts, consistencyLevels, typeConsistency, seedModes, maxSeed, excludedDirectors,
-// triggerKinds, triggerExpansions and maxTriggers in sync with goated_prompter/options/dataset.py
+// Keep triggerTypes, consistencyParts, consistencyLevels, typeConsistency, seedModes, maxSeed, imageSizeLimits,
+// excludedDirectors, triggerKinds, triggerExpansions and maxTriggers in sync with goated_prompter/options/dataset.py
 // (checked by tests/unit/shared/test_option_parity.py).
 
 export const triggerTypes = ["Character", "Multiple characters", "Animal", "Act variety", "Pose / action",
@@ -45,6 +45,8 @@ export const triggerExpansions = [["off", "Exact text"], ["on", "Meaning only"],
 export const maxTriggers = 20;
 
 export const maxSeed = 4294967295;
+// An exact image size instead of a ratio: each side within min..max pixels, in steps of step.
+export const imageSizeLimits = { min: 256, max: 4096, step: 16 };
 
 // Directors that need reference images, edit a source image or write video; Dataset writes text-to-image prompts.
 export const excludedDirectors = ["reverse_engineer", "surgical_edit", "image_edit_director", "face_identity_analyst",

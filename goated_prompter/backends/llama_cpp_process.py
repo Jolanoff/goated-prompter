@@ -19,6 +19,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 from .base import BackendConfigurationError, BackendGenerationError
 from ..director_profiles import resolve_models_directory
+from ..options.prompt_models import DEFAULT_CONTEXT_SIZE
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # The owned server is on loopback; never send its health checks through a system proxy.
@@ -212,7 +213,7 @@ class LlamaCppLaunchConfig:
             mmproj_path=mmproj_path,
             host=host,
             port=_bounded_int(settings.get("port", 8189), "port", 1024, 65535),
-            context_size=_bounded_int(settings.get("context_size", 32768), "context_size", 512, 1048576),
+            context_size=_bounded_int(settings.get("context_size", DEFAULT_CONTEXT_SIZE), "context_size", 512, 1048576),
             image_min_tokens=_bounded_int(settings.get("image_min_tokens", 1024), "image_min_tokens", 1, 1048576),
             gpu_layers=gpu_layers,
             reasoning=reasoning,
