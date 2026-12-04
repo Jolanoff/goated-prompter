@@ -32,7 +32,7 @@ const sceneParts = [["Actions", "actions"], ["Place", "space"], ["Camera", "came
 
 /** What a finished run hands to ComfyUI: its final prompts in slot order, what each was made from (the request, the
  * vocabulary entries its image was dealt and the scene's own words, so the Gallery can trace a rejected image) and
- * the aspect ratio the run was confirmed with ("Auto" keeps the workflow's own shape). No prompts while it runs,
+ * the aspect ratio or exact size the run was confirmed with ("Auto" keeps the workflow's own shape). No prompts while it runs,
  * after it failed or stopped, or when it wrote scenes only. */
 export function finishedSend(run) {
   const records = run?.status === "done" ? runSlots(run.result).filter((record) => record.prompt?.prompt?.trim()) : [];

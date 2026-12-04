@@ -91,5 +91,21 @@ class AspectTests(unittest.TestCase):
         self.assertFalse(graph.with_aspect(unknown, "3:2", describe({})), "ComfyUI does not describe the nodes")
 
 
+class SizeTests(unittest.TestCase):
+    def test_an_exact_size_goes_into_every_input_the_ratio_choice_feeds(self):
+        sent = workflow()
+        self.assertTrue(graph.with_size(sent, (832, 1216), describe()))
+        self.assertEqual((sent["7"]["inputs"]["width"], sent["7"]["inputs"]["height"]), (832, 1216))
+        self.assertEqual(sent["5"]["inputs"], workflow()["5"]["inputs"], "the selector itself is left as it is")
+
+    def test_without_a_ratio_choice_the_empty_image_gets_the_exact_size(self):
+        sent = {key: node for key, node in workflow().items() if key != "5"}
+        sent["7"]["inputs"].update(width=1024, height=1024)
+        self.assertTrue(graph.with_size(sent, (1216, 832), describe()))
+        self.assertEqual((sent["7"]["inputs"]["width"], sent["7"]["inputs"]["height"]), (1216, 832))
+        shapeless = {key: node for key, node in workflow().items() if key not in ("5", "7")}
+        self.assertFalse(graph.with_size(shapeless, (832, 1216), describe()))
+
+
 if __name__ == "__main__":
     unittest.main()

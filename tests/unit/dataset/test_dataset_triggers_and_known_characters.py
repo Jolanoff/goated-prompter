@@ -15,7 +15,7 @@ from goated_prompter.features.dataset.v2.safety import adult_text, adults_only_e
 from goated_prompter.workflow_output import ideogram_json
 from tests.helpers import enter_context
 from tests.support.backends import ScriptedBackend
-from tests.support.dataset_scenes import composer_user, without_looks, without_places
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 NARUTO = "uzumaki naruto, naruto \\(series\\)"
 HINATA = "hyuuga hinata, naruto \\(series\\)"
@@ -238,6 +238,7 @@ class KnownCharacterScenes(unittest.TestCase):
     def setUp(self):
         without_places(self)
         without_looks(self)
+        without_staging(self)
         self.calls = []
         self.backend = MockBackend()
         enter_context(self, patch.object(self.backend, "generate", side_effect=self.generate))

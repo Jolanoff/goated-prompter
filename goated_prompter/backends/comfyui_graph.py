@@ -1,5 +1,6 @@
 """What the ComfyUI link changes in its copy of the owner's workflow for one job, besides the prompts and the save name:
-a fresh seed for every image and the image shape the tab chose. The owner's saved workflow is never changed.
+a fresh seed for every image and the image shape or exact size the tab chose. The owner's saved workflow is never
+changed.
 
 Both read ComfyUI's own description of each node (GET /object_info/<node>), passed in as info(class_type), which
 returns that description or None when ComfyUI does not know the node.
@@ -59,21 +60,51 @@ def _links_to(workflow, node_id, output):
             if isinstance(value, list) and len(value) == 2 and str(value[0]) == node_id and value[1] == output]
 
 
-def _size_from_ratio_node(workflow, node_id, ratio, description):
-    """A ratio choice without this ratio: every input fed by the node's width and height gets a fixed size, as many
-    pixels as the node makes (its megapixels) and a multiple of its own multiple. False when it has no such outputs."""
+def _feed_size(workflow, node_id, description, width, height):
+    """Every input fed by the node's width and height outputs gets this fixed size. False when it has no such outputs
+    or they feed nothing."""
     names = list((description or {}).get("output_name") or [])
     if "width" not in names or "height" not in names:
         return False
-    inputs = workflow[node_id]["inputs"]
-    megapixels = _number(inputs.get("megapixels"))
-    multiple = inputs.get("multiple") if type(inputs.get("multiple")) is int and inputs["multiple"] > 0 else SIZE_MULTIPLE
-    width, height = _size((megapixels or 1.0) * 1024 * 1024, ratio, multiple)
     targets = [(target, name, width) for target, name in _links_to(workflow, node_id, names.index("width"))]
     targets += [(target, name, height) for target, name in _links_to(workflow, node_id, names.index("height"))]
     for target, name, value in targets:
         workflow[target]["inputs"][name] = value
     return bool(targets)
+
+
+def _size_from_ratio_node(workflow, node_id, ratio, description):
+    """A ratio choice without this ratio: every input fed by the node's width and height gets a fixed size, as many
+    pixels as the node makes (its megapixels) and a multiple of its own multiple. False when it has no such outputs."""
+    inputs = workflow[node_id]["inputs"]
+    megapixels = _number(inputs.get("megapixels"))
+    multiple = inputs.get("multiple") if type(inputs.get("multiple")) is int and inputs["multiple"] > 0 else SIZE_MULTIPLE
+    width, height = _size((megapixels or 1.0) * 1024 * 1024, ratio, multiple)
+    return _feed_size(workflow, node_id, description, width, height)
+
+
+def _latent_nodes(workflow, info):
+    """The empty-image nodes (those that make a LATENT) whose width and height are numbers, not links."""
+    return [node for node in workflow.values() if type(node["inputs"].get("width")) is int
+            and type(node["inputs"].get("height")) is int
+            and "LATENT" in ((info(node["class_type"]) or {}).get("output") or [])]
+
+
+def with_size(workflow, size, info):
+    """Make the workflow render at exactly size (width, height), in place. A node with a ratio choice (a Resolution
+    Selector) has the size written into every input its width and height feed, and every empty-image node gets it.
+    Returns False when nothing in the workflow decides the size."""
+    width, height = size
+    sized = False
+    for node_id, node in list(workflow.items()):
+        description = info(node["class_type"]) if any(ratio_of(value) for value in node["inputs"].values()) else None
+        if description and any(ratio_of(value) and choices(_inputs(description).get(name))
+                               for name, value in node["inputs"].items()):
+            sized = _feed_size(workflow, node_id, description, width, height) or sized
+    for node in _latent_nodes(workflow, info):
+        node["inputs"]["width"], node["inputs"]["height"] = width, height
+        sized = True
+    return sized
 
 
 def with_aspect(workflow, aspect, info):
@@ -99,11 +130,10 @@ def with_aspect(workflow, aspect, info):
                 shaped = _size_from_ratio_node(workflow, node_id, ratio, description) or shaped
     if shaped:
         return True
-    for node in workflow.values():
-        width, height = node["inputs"].get("width"), node["inputs"].get("height")
-        if type(width) is int and type(height) is int and "LATENT" in ((info(node["class_type"]) or {}).get("output") or []):
-            node["inputs"]["width"], node["inputs"]["height"] = _size(width * height, ratio, SIZE_MULTIPLE)
-            shaped = True
+    for node in _latent_nodes(workflow, info):
+        width, height = node["inputs"]["width"], node["inputs"]["height"]
+        node["inputs"]["width"], node["inputs"]["height"] = _size(width * height, ratio, SIZE_MULTIPLE)
+        shaped = True
     return shaped
 
 

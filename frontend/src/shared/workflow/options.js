@@ -9,10 +9,11 @@ export const styles = [
   "Product", "Painting", "Anime / Modern TV anime", "Anime / 90s cel anime", "Anime / Anime film", "Anime / Watercolor anime",
   "Anime / Chibi", "Cinematic / Blockbuster", "Cinematic / Indie drama", "Cinematic / Neo-noir", "Cinematic / Vintage film", "Semi-realistic / Painterly",
   "Semi-realistic / Game splash art", "Semi-realistic / Soft fantasy", "Illustration / Children's book", "Illustration / Flat vector", "Illustration / Ink and wash", "Illustration / Fashion illustration",
-  "Illustration / Retro poster", "Concept art / Environment", "Concept art / Character", "Concept art / Keyframe", "Comic / Superhero", "Comic / Noir",
+  "Illustration / Retro poster", "Illustration / Cut-paper mosaic", "Illustration / Spot colour ink", "Illustration / Woodblock print",
+  "Illustration / Neon light art", "Concept art / Environment", "Concept art / Character", "Concept art / Keyframe", "Comic / Superhero", "Comic / Noir",
   "Comic / Ligne claire", "Comic / Webtoon", "Manga / Shonen", "Manga / Shojo", "Manga / Seinen", "Pixel art / 8-bit",
   "Pixel art / 16-bit", "Pixel art / Isometric", "Sketch / Pencil", "Sketch / Charcoal", "Sketch / Ink pen", "3D render / Stylized cartoon",
-  "3D render / Realistic CGI", "3D render / Low poly", "3D render / Clay", "Product / Studio white", "Product / Lifestyle", "Product / Dark and moody",
+  "3D render / Realistic CGI", "3D render / Low poly", "3D render / Clay", "3D render / Miniature diorama", "Product / Studio white", "Product / Lifestyle", "Product / Dark and moody",
   "Painting / Oil", "Painting / Watercolor", "Painting / Gouache", "Painting / Impressionist", "Painting / Ink wash",
 ];
 const subStyleSeparator = " / ";

@@ -1,11 +1,12 @@
-"""Gallery routes: the list of this app's ComfyUI images, each image file, and rejecting or restoring an image."""
+"""Gallery routes: the list of this app's ComfyUI images, each image file, and rejecting, restoring or deleting an
+image."""
 
 import asyncio
 
 from aiohttp import web
 
 from ...api.common import STATE, json_object
-from .service import gallery, gallery_image, reject, restore, set_reasons
+from .service import delete, gallery, gallery_image, reject, restore, set_reasons
 
 
 async def list_endpoint(request):
@@ -28,11 +29,12 @@ async def _reasons(request):
 
 
 async def change_endpoint(request):
-    """reject (optional reasons), restore, or reasons (a rejected image's new reasons); answers with the Gallery."""
+    """reject (optional reasons), restore, delete (for good), or reasons (a rejected image's new reasons); answers with
+    the Gallery."""
     state, action = request.app[STATE], request.match_info["action"]
     run_id, index = request.match_info["run"], int(request.match_info["index"])
-    if action == "restore":
-        await asyncio.to_thread(restore, state.renders_path, run_id, index)
+    if action in ("restore", "delete"):
+        await asyncio.to_thread(restore if action == "restore" else delete, state.renders_path, run_id, index)
     else:
         change = reject if action == "reject" else set_reasons
         await asyncio.to_thread(change, state.renders_path, run_id, index, await _reasons(request))
@@ -42,5 +44,5 @@ async def change_endpoint(request):
 def register(app):
     app.add_routes([web.get("/api/gallery", list_endpoint),
                     web.get(r"/api/gallery/images/{run}/{index:\d{1,6}}", image_endpoint),
-                    web.post(r"/api/gallery/images/{run}/{index:\d{1,6}}/{action:reject|restore|reasons}",
+                    web.post(r"/api/gallery/images/{run}/{index:\d{1,6}}/{action:reject|restore|delete|reasons}",
                              change_endpoint)])

@@ -6,8 +6,8 @@ switch); they are dropped when the draft is read, and nothing on disk is rewritt
 """
 
 from ....options.creativity import CREATIVITY_NAMES
-from ....options.dataset import (ASPECT_RATIO_NAMES, CONSISTENCY_LEVELS, CONSISTENCY_PARTS, DATASET_SOURCES, DATASET_TYPES,
-                                 MAX_SEED, SEED_MODES)
+from ....options.dataset import (CONSISTENCY_LEVELS, CONSISTENCY_PARTS, DATASET_SOURCES, DATASET_TYPES, MAX_SEED,
+                                 SEED_MODES, aspect_value)
 from ....options.lengths import PROMPT_LENGTH_NAMES
 from ....options.styles import CAPTURE_NAMES, STYLE_NAMES
 from ....prompting.directors import fold_replaced_director
@@ -58,10 +58,10 @@ def validate_dataset_draft(value, *, generation=False, planning=False):
                               ("inputs", "Guided inputs", 50000), ("constraints", "Dataset constraints", 10000)):
         result[key] = _text(result[key], label, limit)
     for key, allowed in (("trigger_type", DATASET_TYPES), ("source_mode", DATASET_SOURCES),
-                         ("creativity", CREATIVITY_NAMES), ("style", STYLE_NAMES), ("capture", CAPTURE_NAMES), ("aspect", ASPECT_RATIO_NAMES),
-                         ("length", PROMPT_LENGTH_NAMES)):
+                         ("creativity", CREATIVITY_NAMES), ("style", STYLE_NAMES), ("capture", CAPTURE_NAMES), ("length", PROMPT_LENGTH_NAMES)):
         if not isinstance(result[key], str) or result[key] not in allowed:
             raise ValueError(f"Invalid Dataset {key}.")
+    result["aspect"] = aspect_value(result["aspect"])
     if result["style"] != "Realistic":
         result["capture"] = "Auto"  # capture only describes a Realistic image
     result["target"] = canonical_target(result["target"])

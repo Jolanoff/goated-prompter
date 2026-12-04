@@ -1,9 +1,10 @@
 """What the Gallery shows and does: only images named by the ComfyUI link's job records that are still in
-output/goated-prompter (or its rejected folder), and rejecting or restoring one of them."""
+output/goated-prompter (or its rejected folder), and rejecting, restoring or deleting one of them."""
 
 import threading
 
-from ...backends.comfyui_renders import image_file, move_image, read_record, read_records, rejection, write_record
+from ...backends.comfyui_renders import (image_file, move_image, read_record, read_records, rejection, remove_image,
+                                         write_record)
 from ...options.gallery import REJECT_REASONS
 
 _CHANGES = threading.Lock()  # one record change at a time
@@ -59,6 +60,12 @@ def restore(renders_dir, run_id, index):
         except (OSError, ValueError):
             move_image(moved, index, (record["images"][index].get("rejected") or {}).get("reasons") or [])
             raise
+
+
+def delete(renders_dir, run_id, index):
+    """Delete one image and its prompt file for good; its job's record stops naming it."""
+    with _CHANGES:
+        write_record(renders_dir, remove_image(_record(renders_dir, run_id), index))
 
 
 def set_reasons(renders_dir, run_id, index, reasons):

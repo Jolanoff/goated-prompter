@@ -6,7 +6,8 @@
 SUBJECTS = """one entry per character label, each field a short value of its own: skin (tone and colour), build (height, body shape and proportions),
   hair (colour, length, texture and hairstyle), eyes (eye colour and distinctive shape when relevant),
   and expression (visible facial expression described through
-  the eyes, eyebrows and mouth). A known
+  the eyes, eyebrows and mouth). When the camera cannot see a person's face (turned away from it or hidden), their
+  eyes and expression are exactly "not visible". A known
   character has only expression. A character that is not a human has its own fields instead: covering (what its body
   is covered with or made of, with its colours and pattern: fur, feathers, scales, plating, a surface), build (size and
   body shape), features (the distinctive parts it actually has: eyes, ears, horns, a beak, wings, a tail, lights), and
@@ -18,8 +19,9 @@ POSITION = """one entry per character label, as ONE PHYSICAL MOMENT 2 says. In a
   that position's own person; name anyone else's body part by their character label. With no characters, position
   is {{}}.
   """
-EXTRAS = """only visible details: first what each person wears (garment, colour, material; nothing over a body part the
-  act uses) or that they are bare, naming each person; a character that wears no clothes by nature (an animal, most creatures) gets no
+EXTRAS = """only visible details: first what each person wears from top to bottom (every garment with its colour and
+  material, the lower garment, legwear and footwear named with the top; nothing over a body part the act uses) or which
+  parts of them are bare, naming each person; a character that wears no clothes by nature (an animal, most creatures) gets no
   clothing words at all, neither a garment nor bare, only what the request gives it, then
   the light source and where it falls, then the props and signs that make the request's abstract words visible
   (saying whose each one is); a mark on someone's body (a tattoo, a scar, a wound, blood) only when the request asks
@@ -28,7 +30,9 @@ EXTRAS = """only visible details: first what each person wears (garment, colour,
 SPACE = """the image's dealt place when IMAGES gives one (PLACES), else the place the request keeps, or one specific place a
   viewer would recognise: what each person stands, sits, kneels or
   lies on as their position says, what is directly behind them, and one or two features of this spot the other images do not show (another
-  part of the place when the place is themed; the same spot and background in every image when it is locked)."""
+  part of the place when the place is themed; the same spot and background in every image when it is locked). No
+  table, desk, counter or bench stands between a person and the camera: furniture stands beside or behind the people,
+  or under whoever sits, lies or leans on it."""
 CAMERA = """what the image shows, never as a shot name alone: the viewpoint (side, height, distance), then for each person
   which body parts are inside the frame and visible (a part another body or a surface covers, or one turned away from
   the viewpoint, is not), and what lies in front of and behind them. Every person
@@ -126,8 +130,8 @@ NEEDED_RULES = """NEEDED THINGS
 
 # Sent after the needed rules when a needed Clothing entry belongs to one person (scenes/clothing.py).
 WORN_RULE = """- A needed Clothing entry that starts with a character label ("label: garment") is what that person wears in
-  that image, and only that person: they wear it, with whatever the request says of their clothing, and the rest of
-  their clothing is yours to complete around it."""
+  that image, and only that person: they wear it, with whatever the request says of their clothing, and you complete
+  the rest of their outfit around it from top to bottom, every garment with its colour."""
 # Sent after the needed rules when a needed Expressions entry belongs to one person (policies._per_person).
 FACE_RULE = """- A needed Expressions entry that starts with a character label ("label: expression") is that person's
   expression in that image, and only that person's: write it in their expression field, shown so it fits what they are
@@ -288,6 +292,16 @@ view, with what they do and touch and where they are relative to each other and 
 subjects, their facing and the spacing between them for it, and fill the frame; never change the act or crop out
 what the request needs to fit the camera. The request's own camera words come first: where they ask for something
 else, follow them and keep the rest of the dealt camera."""
+
+
+# Only when a run's arrangements are planned (scenes/staging.py): two or more people and no Actions & Poses entry.
+STAGING_RULE = """STAGING
+Every image in IMAGES gives its staging ("staging": the moment of the act this image shows ("moment") and, for each
+character label ("people"), what holds their weight, the shape of their body, where they are in the frame, which way
+they face and what their hands do). The actions say the request's act at that moment, in its own words. Each position
+keeps its person's staging: the same support and body shape, side and depth of the frame and facing, and hands doing
+what it says, adapted only where the place, the camera or the request's act cannot hold it. Who does what to whom never
+changes."""
 
 
 # Whenever the request says how someone looks (scenes/looks.py requested_details), with or without looks: requested

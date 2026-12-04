@@ -1,10 +1,12 @@
-"""Dataset routes: Understanding, then the confirmed V2 run with the vocabulary the user enabled for it."""
+"""Dataset routes: Understanding, then the confirmed V2 run with the vocabulary the user enabled for it (packs picked in
+the library and packs tagged in the request)."""
 
 import asyncio
 
 from aiohttp import web
 
 from .v2.draft import validate_dataset_draft
+from .v2.pack_tags import with_pack_tags
 from .v2.tickets import USED
 from ...presets import get_director_preset
 from .v2.understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
@@ -26,7 +28,9 @@ async def understand_endpoint(request):
     payload = await json_object(request)
     if set(payload) - {"input", "settings", "workflow_revision"}:
         raise ValueError("Expected Dataset input and prompt-engine settings.")
-    data = validate_dataset_draft(payload.get("input"), generation=True, planning=True)
+    # Packs tagged in the request join the run's vocabulary; the models read the request with them in words.
+    data = await asyncio.to_thread(with_pack_tags, validate_dataset_draft(payload.get("input"), generation=True,
+                                                                          planning=True))
     settings = _settings(payload)
     async with state.admission:
         if (conflict := active_job_conflict(state, "Wait for the active generation before generating again.")) is not None:
@@ -60,7 +64,8 @@ async def confirm_endpoint(request):
         raise ValueError("Expected the confirmed brief and prompt-engine settings. Rebuild the frontend if it is out of date.")
     if payload["operation"] not in ("dataset", "dataset/scenes"):
         raise ValueError("Choose Dataset generation or scenes only.")
-    data = validate_dataset_draft(payload["input"], generation=True, planning=True)
+    data = await asyncio.to_thread(with_pack_tags, validate_dataset_draft(payload["input"], generation=True,
+                                                                          planning=True))
     settings = _settings(payload)
     approved = state.dataset_intents.approve(payload["confirmation_token"], data)
     brief = reviewed_brief(approved, payload["brief"])

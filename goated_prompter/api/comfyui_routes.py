@@ -10,7 +10,8 @@ async def run(request):
     state = request.app[STATE]
     payload = await json_object(request)
     if "prompts" not in payload or set(payload) - {"prompts", "aspect", "details"}:
-        raise ValueError("Expected the prompts to send to ComfyUI and, optionally, their aspect ratio and details.")
+        raise ValueError("Expected the prompts to send to ComfyUI and, optionally, their aspect ratio or exact size and "
+                         "details.")
     prompt_lines(payload["prompts"])
     aspect = comfyui_aspect(payload.get("aspect"))
     details = prompt_details(payload.get("details"), payload["prompts"])

@@ -178,7 +178,7 @@ export default function VocabularyLibrary({ open, catalog, selected, onApply, on
           <CategoryIcon category={pack.category} /><span>{pack.name}</span>
           <button type="button" aria-label={`Remove ${pack.name} (${pack.category})`} onClick={() => toggle(pack)}>
             <X size={14} aria-hidden="true" /></button></li>)}</ul>
-        {!selection.length && <p className="vocabulary-library-selection-empty">No packs selected. Scenes will follow your request alone.</p>}
+        {!selection.length && <p className="vocabulary-library-selection-empty">No packs selected.</p>}
         <div className="vocabulary-library-actions">
           <button className={ui.button} type="button" onClick={onCancel}>Cancel</button>
           <button className={ui.primaryButton} type="button" onClick={() => onApply(selection)}>Apply ({selection.length})</button>

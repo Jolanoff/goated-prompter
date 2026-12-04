@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from goated_prompter.backends.comfyui_renders import OUTPUT_SUBFOLDER, new_record, read_record, write_record
-from goated_prompter.features.gallery.service import gallery, gallery_image, reject, restore, set_reasons
+from goated_prompter.features.gallery.service import delete, gallery, gallery_image, reject, restore, set_reasons
 from goated_prompter.options.gallery import REJECT_REASONS
 
 RUN = "20261130-090000-aaaa"
@@ -68,6 +68,27 @@ class GalleryTests(unittest.TestCase):
         restore(self.records, RUN, 1)
         self.assertTrue((self.folder / "a2.png").is_file())
         self.assertNotIn("rejected", read_record(self.records, RUN)["images"][1])
+
+    def test_deleting_removes_the_image_and_its_prompt_file_for_good_kept_or_rejected(self):
+        self.run_record(RUN, "a1.png", "a2.png", "a3.png")
+        for name in ("a1.png", "a2.png", "a3.png"):
+            (self.folder / name).with_suffix(".txt").write_text("A prompt.", encoding="utf-8")
+        reject(self.records, RUN, 2, [])
+        delete(self.records, RUN, 0)
+        self.assertFalse((self.folder / "a1.png").exists() or (self.folder / "a1.txt").exists())
+        self.assertEqual([image["filename"] for image in gallery(self.records)["runs"][0]["images"]], ["a2.png", "a3.png"])
+        delete(self.records, RUN, 1)  # the rejected one, now second
+        self.assertFalse((self.folder / "rejected" / "a3.png").exists() or (self.folder / "rejected" / "a3.txt").exists())
+        self.assertEqual([image["filename"] for image in read_record(self.records, RUN)["images"]], ["a2.png"])
+        self.assertTrue((self.folder / "a2.png").is_file() and (self.folder / "a2.txt").is_file())
+        with self.assertRaisesRegex(ValueError, "no longer in the Gallery"):
+            delete(self.records, RUN, 5)
+
+    def test_an_image_whose_file_is_already_gone_is_dropped_from_its_record(self):
+        self.run_record(RUN, "a1.png", "a2.png")
+        (self.folder / "a1.png").unlink()
+        delete(self.records, RUN, 0)
+        self.assertEqual([image["filename"] for image in read_record(self.records, RUN)["images"]], ["a2.png"])
 
     def test_changes_that_do_not_fit_are_refused_and_leave_the_files(self):
         self.run_record(RUN, "a1.png")

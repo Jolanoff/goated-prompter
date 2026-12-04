@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlignLeft, ChevronDown, CircleHelp, Cpu, Database, Download, Frame, Layers3, LoaderCircle, SlidersHorizontal, Sparkles, WandSparkles } from "lucide-react";
+import { AlignLeft, ChevronDown, CircleHelp, Cpu, Database, Download, Layers3, LoaderCircle, SlidersHorizontal, Sparkles, WandSparkles } from "lucide-react";
 import { ui } from "../../ui.js";
 import { Toggle } from "../../components/StudioPrimitives.jsx";
 import { orderDisplayPresets, presetDisplayLabel } from "../../presetPresentation.js";
@@ -16,7 +16,9 @@ import { useCatalog } from "../vocabulary/useCatalog.js";
 import { cleanSelection, recordedNames, selectedNames } from "../vocabulary/catalog.js";
 import { RunPrompts, RunScenes } from "./DatasetRunPages.jsx";
 import { excludedDirectors, maxSeed, seedModes, triggerTypes } from "./options.js";
-import { aspectRatios, captures, styleChoices, styleFamily, styles, subStyleChoices } from "../../shared/workflow/options.js";
+import { captures, styleChoices, styleFamily, styles, subStyleChoices } from "../../shared/workflow/options.js";
+import DatasetAspect from "./DatasetAspect.jsx";
+import DatasetRequest from "./DatasetRequest.jsx";
 
 const datasetPages = [["configure", "Configure"], ["scenes", "Scenes"], ["dataset", "Dataset"]];
 const sceneSources = [
@@ -160,11 +162,8 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
             <h3>Dataset configuration</h3><p>The subject, concept, and rules for your batch.</p>
           </header>
           <fieldset disabled={disabled} className="dataset-config-fields">
-            <label className={ui.field}><span>Request</span>
-              <textarea className={ui.ideaInput} aria-label="Request" maxLength={10000}
-                value={draft.subject} onChange={(event) => update({ subject: event.target.value })}
-                placeholder="A woman doing funny stuff · a dog going on small adventures · a knight doing office work" />
-            </label>
+            <DatasetRequest value={draft.subject} onChange={(subject) => update({ subject })} catalog={vocabulary.catalog}
+              guided={draft.source_mode === "guided"} />
             <label className={ui.choiceCard}>
               <input type="checkbox" className="mt-0.5" aria-label="NSFW"
                 checked={draft.nsfw === true} onChange={(event) => update({ nsfw: event.target.checked })} />
@@ -218,7 +217,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
                      </select>
                    </label>
                  </div>
-                 <small className={ui.directorDescription}>Shows the seed of the last batch. Each new batch keeps it (Fixed), adds one (Increment) or picks a new one (Randomize). Regenerating one image stays random.</small>
+                 <small className={ui.directorDescription}>Shows the seed of the last batch. Each new batch keeps it (Fixed), adds one (Increment) or picks a new one (Randomize).</small>
                     <HelpDetails>Generate starts a fresh batch: your request is read first, then scenes and prompts are written in order. Generate scenes only stops after the scenes.</HelpDetails>
                </div>
              </details>
@@ -244,12 +243,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
                   {lengths.map((item) => <option key={item}>{item}</option>)}
                 </select>
               </label>
-              <label className={ui.field}><span><Frame size={14} aria-hidden="true" />Aspect ratio</span>
-              <select className={ui.select} aria-label="Dataset aspect ratio" value={draft.aspect || "Auto"} onChange={(event) => update({ aspect: event.target.value })}>
-                {aspectRatios.map((item) => <option key={item}>{item}</option>)}
-              </select>
-              <small className="text-xs leading-relaxed text-muted">The shape you generate in. The poses and framing are written to fit it; Auto lets each scene choose.</small>
-              </label>
+              <DatasetAspect value={draft.aspect} onChange={(aspect) => update({ aspect })} />
               <label className={ui.field}><span><Sparkles size={14} aria-hidden="true" />Creativity</span>
                 <select className={ui.select} aria-label="Dataset descriptive creativity" value={draft.creativity || "Balanced"} onChange={(event) => update({ creativity: event.target.value })}>
                   {["Strict", "Balanced", "Creative", "Dice"].map((item) => <option key={item}>{item}</option>)}
@@ -294,7 +288,8 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
             </fieldset>
 
             <div className="mt-5 border-t border-line pt-4">
-              <DatasetVocabulary catalog={vocabulary.catalog} selected={selectedPacks} guided={draft.source_mode === "guided"}
+              <DatasetVocabulary catalog={vocabulary.catalog} selected={selectedPacks} request={draft.subject}
+                guided={draft.source_mode === "guided"}
                 onChange={(ids) => update({ vocabulary_packs: ids })} disabled={disabled} error={vocabulary.error} />
             </div>
 
@@ -303,7 +298,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
           <div className="mt-5 border-t border-line pt-4">
             <Toggle label="Send to ComfyUI after generating" checked={draft.send_to_comfyui}
               disabled={preferences.working} onChange={(send_to_comfyui) => update({ send_to_comfyui })}
-              description="When a run finishes, its final prompts render in your ComfyUI workflow at the run's aspect ratio, each with its own seed. Each image is saved with its prompt in ComfyUI's output/goated-prompter folder and shows in Gallery." />
+              description="When a run finishes, its final prompts render in your ComfyUI workflow at the run's aspect ratio or exact size, each with its own seed. Each image is saved with its prompt in ComfyUI's output/goated-prompter folder and shows in Gallery." />
             {draft.send_to_comfyui && !(comfyui?.workflow_name && comfyui.prompt_node != null) &&
               <p className={`${ui.warningNote} mt-3`}>Load your ComfyUI workflow in Settings before the run finishes.</p>}
           </div>

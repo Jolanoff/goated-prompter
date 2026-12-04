@@ -4,7 +4,7 @@ in a .txt of the same name beside it, and one record per job naming those images
 ComfyUI saves into goated-prompter itself when the workflow saves (its filename_prefix is set before the job is queued).
 A workflow that only previews, or saves under a name of its own, has its images copied into goated-prompter here.
 An image the owner rejects in the Gallery moves, with its .txt, into goated-prompter/rejected, so goated-prompter itself
-stays the set to train on.
+stays the set to train on; an image the owner deletes is removed with its .txt.
 """
 
 from datetime import datetime, timezone
@@ -206,6 +206,21 @@ def image_file(record, index):
     path = (folder / image["filename"]).resolve()
     allowed = Path(record["output_dir"]).resolve() / (REJECTED_SUBFOLDER if image.get("rejected") else OUTPUT_SUBFOLDER)
     return path if path.parent == allowed and folder == allowed and path.is_file() else None
+
+
+def remove_image(record, index):
+    """Delete one image and its .txt for good, from output/goated-prompter or its rejected folder. Returns the record
+    without that image (also when its file was already gone); raises ValueError when the index names no image,
+    OSError when a file cannot be deleted."""
+    if not isinstance(index, int) or not 0 <= index < len(record["images"]):
+        raise ValueError("This image is no longer in the Gallery.")
+    path = image_file(record, index)
+    if path is not None:
+        prompt_file = path.with_suffix(".txt")
+        path.unlink()
+        if prompt_file.is_file():
+            prompt_file.unlink()
+    return {**record, "images": [image for position, image in enumerate(record["images"]) if position != index]}
 
 
 def move_image(record, index, reasons):

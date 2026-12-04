@@ -40,8 +40,7 @@ export default function DatasetTriggers({ triggers, onChange }) {
     {rows.length > 0 && <small className={ui.directorDescription}>
       Exact text: the app puts the text in every prompt and nothing it covers is described (a character's looks, an
       outfit, the style). Meaning only: the model writes what it means in its own words. Start: the text goes first,
-      in list order; otherwise it goes where its type belongs. The review shows which person each character or
-      outfit trigger belongs to.
+      in list order; otherwise it goes where its type belongs.
     </small>}
   </section>;
 }

@@ -18,6 +18,13 @@ def without_looks(test):
     enter_context(test, patch("goated_prompter.features.dataset.v2.scenes.policies.deal_looks", return_value={}))
 
 
+def without_staging(test):
+    """For scripted tests that are not about staging: no arrangement is planned (v2/scenes/staging.py), so the writer
+    places the people as before and no extra model call is scripted. tests/unit/dataset/test_dataset_staging.py tests
+    the plan."""
+    enter_context(test, patch("goated_prompter.features.dataset.v2.scenes.staging_applies", return_value=False))
+
+
 def composer_user(message):
     """{"request", "rules", "understanding", "style", "vocabulary" (the SELECTED VOCABULARY text or ""), "images",
     "earlier"} from one scene-writer user message."""

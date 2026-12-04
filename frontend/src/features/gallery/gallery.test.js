@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { finishedRender, galleryCount, keptAndRejected, reasonCounts, rejectedEntries, runLabel, visibleRuns }
-  from "./gallery.js";
+import { finishedRender, galleryCount, keptAndRejected, keptPosition, reasonCounts, rejectedEntries, runLabel, stepPosition,
+  viewerImages, visibleRuns } from "./gallery.js";
 
 const run = (count, created_at = "2026-11-30T15:30:12+00:00") => ({ id: "20261130-153012-a1b2", created_at,
   images: Array.from({ length: count }, (_, index) => ({ index, prompt: `A reader in a chair ${index}.` })) });
@@ -64,4 +64,26 @@ test("the entries behind rejected images are ranked by how many of their images 
 
 test("reasons are counted in the gallery's own order", () => {
   assert.deepEqual(reasonCounts(reviewed), [["Anatomy", 2], ["Placement", 1]]);
+});
+
+test("the viewer lists the shown images in order across runs", () => {
+  const first = { id: "20261130-153012-a1b2", images: [{ index: 0 }, { index: 2 }] };
+  const second = { id: "20261201-090000-c3d4", images: [{ index: 1 }] };
+  assert.deepEqual(viewerImages([first, second]).map((item) => item.key),
+    ["20261130-153012-a1b2/0", "20261130-153012-a1b2/2", "20261201-090000-c3d4/1"]);
+  assert.deepEqual(viewerImages([]), []);
+});
+
+test("the viewer's arrows wrap around at both ends", () => {
+  assert.equal(stepPosition(0, 1, 3), 1);
+  assert.equal(stepPosition(2, 1, 3), 0);
+  assert.equal(stepPosition(0, -1, 3), 2);
+  assert.equal(stepPosition(0, 1, 0), null);
+});
+
+test("after a delete the viewer stays in place, or moves to the last image, or closes", () => {
+  assert.equal(keptPosition(1, 4), 1);
+  assert.equal(keptPosition(3, 3), 2);
+  assert.equal(keptPosition(0, 0), null);
+  assert.equal(keptPosition(null, 3), null);
 });

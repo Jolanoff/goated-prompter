@@ -57,3 +57,19 @@ export function reasonCounts(gallery) {
   return (gallery?.reasons || []).map((reason) => [reason, picked.filter((item) => item === reason).length])
     .filter(([, count]) => count);
 }
+
+/** Every image the view shows, in order across its runs, for the viewer: [{ run, image, key }]. */
+export function viewerImages(runs) {
+  return runs.flatMap((run) => run.images.map((image) => ({ run, image, key: imageKey(run, image) })));
+}
+
+/** The viewer's next position: step (+1 or -1) from position, wrapping around a list of length images. */
+export function stepPosition(position, step, length) {
+  return length ? (position + step + length) % length : null;
+}
+
+/** The position the viewer keeps when its list changes (an image was deleted or left the view): the same place, or
+ * the last image when the list got shorter; null when no image is left. */
+export function keptPosition(position, length) {
+  return length && position !== null ? Math.min(position, length - 1) : null;
+}

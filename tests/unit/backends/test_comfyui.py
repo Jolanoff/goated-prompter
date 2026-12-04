@@ -122,6 +122,15 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "aspect ratios the app offers"):
             self.run_handoff(Job(), fake.url, aspect="7:5")
 
+    def test_an_exact_size_is_rendered_at_and_a_size_off_the_steps_is_refused(self):
+        fake, job = self.fake(), Job()
+        self.run_handoff(job, fake.url, aspect="1024x1024")
+        self.assertEqual((fake.prompts[0]["7"]["inputs"]["width"], fake.prompts[0]["7"]["inputs"]["height"]),
+                         (1024, 1024))
+        self.assertIn("Images render at 1024 × 1024.", [event["message"] for event in job.snapshot()["events"]])
+        with self.assertRaisesRegex(ValueError, "in steps of 16"):
+            self.run_handoff(Job(), self.fake().url, aspect="1000x1000")
+
     def test_an_older_comfyui_without_convert_number_gives_the_job_one_fresh_seed(self):
         fake, job = self.fake(object_info={}), Job()
         self.run_handoff(job, fake.url)

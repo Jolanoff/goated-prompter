@@ -17,9 +17,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from ..options.dataset import ASPECT_RATIO_NAMES
+from ..options.dataset import aspect_value, image_size
 from .base import GoatedPrompterError
-from .comfyui_graph import with_aspect, with_fresh_seeds
+from .comfyui_graph import with_aspect, with_fresh_seeds, with_size
 from .comfyui_renders import (OUTPUT_SUBFOLDER, image_details, keep_images, new_record, new_run_id, save_prefix,
                               write_record)
 from .llama_cpp_process import get_process_manager
@@ -193,12 +193,11 @@ def prompt_lines(prompts):
 
 
 def comfyui_aspect(value):
-    """The image shape a tab asks the job to render in ("2:3"), or None to keep the workflow's own ("Auto")."""
+    """The image shape a tab asks the job to render in, a ratio ("2:3") or an exact size ("1024x1024"); None keeps the
+    workflow's own ("Auto"). Raises ValueError."""
     if value is None or value == "Auto":
         return None
-    if value not in ASPECT_RATIO_NAMES:
-        raise ValueError("Choose one of the aspect ratios the app offers for ComfyUI.")
-    return value
+    return aspect_value(value)
 
 
 def prompt_details(details, prompts):
@@ -452,8 +451,9 @@ def _fit(graph, settings, count, aspect, client, job):
                      else "The workflow has no seed input to change.")
     if aspect is None:
         return ""
-    if with_aspect(graph, aspect, describe):
-        job.record_event(f"Images render in {aspect}.")
+    size = image_size(aspect)
+    if with_size(graph, size, describe) if size else with_aspect(graph, aspect, describe):
+        job.record_event(f"Images render at {size[0]} × {size[1]}." if size else f"Images render in {aspect}.")
         return ""
     job.record_event(f"The workflow has no aspect ratio or image size input; it keeps its own shape, not {aspect}.")
     return f" Your workflow has no aspect ratio or image size input, so it kept its own shape instead of {aspect}."
