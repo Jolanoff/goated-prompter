@@ -38,14 +38,18 @@ interaction; a locked action is one entry for every image. Places and props are 
 afterwards (places.py, props.py), so each image is one coherent scene.
 
 A live run judged the fit with a separate model call; the request's own action words and the cast now decide it.
+The cast's size is settled before this: a group the request gives no number for is sized to the selected packs
+(pack_sizes, used by understanding.fit_group), so a guessed count never makes the cast larger than the entries place.
 """
 
 import re
 
+from ....vocabulary.catalog import catalog_for
 from ....vocabulary.retrieval import content_words, fit_scores, for_cast, match, without_said, word_stem, zscores
 from ....vocabulary.selection import deal_spread
 from ..consistency import kept_words
 from ..understanding import is_human
+from .settings import ACTIONS_CATEGORY
 
 
 _NAME = re.compile(r"^[^,.:]*:\s*")  # an entry's own name before its colon ("Slow dance: ")
@@ -77,6 +81,30 @@ def distinct_roles(entry, group_words=()):
     if first and word_stem(first[0]) in _stems(group_words):
         return False
     return bool(_OWN_PART.search(rest))
+
+
+def pack_sizes(packs, catalog=None):
+    """The numbers of people the selected Actions & Poses packs' entries are made for, sorted: the casts those packs
+    can place. () when no such pack is selected, or when one of their entries gives no count (it fits any cast, so the
+    packs set no size). Only entries for humans count: a group with kinds also places other characters.
+    Understanding sizes a group whose number the request leaves open with them (understanding.fit_group).
+    catalog: default read from disk now, only when packs are selected."""
+    if not packs:
+        return ()
+    catalog = catalog if catalog is not None else catalog_for(packs)
+    sizes = set()
+    for pack in catalog["packs"]:
+        if pack["category"] != ACTIONS_CATEGORY or pack["id"] not in packs:
+            continue
+        others = {entry for group in pack.get("groups") or () if group.get("kinds") for entry in group["entries"]}
+        people = pack.get("people") or {}
+        for entry in pack["entries"]:
+            if entry in others:
+                continue
+            if entry not in people:
+                return ()
+            sizes.add(people[entry])
+    return tuple(sorted(sizes))
 
 
 def _holds(group, person):

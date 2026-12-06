@@ -356,6 +356,14 @@ an entry with other gear or none is never dealt for it. Only those are offered a
 groups (`deal_actions`), and with none the writer gets no Actions & Poses vocabulary and builds the act from the
 request. An entry is a whole interaction with its people as letters, kept as written.
 
+The cast's size comes from Understanding, which guesses the count of a group the request gives no number for. With
+counted Actions & Poses packs selected, that guess follows the packs (`understanding.fit_group`, sizes from
+`scenes/actions.pack_sizes`, passed in by the runner): when the guessed cast is not one the selected entries are made
+for, the one guessed group of humans is resized to the nearest size they place (the smaller on a tie), so a run with
+only 4-person entries and "a speaker applauded by listeners" gets three listeners, not the model's six. A number the
+request gives (in digits or words), two guessed groups, packs with an uncounted entry or no size that keeps the group
+leave the cast as Understanding gave it.
+
 ### Objects & Props
 
 Objects & Props

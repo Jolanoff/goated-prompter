@@ -184,12 +184,18 @@ def _dataset_case(case, seed, config, profile, log):
     understanding = _request(profile, config, idea=data["subject"], mode="Custom", target_model=data["target"],
                              creativity=data["creativity"], style=data["style"], prompt_length=data["length"],
                              director_preset="general_director")
-    brief = confirm(understand(config, understanding, data, progress=log), data)
+    packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
+    try:  # like the app's runner; an older code copy has no pack sizes and keeps Understanding's own count
+        from goated_prompter.features.dataset.v2.scenes.actions import pack_sizes
+    except ImportError:
+        sized = {}
+    else:
+        sized = {"sizes": pack_sizes(packs)}
+    brief = confirm(understand(config, understanding, data, progress=log, **sized), data)
     director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
                         capture=brief["settings"].get("capture") or "Auto", prompt_length=brief["settings"]["length"],
                         director_preset=brief["settings"]["director"])
-    packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
     vocabulary = validate_selection(catalog_for(packs), packs)
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
     prompts = write_prompts(config, director, brief, result["scenes"], progress=log)
