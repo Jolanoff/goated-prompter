@@ -631,6 +631,40 @@ def _neutral(label):
     return "person" if _gendered(content_words(label)) else label
 
 
+# How a request gives a number of people, in digits or words ("4 readers", "four readers", "a pair of readers").
+NUMBER_WORDS = ("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                "seventeen eighteen nineteen twenty").split()
+GROUP_WORDS = {2: ("pair", "both", "couple"), 3: ("trio",)}
+
+
+def _count_said(count, data):
+    """Whether what the user wrote gives this number of people, in digits or as a word."""
+    said = {str(count), *NUMBER_WORDS[count - 1:count], *GROUP_WORDS.get(count, ())}
+    return any(word in said for word in re.findall(r"[a-z0-9]+", _user_text(data).casefold()))
+
+
+def fit_group(items, sizes, data):
+    """The answer's characters with a guessed group resized to a cast the selected Actions & Poses entries are made
+    for (sizes: their people counts, scenes/actions.pack_sizes; () for none). A group the request gives no number for
+    is the model's guess; the selected packs say how many people their entries place, so they decide it. Only one
+    guessed group of humans is resized (with two, nothing says which one to change), to the size nearest the guessed
+    cast, the smaller on a tie, keeping everyone else; a cast that already fits, a number the request gives, or no
+    size that keeps the group stays as it is."""
+    if not sizes:
+        return items
+    humans = [item for item in items if _kind(item) == "human"]
+    total = sum(item["count"] for item in humans)
+    guessed = [item for item in humans if item["count"] > 1 and not _count_said(item["count"], data)]
+    if total in sizes or len(guessed) != 1:
+        return items
+    group, rest = guessed[0], total - guessed[0]["count"]
+    fitting = [size for size in sizes if size > rest]
+    if not fitting:
+        return items
+    size = min(fitting, key=lambda size: (abs(size - total), size))
+    return [{**item, "count": size - rest} if item is group else item for item in items]
+
+
 def expand_characters(items, triggers=(), data=None):
     """One entry per character: an entry with count N becomes N numbered ones, each with the entry's appearance; its
     kind apart from its sex, a sex only with evidence that belongs to it (stated), a human of unstated sex with a
@@ -744,9 +778,11 @@ def act_facts(acts, items, characters, data):
     return rows
 
 
-def apply_rules(value, data):
+def apply_rules(value, data, sizes=()):
+    """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group)."""
     nsfw = data.get("nsfw") is True
-    characters = expand_characters(value["characters"], data_triggers(data), data)
+    items = fit_group(value["characters"], sizes, data)
+    characters = expand_characters(items, data_triggers(data), data)
     path = "non_character" if not characters else "nsfw_character" if nsfw else "sfw_character"
     summary = value["summary"].strip() or " ".join(str(data.get("subject") or "").split())
     mentioned = kept_parts(value.get("kept"), data)
@@ -758,7 +794,7 @@ def apply_rules(value, data):
             "fixed": value["fixed"].strip(), "randomized": value["randomized"].strip(),
             "kept": [part for part in KEPT_PARTS if consistency[part] != "free"],
             "consistency": consistency, "kept_words": {part: value["kept"][part] for part in mentioned},
-            "acts": act_facts(value.get("acts") or (), value["characters"], characters, data),
+            "acts": act_facts(value.get("acts") or (), items, characters, data),
             "places": place_facts(value.get("places") or recover({})["places"],
                                   value["kept"]["place"] if "place" in mentioned else "", data),
             "framing": framing_facts(value.get("framing")),
@@ -892,8 +928,9 @@ def validate_content(brief, data=None):
             raise ValueError(NO_ANIMALS)
 
 
-def understand(config, request, data, *, checkpoint=lambda: None, progress=print):
-    """Run Understanding and return the brief."""
+def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, progress=print):
+    """Run Understanding and return the brief. sizes: the casts the run's selected Actions & Poses packs place
+    (fit_group)."""
     recovery = GenerationRecovery("dataset_v2:understanding", progress=progress)
     try:
         if not str(data.get("subject") or "").strip():
@@ -918,7 +955,7 @@ def understand(config, request, data, *, checkpoint=lambda: None, progress=print
                     break
             else:
                 raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
-        brief = validate_brief(apply_rules(value, data))
+        brief = validate_brief(apply_rules(value, data, sizes))
     except Exception:
         recovery.finish("failed")
         raise

@@ -5,6 +5,7 @@ from ...backends.base import GoatedPrompterError
 from ...director_profiles import resolve_director_config
 from .v2.prompts import write_prompts
 from .v2.scenes import write_scenes
+from .v2.scenes.actions import pack_sizes
 from .v2.understanding import understand
 
 
@@ -13,8 +14,11 @@ def run_dataset_understanding(state, job, request, config, workflow):
     # The scene run starts as soon as Understanding succeeds, so the loaded model is kept for it
     # instead of being stopped and loaded again; the run's own session then applies the saved setting.
     effective, _ = resolve_director_config(config, request)
+    data = workflow["input"]
+    # A group the request gives no number for takes its size from the selected Actions & Poses packs (fit_group).
+    sizes = pack_sizes([] if data.get("source_mode") == "guided" else data.get("vocabulary_packs") or [])
     with create_backend(effective).generation_session(retain=True):
-        brief = understand(config, request, workflow["input"], checkpoint=job.checkpoint, progress=job.set_progress)
+        brief = understand(config, request, data, sizes=sizes, checkpoint=job.checkpoint, progress=job.set_progress)
     job.commit(lambda: {"ok": True, "kind": "dataset_understanding",
                         **state.dataset_intents.register(workflow["input"], brief)}, finish=True)
 

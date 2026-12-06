@@ -61,7 +61,7 @@ class PackageLayoutTests(unittest.TestCase):
         self.assertEqual(len(schema), 40)
         for key, default in (("mode", "Enhance"), ("target_model", "Generic"),
                              ("creativity", "Balanced"), ("prompt_length", "Medium"),
-                             ("prompt_model", "Qwen 3.5 9B"), ("director_context_size", 32768)):
+                             ("prompt_model", "Qwen 3.5 9B"), ("director_context_size", 65536)):
             self.assertEqual(schema[key][1]["default"], default)
         self.assertEqual(len([key for key in schema if key.startswith("reference_")]), 11)
         self.assertEqual(schema["reference_subject_source"][1]["default"], "Auto")

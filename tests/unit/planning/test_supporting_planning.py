@@ -102,10 +102,12 @@ class SupportingPlanningTests(unittest.TestCase):
         # Updated for the two-or-more-people rule and the Length guide that details the subjects first.
         # Updated when Creativity became the only owner of how much is invented.
         # Updated for show-don't-tell: the request's abstract words become visible signs.
+        # Updated for Krea 2's medium in the opening words, whole-body camera and outfit wording, and Anima's
+        # characters named by their place in the frame.
         golden = {
             "Generic": "c0f41f7974ce2fe702119a5f3561f4b860261aadfc8a5bdf2adf94c17f949ec1",
-            "Anima": "a3c9631152d07d8ad21d39794641c13118d51c009c41bda85403695534477e80",
-            "Krea 2": "2782648fbb339bf246359f04cda3ae9b5f74fadb148071dee076549a3e39bc5a",
+            "Anima": "f4795ada12157d601fc3fac8e5dd75a58242763f403ce380a3311f0bbe0c8ce3",
+            "Krea 2": "28fdcf22198b9bf1469a4b1b8dceca640e21c4d2ed5a05c284f26dc777b743ea",
             "FLUX.2 Klein": "9f123ffc43a15e1a1bd16e9cf6f9984c495ae1ef4cc54d769c463c77a9a915a1",
             "Z-Image": "42bd6f4d5675af625984ce6a8ad6adeb8547726d3f69955a6dd5075fc54ed5d0",
             "Qwen Image (original)": "f69308927732e35a8961cd4690ff21b745b7666c95a8b2bc5efa323152b39f71",

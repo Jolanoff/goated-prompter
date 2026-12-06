@@ -38,6 +38,7 @@ class Bundled(unittest.TestCase):
             # A renamed category keeps its folder, so pack ids (and saved selections) stay the same.
             self.assertEqual(row["folder"], "Objects" if row["id"] == "Objects & Props" else row["id"])
             self.assertTrue(row["description"] and row["use_when"])
+            self.assertRegex(row["tag_words"], r"^an? [a-z ]+$", "a tagged pack is read as these words")
             self.assertTrue(row["instruction"].startswith(f"{row['id']} provides vocabulary"), row["instruction"])
             self.assertNotIn("{", row["instruction"])
 

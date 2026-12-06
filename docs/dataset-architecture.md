@@ -1,9 +1,25 @@
 # Dataset architecture
 
-Dataset produces prompts, not images. The rebuilt workflow uses
-`features/dataset/v2/understanding.py`, the `scenes/` package and `prompts.py`:
-Understanding → source-bound human confirmation → the scene writer (with any selected vocabulary) → final Builder prompts.
-Scenes-only generation stops before Builder. This is the only Dataset workflow; the
+Dataset writes prompts, not images. One run turns one request into 1–25 final prompts in three steps, each owned by
+one part of `goated_prompter/features/dataset/v2/`:
+
+| Step | What happens | Model calls |
+| --- | --- | --- |
+| 1. [Understanding](#understanding) (`understanding.py`) | Reads the request into a brief: who appears, what they do, where, what stays the same, how close the camera may be. | 1, asked again once when the answer is invalid |
+| 2. [Scenes](#scenes) (`scenes/`) | Code deals every image its place, looks, camera and vocabulary entries from the run's seed, with no model call; for two or more people without an Actions & Poses pack, one short call plans the [staging](#staging) dealt to each image; the scene writer turns them into one scene per image (people, act, positions, extras, space, camera). | staging: 1 (one retry); scenes: 1 per batch of up to 10 images, up to 3 rounds for the images still missing |
+| 3. [Prompts](#prompts) (`prompts.py`) | The Builder writes each scene as a final prompt in the target model's format; code places the triggers. | 1 per image, asked again once for a leftover label or a lost number |
+
+**Generate** runs all three without stopping: the tab confirms the understood request on its own, and a single-use
+ticket (`tickets.py`) binds the run to exactly the request Understanding read. There is no review step. **Generate
+scenes only** stops after step 2. Nothing is saved to disk (see [Runs](#runs)).
+
+The rest of this page goes part by part. In the order a run uses them: [Understanding](#understanding),
+[Consistency](#consistency), [Triggers](#triggers), [Vocabulary](#vocabulary) and its [engine](#vocabulary-engine),
+[Places](#places), [Spatial relations](#spatial-relations), [Requested details](#requested-details), [Looks](#looks),
+[Cameras](#cameras), [Scenes](#scenes), [Prompts](#prompts) and [Seeds](#seeds). [Owners](#owners) says which file
+owns what.
+
+This is the only Dataset workflow; the
 earlier pipeline (ideas with scenes, per-scene actions, Continue, saved scene plans, durable
 checkpoints, recent-idea history and the old private vocabulary file) has been retired.
 Its files under `data/` are not read, changed or deleted; old fields in a saved Dataset draft
@@ -15,6 +31,8 @@ Each requested image keeps its slot number through every stage. A run lives only
 is published as soon as it is written (stage `writing_scenes`), then each final prompt as it is written. Nothing is
 saved to disk; the user copies, downloads or exports what to keep. Reload recovery, scene editing, per-image
 regeneration and continuing a scenes-only run are not implemented.
+
+## Vocabulary
 
 Vocabulary (`features/vocabulary/catalog.py`): `vocabulary/core/scene_category_registry.json` is the source of
 truth for the categories and their folders; `category_definitions.json` says what each means and
@@ -32,6 +50,8 @@ loaded for every run, selected or not (`always_on`). The always-on packs are the
 places fitting every one of its words), the looks of `vocabulary/Subjects/` (Female and Male, one group each,
 named `female` and `male`) and the cameras of `vocabulary/Camera & Composition/Camera.json` (groups by the body
 positions they show clearly).
+
+### Vocabulary engine
 
 Vocabulary engine (`features/vocabulary/`), shared by every category, Spaces first; each part has one job.
 Understanding (the brief) says what a request asks for and allows; retrieval finds the entries a text names; selection
@@ -63,6 +83,14 @@ category's.
   with the dealt entry, and `pair` moves dealt entries between images so each goes with the other category's entry on its image
   through the category's own fit (the same entries, only swapped).
 
+## What code deals to each image
+
+Before the scene writer runs, code decides each image's place, the people's looks and details, and the camera, from
+the brief, the built-in always-on packs (or the user's own packs of that category) and the run's seed, with no model
+call. The writer is handed them instead of inventing them.
+
+### Places
+
 Places (`v2/scenes/places.py`): when the place is free, or kept by the user's words, every image is dealt one place
 the scene must use (`place_plan`, no model call). A named place is authoritative: the request's place words without
 its setting ("in his room in space": "in his room", setting "in space") are matched among the groups of the request's
@@ -93,6 +121,8 @@ and the writer chooses as before. `python -m tests.eval.places` measures this on
 (`tests/eval/cases/places.json`, and `places_heldout.json`, never used to tune a setting), with Understanding's ideas
 captured once by `python -m tests.eval.capture_ideas`.
 
+### Spatial relations
+
 Spatial relations (`places.py`, brief version 19): Understanding lists every spatial relation the request gives, nested
 ones too, each subject, relation and anchor in the request's own words and whether the anchor holds the subject
 (`places.relations`; "a woman on a bench in front of a fountain in a park": on the bench and in the park hold her, the
@@ -112,6 +142,8 @@ anchor added. `python -m tests.eval.place_relations` measures relations kept, re
 `tests/eval/cases/place_relations.json` and `place_relations_heldout.json` against the same briefs without relations,
 with Understanding captured once (`--capture`).
 
+### Requested details
+
 Requested details (`v2/scenes/looks.py`): every character's `appearance` (Understanding: the request's own words about
 how that person looks: an age, hair, eyes, skin, a beard, tattoos, a piercing) holds in every image, whatever the
 vocabulary, known characters and guided scenes included. What no dealt look holds goes with every image as that
@@ -119,6 +151,8 @@ person's `details` (`requested_details`, `DETAILS_RULE`), and code adds a detail
 that person or in its extras) to the extras in the request's own words (`with_details`, after the copied-props check;
 a writer asked again three times still left a beard out). A person gets nothing the request and their look do not
 give (no scars, wounds or tattoos of the writer's own).
+
+### Looks
 
 Looks (`v2/scenes/looks.py`): every character whose looks vary (`varied_labels`: not known, triggered, named or held
 by a locked subject) is dealt a look in every image from the built-in looks (`look_groups`: the always-on Subjects
@@ -140,6 +174,8 @@ hairstyle and describes the person as before; build follows the request or is ch
 character with no look (an animal) still varies. A scene whose person's skin, hair and eyes have none of the look's
 telling words or the request's own words is asked again (`look_problems`, `look_words`). With the user's own Subjects
 packs selected, or guided scenes, no look is dealt and the writer chooses as before.
+
+### Cameras
 
 Cameras (`v2/scenes/camera.py`): every image is dealt one whole camera from the built-in cameras (`camera_groups`: the
 always-on Camera & Composition pack), with no model call of its own (`deal_cameras`). A camera is "<shot> with <angle>
@@ -174,16 +210,56 @@ everyone and everything the request needs in view; the request's own camera word
 again for it. A known character's dealt frame is the dealt shot's (`camera_frames`). With the user's own Camera &
 Composition packs selected, or guided scenes, no camera is dealt and the packs stay suggestions as before.
 
+### Staging
+
+Staging (`v2/scenes/staging.py`): with two or more people, invented scenes, no Actions & Poses entry dealt and an action
+the request does not lock, one short model call (`dataset_v2:staging`, after the cameras are dealt) asks for `VARIANTS`
+(6) different moments of exactly the request's act by exactly its people (a dip, a turn under the arm, passing a dish),
+each with the bodies placed for that moment, so moments differ in supports and limbs and never only in their names (a
+live dance set staged without moments kept every pair standing while its scenes wrote dips and spins). Under a strict
+schema every arrangement has its `moment` and every person a `pose` (the shape of their body in that moment, in words:
+the support list alone cannot say "dipped backwards, one leg out") and a support (`SUPPORTS`: standing, sitting, kneeling upright, lying on the back, on all fours, …), a side (left, centre,
+right) and depth (front, level, back) in the frame, a facing (the camera, away, left, right or toward another person by
+label) and what their hands do; people stand side by side ("level") unless the moment truly puts one nearer the camera.
+Code keeps only complete arrangements with a moment no earlier one has, in which no two people share both side and
+depth, deals them across the images in a seeded order with no repeat before every one is used, and mirrors left and
+right (places, pose, facing and hands) on every second image, an arrangement that comes round again coming back the
+other way (`deal_staging`; a live set put the same person on the left in every image). Depth reaches the writer
+against the camera ("nearer the camera"), never against another person. Each image in IMAGES carries its
+`staging` (`moment` and `people`) and the writer gets `STAGING_RULE`: the actions say the request's act at that moment,
+each position keeps its person's support, place, facing and hands, adapted only where the place, the camera or the act
+cannot hold them, and who does what to whom never changes. One retry names
+the problem; with nothing usable, nothing is dealt and the writer places the people as before. The staging an image was
+built from is kept with the run's dealt entries. This is the grammar measured to keep people apart in Krea 2 and Anima
+frames (one place per person, every limb with its owner), planned by the model once per run instead of written into
+vocabulary packs; a selected Actions & Poses pack still takes precedence.
+
+## Choosing packs
+
+### Selection
+
 Selection: the Dataset tab's Vocabulary Library selects packs by hand (search, category filter, preview,
 Apply/Cancel); the selected ids are the draft's `vocabulary_packs`, saved with the other Dataset settings. They are
-not part of the review signature, so changing them needs no new Understanding. Confirm checks them against the
+not part of the approval ticket's signature, so changing them needs no new Understanding. Confirm checks them against the
 catalog. Vocabulary is used only when scenes are invented (source `random`); with the user's own scene ideas
 (`guided`) no vocabulary is sent and the selection is ignored.
+
+### Pack tags
+
+Pack tags (`v2/pack_tags.py`): a pack can also be tagged in the request as `[Pack name]` (or its file name, compared
+like a slot). The request field suggests packs while a tag is typed. Understanding and Confirm read the draft with
+every tagged pack added to `vocabulary_packs` and the request with each tag replaced by its category's `tag_words`
+(`vocabulary/core/category_definitions.json`, such as "a place"), since each image is dealt its own entry from the
+pack. A tag that names no pack stops the run with a message.
+
+## Triggers
 
 Triggers (`v2/triggers.py`): the draft holds a list of up to 20 triggers, each `{text, kind, expand, start}`:
 its type (character, style, outfit, object, other), whether code places its exact text (`off`), the model writes its
 meaning (`on`) or both, and whether it goes first. Only the user knows what a token stands for, so nothing guesses it. A draft or brief from before the list reads its one trigger as an exact "other"
 trigger.
+
+## Understanding
 
 Understanding (brief version 20) records everyone who appears (`characters`: each person, animal, creature, robot or
 named character, even when the request is mostly about what they do or where they are; none for an object, product,
@@ -217,9 +293,11 @@ labels; acts whose words the user did not write are dropped, `act_facts`). The m
 drops words quoted for clothing or expression that are only the subject's or the action's, and any other part that
 repeats them exactly (`_own_words`). It never reads
 vocabulary. It links every character and outfit trigger (by
-number) to exactly one person, the character's `triggers` (code checks it; a character trigger is one person, count 1),
-and the review shows the link. Each character carries `known`: its looks come from its name or an
+number) to exactly one person, the character's `triggers` (code checks it before any scene is written; a character
+trigger is one person, count 1). Each character carries `known`: its looks come from its name or an
 exact-text character trigger, so no step invents them. Version 9 to 15 briefs in saved runs stay readable.
+
+## Consistency
 
 Consistency (`v2/consistency.py`, options in `options/dataset.py`): what a dataset trains decides what stays the same.
 Each part of the image (subject, clothing, action, expression, place, objects, camera, light, mood) is locked
@@ -238,13 +316,19 @@ subject holds only the people its words name, or everyone when they name nobody 
 others still vary. The quality tool counts repeats only for parts that are
 not locked and reports `locked_drift`.
 
+## Scenes
+
 Scenes (`v2/scenes/`): the scene writer (`dataset_v2:scenes`, one call per batch of up to ten images) receives the
 USER REQUEST, the EXISTING APPROVED REQUIREMENTS (rules, Understanding, style, and the capture when the style is Realistic) and, only when packs are selected, a
 SELECTED VOCABULARY section: just the categories that have a selected pack, each with its Core instruction and the
 entries of those packs (merged per category and shuffled for every batch by a generator seeded with the run's seed),
 plus the shared vocabulary usage rules. A pack with a description (its author's note on what it is for and how its
 entries are written) is listed under that note so it stays with its own entries. A note guides the choice of entries and never overrides the request or the settings. Each category sends a seeded sample of at most `VOCABULARY_SAMPLE` (40)
-entries per batch, so a large pack never drowns the request. The request and the approved requirements always win. With an Actions & Poses
+entries per batch, so a large pack never drowns the request. The request and the approved requirements always win.
+
+### Actions & Poses
+
+With an Actions & Poses
 pack selected, the shared vocabulary engine keeps only the entries that fit the request and the cast, with no model
 call (`v2/scenes/actions.py` `action_plan`): the entries made for the number of characters they can place
 (`retrieval.for_cast`: a pair gets entries for two, a group entries for a group, an entry for fewer people only when
@@ -270,7 +354,19 @@ their own part (`distinct_roles`: it opens with one person acting, or after ever
 things the act is done with (kept objects the action words also say) must be said by the entry or its group's words;
 an entry with other gear or none is never dealt for it. Only those are offered and dealt, spread over the packs'
 groups (`deal_actions`), and with none the writer gets no Actions & Poses vocabulary and builds the act from the
-request. An entry is a whole interaction with its people as letters, kept as written. Objects & Props
+request. An entry is a whole interaction with its people as letters, kept as written.
+
+The cast's size comes from Understanding, which guesses the count of a group the request gives no number for. With
+counted Actions & Poses packs selected, that guess follows the packs (`understanding.fit_group`, sizes from
+`scenes/actions.pack_sizes`, passed in by the runner): when the guessed cast is not one the selected entries are made
+for, the one guessed group of humans is resized to the nearest size they place (the smaller on a tie), so a run with
+only 4-person entries and "a speaker applauded by listeners" gets three listeners, not the model's six. A number the
+request gives (in digits or words), two guessed groups, packs with an uncounted entry or no size that keeps the group
+leave the cast as Understanding gave it.
+
+### Objects & Props
+
+Objects & Props
 (`v2/scenes/props.py`): the things the request keeps (Understanding's kept objects, quoted even when the action
 names them too; a quote that names no catalog object, such as an activity, needs nothing) are needed in every image: their entries go to each image as `needed`, shown as the request
 uses them, and code adds one a scene leaves out to its extras (`with_needed`: only those catalog entries, never the kept words
@@ -283,7 +379,11 @@ thing no built-in entry names keeps the request's words. A selected pack is the 
 trigger matching, relevance threshold or world filter: with a selected Objects & Props pack and nothing kept, all the
 selected packs' entries are one pool and every image needs one of them, dealt in a seeded spread without repeats
 until every entry has been dealt (`deal_spread`), placed or used without changing the act (`PLACED_RULE`); the pack
-is then no list for the writer to pick more from. Clothing and Expressions are dealt per person the same way with a
+is then no list for the writer to pick more from.
+
+### Clothing, Expressions, Lighting, Mood and Effects
+
+Clothing and Expressions are dealt per person the same way with a
 selected pack, outside scene ideas (`policies._per_person`): the request's words for the part (Understanding's kept
 clothing or expression) go to the character they describe (`entries.said_of`: the one named right after them, else the
 one named last before them; people of one name by the order they are named, all of them when named in the plural, the
@@ -303,7 +403,11 @@ the same way: a tone shown through the light, the space and posture, never named
 the Director's style (`MOOD_RULE`; nothing is dealt when the request says its own tone), and a visible effect that
 brings no object, place or person of its own (`EFFECTS_RULE`). These categories are dealt as suggestions first, so every
 random call stays where it was, and then dropped from them. Without a selected pack nothing is dealt and the writer
-chooses. Every scene names the entry it is built on (`entry`); code checks the entry is one of the fitting ones and that no
+chooses.
+
+### Entry checks and suggestions
+
+Every scene names the entry it is built on (`entry`); code checks the entry is one of the fitting ones and that no
 entry is used by more than two images (`ENTRY_CAP`, raised to the images-per-entry when fewer entries fit than images
 are requested), and asks again otherwise. Every other selected category deals each image `HAND` (1) suggested
 entries from a seeded deck, without repeats until the whole category has been dealt (`deal_hands`), so the
@@ -312,32 +416,53 @@ with it that is rare in that category, `requested_entries`): when the request na
 only the entry it names (`named_entries`); when it also names the category or one of its packs (it asks for the kind in
 general), every image gets one of those entries and one other; suggestions are optional: the writer uses the ones that fit the image, or none,
 and never adds a subject or object only to use one. Only `always` packs are used without a selection (Places and Looks, above): character looks come from the request,
-the approved requirements and the dealt looks, with vocabulary guidance only from manually selected Subjects packs. A known character has
+the approved requirements and the dealt looks, with vocabulary guidance only from manually selected Subjects packs.
+
+### Known characters
+
+A known character has
 only an expression in its scene; its look comes from its name, never from the writer or vocabulary. With known
 characters each scene also has a frame per person; each image is dealt the frame its known characters get: its
 dealt camera's shot (`camera_frames`), else `deal_frames` when the camera is free; a camera the request keeps in its
 own words decides how much of everyone the image shows.
+
+### What a scene holds
+
 A scene holds only the people and their arrangement: subjects, actions, position, space, camera and extras. Each
 position line places its person in the frame relative to the others and names the owner of every body part by
 label, and says which body parts the camera can see; the final prompt describes a body part only when it is visible
-(not turned away, hidden by another body or inside someone). Every person in the cast is a primary subject: the camera gives each a real presence whatever their role in
+(not turned away, hidden by another body or inside someone). When the camera cannot see a person's face, their eyes
+and expression are exactly "not visible", and code leaves those fields out of the final writer's input and out of the
+person's look anchor (`prompts.NOT_VISIBLE`, `hidden`), so a face turned away is never described. The final writer
+polishes and orders the scene's own words rather than rewriting them (Krea's own guidance for an input that is
+already detailed). Every person in the cast is a primary subject: the camera gives each a real presence whatever their role in
 the action, shows as much of each body as the action needs (head to feet only when the pose needs it), keeps every
 visible body part joined to its owner in the frame, and changes the arrangement or viewpoint rather than crop a
 person out; background figures may be partly visible. The final prompt shows that framing through what is visible
-(where each person is, which parts show, what lies in front and behind), not by a shot name. Every act needs the
+(where each person is, which parts show, what lies in front and behind), not by a shot name; a plain statement such
+as "full bodies visible" may go with that description, and Krea 2 is told to give it for two or more people with
+each visible face. No table, desk, counter or bench stands between a person and the camera (a figure behind one is
+drawn fused with it). Every act needs the
 bodies to reach each other (two acts at once only when a position reaches both partners, never a closed loop through
 everyone), and positions and actions agree on who does what to whom. Every fact is written once: the actions own the
 act, each position places one person around it without repeating it, the camera owns what is visible, and extras
-hold only visible details, the clothing and the light source among them (a selected Clothing, Lighting or Mood & Tone
+hold only visible details, each person's whole outfit from top to bottom with its colours (an image model draws only
+the garments a prompt names) and the light source among them (a selected Clothing, Lighting or Mood & Tone
 entry as visible things). An Actions & Poses entry is used as written and adapted only where it conflicts: the actions
 copy its act line (who does what to whom, with the position's name, in everyday words) with only its people replaced,
 and the final prompt keeps those words. Saved scenes
-with the old clothing, lighting and mood fields still load (`retire_fields` drops them). Only a scene that would ruin
+with the old clothing, lighting and mood fields still load (`retire_fields` drops them).
+
+### Asking again
+
+Only a scene that would ruin
 the image is asked again (wrong shape, an avoided phrase, an entry not in the vocabulary, a person the actions never
 name, a known character without a visible face or cropped above the hips); repeating an earlier image, a kept part,
 an entry or a dealt frame never is: variety comes from the prompt and the vocabulary's deal. Later batches
 see earlier images field by field. Missing images are retried, then reported; the last round keeps an image rather
 than lose it.
+
+## Prompts
 
 Prompts (`v2/prompts.py`): the existing Builder writes each final prompt from the decided scene (`decided_scene`):
 it keeps the target adapter, length, style, templates and output format and leaves out its free-form layers
@@ -345,30 +470,43 @@ it keeps the target adapter, length, style, templates and output format and leav
 instead, so its emphasis is decided once. The scene rules
 ask Builder to keep every subject, action, object, place and camera, add none, write the scene's clothing and light
 and choose only what it leaves open, and describe people rather than labels; known characters are named, never described. The Builder does not parse the scene as user rules
-(`compile_rules=False`): the approved requirements already carry them. The Builder is told what exact-text triggers
+(`compile_rules=False`): the approved requirements already carry them.
+
+### Triggers in the final prompt
+
+The Builder is told what exact-text triggers
 carry (never describe it) and which meanings to write; an exact style trigger turns the Style and Capture settings off. Code places
 every exact text itself (`place_triggers`): pinned ones first in list order, the rest by type in the Anima tag line,
 at its person's first mention in prose, or in an Ideogram element's description, `style_description.aesthetics` or
 `high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
+
+### People in the final prompt
+
 Every prose target carries one rule for two or more people: a place in the frame per person, one short anchor
 repeated at each mention, no shared pronouns, the owner, state and count of each body part that shows or touches,
 and where the bodies touch and stay apart. Meaning triggers reach
 the Builder as notes to rewrite: code asks once more when a prompt copies a note of three or more words or loses a
 number it gives, and fails the image when the number is still missing (`meaning_problem`). Code rewrites once a
-prompt that still uses a numbered label ("man 1") or its ordinal ("the first man"). The writer never sees those for a
+prompt that still uses a numbered label ("man 1") or its ordinal ("the first man"), and code then replaces any still
+left with that person's look anchor (`anchored_names`). The writer never sees those for a
 person whose looks change: each is named by the least of their own look in that scene that tells everyone apart, in words without brackets
 or commas ("the man with pale skin"; `anchors`, `name_people`); known,
 triggered and named people keep their label. A scene whose actions do not name every person (an entry copied with
 its placeholder people) is asked again (`unnamed_people`). At Creative and Dice, a role label ("servant", "ruler") is also replaced by the person's look, so the role is shown by
-the scene's signs instead of named; quoted words stay. On Anima, code writes the tag line's people-count tags from
+the scene's signs instead of named; quoted words stay.
+
+### Anima tags, structure, shape and style
+
+On Anima, code writes the tag line's people-count tags from
 the cast, puts quality tags first and keeps one safety tag before the counts, writes tags with spaces (score tags
 keep their underscores) and drops low-quality tags, score tags Anima does not know and invented solo tags
 (`anima_tag_line`). Each scene shows the request through its own signs, specific enough to name without being told; the scene
 writer writes them (extras) right after the pose, before the place and camera, and is asked to keep them, the place
-and the camera new in every image. One set of library templates is picked for the whole run, so every
-prompt has the same structure, and an entry's position name reaches the Builder only when the scene's actions say it
+and the camera new in every image. One set of library templates is picked for the whole run (the library's first
+prompt, which is always Template 1, then one that matches the request), so every prompt has the same structure, and
+an entry's position name reaches the Builder only when the scene's actions say it
 (an entry the writer had to swap or adapt would otherwise name a different act). Understanding drops a must or avoid
-phrase that only repeats a trigger's text. Capture is Auto in the brief unless the style is Realistic. The Aspect ratio setting (Auto by default; `aspect.py`) reaches the scene writer and the Builder as one rule each, only when a ratio is chosen: poses, arrangement and framing are written for a tall, wide or square frame. Any style
+phrase that only repeats a trigger's text. Capture is Auto in the brief unless the style is Realistic. The Aspect ratio setting (Auto by default; `aspect.py`; a ratio or an exact size such as `1024x1024`, which ComfyUI then renders at) reaches the scene writer and the Builder as one rule each, only when a ratio or size is chosen: poses, arrangement and framing are written for a tall, wide or square frame. Any style
 trigger (any use) turns the Style off for every step (`run_style`), so not even Anima's anime default is added. The
 Builder writes each scene with the run's Creativity, which alone decides how much is invented around the scene's
 fixed people, placements, contact, action and camera, and is told that the
@@ -396,12 +534,14 @@ happens, never what it is: an entry showing a different act does not fit.
 ## Seeds
 
 The draft's `seed` and `seed_mode` (randomize, fixed, increment) work like ComfyUI's seed
-control. The frontend picks each new batch's seed and sends it with the reviewed request; the
-seed is saved after Confirm starts the run, so a rejected or cancelled review changes nothing.
-The seed is not part of the approval signature, so changing it invalidates nothing.
-The seed decides only the run's random choices: the order and sample of vocabulary entries, which Actions & Poses
-entry each image is dealt, which library templates are used and the model's sampling. The same seed with the same
-settings repeats a run; it never changes what the request asks for.
+control. The frontend picks each new batch's seed and sends it with the request; the seed is saved once the run
+starts, so a cancelled or failed Understanding changes nothing. The seed is not part of the approval ticket's
+signature, so changing it invalidates nothing.
+The seed decides only the run's random choices: the order and sample of vocabulary entries, which place, look,
+camera and Actions & Poses entry each image is dealt, which library templates are used and the model's sampling.
+Understanding, staging and the scene writer sample with the run's seed; each image's final prompt samples with its own seed,
+worked out from the run's seed and the image's slot (`prompts.image_seed`), so no two images of a run share one. The
+same seed with the same settings repeats a run; it never changes what the request asks for.
 
 ## One job per setting
 

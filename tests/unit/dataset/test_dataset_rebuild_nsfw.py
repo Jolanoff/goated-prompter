@@ -10,13 +10,14 @@ from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft
 from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
-from tests.support.dataset_scenes import composer_user, without_looks, without_places
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 
 class AdultDatasetTests(unittest.TestCase):
     def setUp(self):
         without_places(self)
         without_looks(self)
+        without_staging(self)
         self.backend = MockBackend()
         self.calls = []
         self.understood = None
@@ -110,7 +111,7 @@ class AdultDatasetTests(unittest.TestCase):
                 self.assertNotIn("performer 1", final.user_message)
                 self.assertIn(prompts.name_people(self.scene["actions"], brief, scene), final.user_message)
                 self.assertTrue(written[0]["trigger_ok"])
-                self.assertEqual(final.seed, 73)
+                self.assertEqual(final.seed, prompts.image_seed(73, written[0]["slot"]))
 
     def test_step_one_repairs_a_non_character_answer_for_an_nsfw_request(self):
         data = self.scenario([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"])

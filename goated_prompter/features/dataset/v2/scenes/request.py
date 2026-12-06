@@ -24,7 +24,7 @@ from .settings import (ADULT_SUBJECT_FIELDS, EFFECTS, EXPRESSIONS, FACES, FIELDS
 from .texts import (ARRANGEMENT_RULE, ASPECT_RULE, CAMERA_RULE, COMPOSE_SYSTEM, CONSISTENCY_RULE, DEALT_FRAME_RULE,
                     COMPOSED_RULE, DETAILS_RULE, EFFECTS_RULE, ENTRY_RULE, FACE_RULE, FRAME_RULE, GUIDED_RULE,
                     LABELS_RULE, LIGHT_RULE, LOOK_RULE, MOOD_RULE, NO_COLOR_RULE, NEEDED_RULES, NO_PEOPLE_RULE,
-                    NSFW_RULE, PLACE_RULE, PLACED_RULE, SFW_RULE, VOCABULARY_RULES, WORN_RULE)
+                    NSFW_RULE, PLACE_RULE, PLACED_RULE, SFW_RULE, STAGING_RULE, VOCABULARY_RULES, WORN_RULE)
 
 # How the writer uses what a category's selected packs deal (policies._per_person, _per_image), in this order.
 DEALT_RULES = {CLOTHING: WORN_RULE, EXPRESSIONS: FACE_RULE, LIGHTING: LIGHT_RULE, MOOD: MOOD_RULE,
@@ -111,7 +111,7 @@ def director_emphasis(brief):
 
 
 def _system(brief, errors, vocabulary="", entry_cap=None, places=False, looks=False, details=False, cameras=False,
-            frames=False, arranged=False, composed=False, needed=False, dealt=(), placed=False):
+            frames=False, arranged=False, composed=False, needed=False, dealt=(), placed=False, staged=False):
     content = NSFW_RULE if brief["path"] == "nsfw_character" else SFW_RULE
     if not brief["characters"]:
         content += "\n" + NO_PEOPLE_RULE
@@ -133,6 +133,8 @@ def _system(brief, errors, vocabulary="", entry_cap=None, places=False, looks=Fa
         system += "\n\n" + PLACE_RULE
     if arranged:
         system += "\n\n" + ARRANGEMENT_RULE
+    if staged:
+        system += "\n\n" + STAGING_RULE
     if looks:
         system += "\n\n" + LOOK_RULE
     if cameras:
@@ -241,7 +243,8 @@ def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", ent
                                                     any("acts" in image for image in images),
                                                     any("needed" in image for image in images),
                                                     {category for image in images for category in image.get("needed", {})},
-                                                    placed and any(OBJECTS in image.get("needed", {}) for image in images)),
+                                                    placed and any(OBJECTS in image.get("needed", {}) for image in images),
+                                                    any("staging" in image for image in images)),
                              user_message=compose_message(brief, images, earlier, vocabulary, entries_used),
                              model_family=brief["_family"], diagnostic_stage="dataset_v2:scenes",
                              max_tokens=per_image * count, hard_max_tokens=per_image * count,

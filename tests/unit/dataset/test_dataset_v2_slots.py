@@ -15,7 +15,7 @@ from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.local_jobs import Job
 
 PLACE = re.compile(r"location(\d+)")
-from tests.support.dataset_scenes import composer_user, without_looks, without_places
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 
 class SlotIdentityTests(unittest.TestCase):
@@ -24,6 +24,7 @@ class SlotIdentityTests(unittest.TestCase):
     def setUp(self):
         without_places(self)
         without_looks(self)
+        without_staging(self)
         self.config = {"backend": "mock"}
         self.request = GoatedPrompterRequest(idea="Adult reading", planning_mode="Direct", director_preset="general_director")
         self.failing = {"omitted": set(), "description": set()}  # omitted: the answer stops before this image
@@ -183,13 +184,14 @@ class SlotIdentityTests(unittest.TestCase):
         self.assertEqual((result["stage"], result["prompts"]), ("scenes", []))
         self.assertEqual([scene["slot"] for scene in result["scenes"]], [1, 3])
 
-    def test_builder_input_and_seed_are_unchanged_by_slot_identity(self):
+    def test_builder_input_is_the_scene_text_and_each_image_samples_with_its_own_seed(self):
         result = self.run_job().result
         builder = [call for call in self.calls if not call.diagnostic_stage.startswith("dataset_v2:")]
         self.assertTrue(builder)
         for call in builder:
             self.assertNotIn('"slot"', call.user_message or "", "the Builder idea is the scene text, not the record")
-            self.assertEqual(call.seed, self.brief["input"]["seed"])
+        self.assertEqual({call.seed for call in builder},
+                         {prompts.image_seed(self.brief["input"]["seed"], slot) for slot in (1, 2, 3)})
         self.assertEqual([item["slot"] for item in result["prompts"]], [1, 2, 3])
 
     def test_slotless_scenes_keep_their_position_as_before(self):

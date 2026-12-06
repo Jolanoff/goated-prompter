@@ -58,16 +58,19 @@ class PromptLibraryTests(unittest.TestCase):
         self.assertEqual(index.search("space station orbit"), [])
         self.assertEqual(index.search(""), [])
 
-    def test_references_put_matches_first_and_top_up_from_the_rest_of_the_library(self):
+    def test_the_first_prompt_is_always_template_1_then_matches_then_the_rest_of_the_library(self):
         self.write("Anima", CAR, KITCHEN, BEACH)
         picks = pick_references("Anima", "car interior driving", count=2)
         self.assertEqual(picks[0], CAR)
         self.assertIn(picks[1], (KITCHEN, BEACH))
+        # The structure every prompt follows never depends on which saved prompt the request's words match.
+        self.assertEqual(pick_references("Anima", "cooking soup", count=2), (CAR, KITCHEN))
+        self.assertEqual(pick_references("Anima", "cooking soup", count=1), (CAR,))
         self.assertEqual(len(pick_references("Anima", "space station orbit", count=2)), 2)
         self.assertEqual(len(pick_references("Anima", "car", count=5)), 3, "Never more than the library holds.")
         self.assertEqual(pick_references("Generic", "car", count=2), ())
-        picks = {pick_references("Anima", "car kitchen beach", count=1, rng=random.Random(seed))[0] for seed in range(40)}
-        self.assertGreater(len(picks), 1)
+        picks = {pick_references("Anima", "car kitchen beach", count=2, rng=random.Random(seed))[1] for seed in range(40)}
+        self.assertEqual(picks, {KITCHEN, BEACH}, "The second reference still varies among the matches.")
 
     def test_edits_are_picked_up_without_restart(self):
         path = self.write("Anima", KITCHEN)

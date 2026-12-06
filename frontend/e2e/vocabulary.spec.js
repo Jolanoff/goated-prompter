@@ -107,7 +107,7 @@ test("the library sorts, expands entries, browses linked packs and clears staged
   await expect(library.getByLabel("Search vocabulary")).toHaveValue("");
   await library.getByRole("button", { name: "Apply (0)", exact: true }).click();
   await expect(page.getByRole("region", { name: "Vocabulary", exact: true }).locator(".pack-picker-help"))
-    .toHaveText("No packs selected: scenes come from your request alone.");
+    .toHaveText("Add a pack by typing [ in the Request (it suggests packs as you type), or pick packs in the Vocabulary Library.");
 });
 
 for (const width of [1448, 1024, 768, 390, 320]) {
