@@ -210,6 +210,28 @@ everyone and everything the request needs in view; the request's own camera word
 again for it. A known character's dealt frame is the dealt shot's (`camera_frames`). With the user's own Camera &
 Composition packs selected, or guided scenes, no camera is dealt and the packs stay suggestions as before.
 
+### Krea 2 sets
+
+Krea 2 sets (`v2/krea.py`, one module for the Krea 2 path): with Krea 2 as the target, one to four humans none of whom
+is a known character (things Understanding lists as characters are part of the act), invented scenes and no Actions &
+Poses entry, no scene writer runs. Code deals every image, each choice used once before any repeats: the kind of photo,
+the camera's distance, height and side, a position (the main person's with two or more), the light and an expression;
+with two or more people also how the partners are framed (all in full, cut by the frame's edge, a first-person view,
+faces out of frame); and each person an adult age, a build and a clothing state with a colour (adult and safe lists
+differ), beside the place and looks the vocabulary plan deals. Each final prompt is then written in one call
+(`dataset_v2:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape studied in real Krea 2
+prompts: the capture and camera first, then the person (age, skin, hair, face, build), one physically complete position
+with each hand's job and the look back over the shoulder when the back is to the camera, the clothing and what is bare,
+the act as the camera sees it (concrete objects, what touches or enters what, named plainly; in adult sets the genitals
+described whenever they are in view), two to four things around the people, the light on the skin and a short realism
+tail. With two or more people one main person is described in full and the others as the framing shows them, each by
+their own look (never by order or number), every person doing their part of the act, placed so it is possible, every
+contact with its owner (`KREA_GROUP`). The idea wins over every dealt choice; every body part is written with its
+owner's possessive; a solo image shows exactly one person. The Builder, the Director and the library templates are not
+used on this path; triggers are placed by code as for every Dataset prompt, and the runner sends a set dealt here to
+`krea.write_krea_prompts` (`krea.krea_written`). How the path is improved from the owner's reference prompts:
+`.claude/skills/krea-reference-loop/SKILL.md`; shape comparison: `python -m tests.eval.krea_references`.
+
 ### Staging
 
 Staging (`v2/scenes/staging.py`): with two or more people, invented scenes, no Actions & Poses entry dealt and an action

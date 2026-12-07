@@ -40,6 +40,11 @@ Cameras (camera.py): every image is dealt one whole camera (shot, angle and view
 shape and what the request asks to show, keeping the request's own camera words; a known character's frame is the
 dealt shot's. The user's own Camera & Composition packs stay suggestions instead.
 
+Krea 2 sets (v2/krea.py): with Krea 2 as the target, one to four humans none of whom is a known character and no
+Actions & Poses entry, code deals every image the kind of photo, the camera, a position, the light, an expression and
+how the partners are framed, and each person an age, build and clothing, beside its place and looks; no scene writer
+runs, and each final prompt is written straight from the idea (krea.write_krea_prompts).
+
 Staging (staging.py): with two or more people and no Actions & Poses entry, one short model call plans VARIANTS
 moments of the request's act, each with its bodies (each person's support, side and depth in the frame, facing and
 hands); code keeps the complete ones with a moment of their own in which nobody shares a place and deals one per image,
@@ -95,6 +100,7 @@ from .policies import plan_vocabulary
 from .request import _system, compose_instruction, compose_message, known_labels, slot_inputs, subject_fields, trigger_notes, varied_labels
 from .settings import (ACTIONS_CATEGORY, BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS,
                        VOCABULARY_SAMPLE)
+from ..krea import krea_applies, krea_scenes
 from .slots import only_fillable
 from .staging import staging_applies, staging_plan
 from .texts import COMPOSE_SYSTEM, ENTRY_RULE, GUIDED_RULE, NO_PEOPLE_RULE, NSFW_RULE, SFW_RULE, VOCABULARY_RULES
@@ -129,10 +135,15 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     with closing(embeddings) if embeddings else nullcontext(), create_backend(effective).generation_session() as session:
         # Every image's vocabulary, category by category (policies.py: no model call).
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
+        # Krea 2 sets of one to four people: every image's shot dealt by code, no scene writer (v2/krea.py).
+        if krea_applies(brief, plan, guided):
+            scenes = krea_scenes(brief, plan, total, rng)
+            for number, scene in scenes.items():
+                on_slot("description", number, scene)
         # Two or more people with no Actions & Poses entry: one short call plans their arrangements (staging.py).
-        if staging_applies(brief, plan, guided):
+        elif staging_applies(brief, plan, guided):
             plan["staging"] = staging_plan(session, brief, total, rng, checkpoint=checkpoint, progress=progress)
-        for start in range(0, total, BATCH):
+        for start in range(0, total, BATCH) if not scenes else ():
             numbers = list(range(start + 1, min(total, start + BATCH) + 1))
             earlier = [_summary(scenes[number]) for number in sorted(scenes)][-EARLIER:]
             plan["vocabulary"] = vocabulary_prompt(_shuffled(groups, rng, VOCABULARY_SAMPLE))

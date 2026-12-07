@@ -52,6 +52,17 @@ class Understanding(unittest.TestCase):
         self.assertIn("explicit scene", result["summary"])
         self.assertEqual(result["input"]["request"], "2 adult men in an explicit scene", "the request itself is kept word for word")
 
+    def test_a_body_part_is_never_a_character(self):
+        # A live answer listed one man and two hands as characters, and every scene posed the hands like people.
+        answer = {"path": "character", "summary": "A reader with his hands", "fixed": "", "randomized": "", "must": [],
+                  "avoid": [], "characters": [
+                      {"label": "reader", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
+                      {"label": "hand", "kind": "object", "gender": "", "custom": "", "pronoun": "it", "count": 2}],
+                  "acts": [{"who": ["reader"], "act": "warming hands", "to": ["hand"]}]}
+        result, _ = self.understand([json.dumps(answer)], subject="a man reading and warming hands")
+        self.assertEqual([person["label"] for person in result["characters"]], ["reader"])
+        self.assertEqual(result["acts"], [{"who": ["reader"], "act": "warming hands", "to": []}])
+
     def test_each_character_keeps_the_requests_own_words_about_how_it_looks(self):
         # Live sets lost a requested beard, tattoos and age: they had no owner past the subject's words.
         answer = json.loads(TWO_MEN)

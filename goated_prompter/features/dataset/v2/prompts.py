@@ -260,7 +260,7 @@ def _meaning(trigger, person):
             "other": "the whole image"}[trigger["kind"]]
 
 
-def _trigger_rule(brief):
+def trigger_rule(brief):
     triggers = brief_triggers(brief)
     people = [owner(brief, number) for number in range(1, len(triggers) + 1)]
     parts = []
@@ -707,7 +707,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         for _ in (1, 2):
             adult = ADULT_RULE if brief["path"] == "nsfw_character" else ""
             rules = "\n\n".join(part for part in (SCENE_RULES, _known_rule(brief), adult, named,
-                                                  shape_rule(brief_aspect(brief), SHAPE_RULE), _trigger_rule(brief), f"CORRECTION: {problem}" if problem else "")
+                                                  shape_rule(brief_aspect(brief), SHAPE_RULE), trigger_rule(brief), f"CORRECTION: {problem}" if problem else "")
                                 if part)
             builder_request = replace(request, idea=idea, mode="Enhance", planning_mode="Direct",
                                       target_model=brief["settings"]["target"], prompt_length=brief["settings"]["length"],

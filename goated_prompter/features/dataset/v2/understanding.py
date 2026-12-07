@@ -137,7 +137,8 @@ summary: one sentence saying what every image shows.
 characters: everyone who appears in the images, in the user's order: each person, animal, creature, robot or named
   character the request names, even when the request is mostly about what they do, what they hold or where they are.
   [] only when no one appears (an object, a product, a place, a style, a logo or text on its own: objects on display
-  are no characters, however many). One entry per character, or one entry with count for several identical unnamed
+  are no characters, however many). A body part is never a character: it belongs to a character and is part of what
+  they do. One entry per character, or one entry with count for several identical unnamed
   ones (for an unnumbered group, your best guess of the count).
   label: the character's name when the user names one, otherwise a short singular lowercase role noun.
   kind: what the character is: "human" (a person), "animal", "creature" (a dragon, an elf, a monster, any fantasy
@@ -626,6 +627,18 @@ def _kind(item):
     return item.get("kind") if item.get("kind") in KINDS else "creature" if item.get("gender") == "custom" else "human"
 
 
+BODY_PART_WORDS = frozenset(("head face hair eye ear nose mouth lip tongue neck shoulder arm elbow hand finger wrist "
+                             "chest back belly stomach waist hip thigh knee leg calf ankle foot feet toe sole heel "
+                             "nail").split())
+
+
+def _a_body_part(item):
+    """Whether an answer's character is only a body part ("foot"): it belongs to a person and is part of what they
+    do, never a character (a live answer listed one man and two feet, and every scene posed the feet like people)."""
+    words = [_singular(word.casefold()) for word in re.findall(r"[A-Za-z]+", str(item.get("label") or ""))]
+    return _kind(item) != "human" and bool(words) and all(word in BODY_PART_WORDS for word in words)
+
+
 def _neutral(label):
     """A human's label without a sex the request never stated: a label that names one ("man", "woman") is "person"."""
     return "person" if _gendered(content_words(label)) else label
@@ -781,7 +794,7 @@ def act_facts(acts, items, characters, data):
 def apply_rules(value, data, sizes=()):
     """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group)."""
     nsfw = data.get("nsfw") is True
-    items = fit_group(value["characters"], sizes, data)
+    items = fit_group([item for item in value["characters"] if not _a_body_part(item)], sizes, data)
     characters = expand_characters(items, data_triggers(data), data)
     path = "non_character" if not characters else "nsfw_character" if nsfw else "sfw_character"
     summary = value["summary"].strip() or " ".join(str(data.get("subject") or "").split())

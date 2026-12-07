@@ -198,7 +198,13 @@ def _dataset_case(case, seed, config, profile, log):
                         director_preset=brief["settings"]["director"])
     vocabulary = validate_selection(catalog_for(packs), packs)
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
-    prompts = write_prompts(config, director, brief, result["scenes"], progress=log)
+    try:  # like the app's runner; an older code copy has no Krea path and writes every set with the Builder
+        from goated_prompter.features.dataset.v2.krea import krea_written, write_krea_prompts
+    except ImportError:
+        writer = write_prompts
+    else:
+        writer = write_krea_prompts if krea_written(result["scenes"]) else write_prompts
+    prompts = writer(config, director, brief, result["scenes"], progress=log)
     return {"brief": brief, "scenes": result["scenes"], "missing": result["missing"], "slots": result.get("slots", []),
             "prompts": prompts}
 

@@ -100,7 +100,7 @@ class TriggerPlacement(unittest.TestCase):
         brief = brief_for("Krea 2", triggers=[trigger("chibi style", "style", expand="on")], cast=mara())
         self.assertEqual(prompts.place_triggers("Mara kneels.", brief), "Mara kneels.")
         self.assertIsNone(prompts.trigger_problem("Mara kneels.", brief))
-        rule = prompts._trigger_rule(brief)
+        rule = prompts.trigger_rule(brief)
         self.assertIn("never copy their wording, but keep every number they give.\n- the visual style of every image: chibi style", rule)
         self.assertNotIn("the app adds", rule)
 
@@ -119,7 +119,7 @@ class TriggerPlacement(unittest.TestCase):
     def test_rules_say_what_exact_triggers_carry(self):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("dress_tok", "outfit"),
                     trigger("chibi style", "style", expand="both")]
-        rule = prompts._trigger_rule(brief_for("Krea 2", triggers=triggers, cast=mara(1, 3)))
+        rule = prompts.trigger_rule(brief_for("Krea 2", triggers=triggers, cast=mara(1, 3)))
         self.assertIn('do not write them or a variant of them: "clo21"; "mystyle"; "dress_tok"; "chibi style".', rule)
         self.assertIn("Their texts already carry Mara's face, hair, eyes, skin and body; the visual style, medium and "
                       "rendering; Mara's outfit. Never describe these.", rule)

@@ -3,6 +3,7 @@
 from ...backends.factory import create_backend
 from ...backends.base import GoatedPrompterError
 from ...director_profiles import resolve_director_config
+from .v2.krea import krea_written, write_krea_prompts
 from .v2.prompts import write_prompts
 from .v2.scenes import write_scenes
 from .v2.scenes.actions import pack_sizes
@@ -95,7 +96,9 @@ def run_dataset_v2_scenes(state, job, request, config, workflow):
             finish({**result, "stage": "scenes", "prompts": []})
             return
         publish(prompt_result(result, [], "prompts"), f"{result['written']} scenes are ready; writing final prompts.")
-        prompts = write_prompts(config, request, workflow["brief"], result["scenes"],
+        # A Krea 2 set dealt by v2/krea.py gets its prompts written there; every other set by the Builder.
+        writer = write_krea_prompts if krea_written(result["scenes"]) else write_prompts
+        prompts = writer(config, request, workflow["brief"], result["scenes"],
                                 checkpoint=job.checkpoint, progress=job.set_progress, on_prompt=on_prompt)
     value = prompt_result(result, prompts, "done")
     if not value["prompt_summary"]["written"]:
