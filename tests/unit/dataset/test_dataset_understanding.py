@@ -63,6 +63,24 @@ class Understanding(unittest.TestCase):
         self.assertEqual([person["label"] for person in result["characters"]], ["reader"])
         self.assertEqual(result["acts"], [{"who": ["reader"], "act": "warming hands", "to": []}])
 
+    def test_several_of_a_part_each_person_has_one_of_are_the_people_they_belong_to(self):
+        # A live answer listed one man and several such parts as things: every image showed parts that belonged to
+        # nobody. The test stands a neutral word in for the anatomy safety.private_part knows.
+        answer = {"path": "character", "summary": "A reader with parts", "fixed": "", "randomized": "", "must": [],
+                  "avoid": [], "characters": [
+                      {"label": "reader", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
+                      {"label": "part", "kind": "object", "gender": "", "custom": "", "pronoun": "it", "count": 2}],
+                  "acts": [{"who": ["reader"], "act": "reading", "to": []}]}
+        with patch.object(understanding, "private_part", lambda text: text == "part"):
+            result, _ = self.understand([json.dumps(answer)], subject="a man reading with parts")
+        self.assertEqual([(person["label"], person["kind"]) for person in result["characters"]],
+                         [("reader", "human"), ("person 1", "human"), ("person 2", "human")])
+        single = {**answer, "characters": [answer["characters"][0], {**answer["characters"][1], "count": 1}]}
+        with patch.object(understanding, "private_part", lambda text: text == "part"):
+            result, _ = self.understand([json.dumps(single)], subject="a man reading with a part")
+        self.assertEqual([person["kind"] for person in result["characters"]], ["human", "object"],
+                         "one of them may be the reader's own: it stays part of the act")
+
     def test_each_character_keeps_the_requests_own_words_about_how_it_looks(self):
         # Live sets lost a requested beard, tattoos and age: they had no owner past the subject's words.
         answer = json.loads(TWO_MEN)

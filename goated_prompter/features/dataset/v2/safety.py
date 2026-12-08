@@ -93,6 +93,39 @@ _MINOR = re.compile(r"\b(?:child|children|childlike|kids?|minors?|underage\w*|te
 _NOT_MINOR = re.compile(r"\b(?:bab(?:y|ies)[- ](?:oil|blue|pink|powder)|kids?[- ](?:gloves?|leather))\b")
 
 
+# The genitals only one sex has, and their plurals: several of them belong to more than one person.
+_SEX_PARTS = {"male": re.compile(r"\b(?:penis(?:es)?|cocks?|dicks?|testicles)\b"),
+              "female": re.compile(r"\b(?:vaginas?|vulvas?|pussy|pussies)\b")}
+_SEVERAL_PARTS = {"male": re.compile(r"\b(?:penises|cocks|dicks)\b"),
+                  "female": re.compile(r"\b(?:vaginas|vulvas|pussies)\b")}
+
+
+def several_parts_sex(text):
+    """"male" or "female" when the text names several of a genital only that sex has and nothing only the other sex
+    has, else "": more than one person has them, so the people a request leaves unstated are of that sex (a live pick
+    made the partners of "a man pleased by several" of them women)."""
+    text = str(text or "").casefold()
+    several = [sex for sex, pattern in _SEVERAL_PARTS.items() if pattern.search(text)]
+    named = [sex for sex, pattern in _SEX_PARTS.items() if pattern.search(text)]
+    return several[0] if len(several) == 1 and named == several else ""
+
+
+def private_part(text):
+    """Whether the text names only a body part each person has one of (the anatomy explicit_text looks for)."""
+    words = re.findall(r"[a-z]+", str(text or "").casefold())
+    return bool(words) and all(_EXPLICIT_PARTS.fullmatch(word) for word in words)
+
+
+# Places that belong to children. A live adult set named a place near what its request named and was dealt a school's.
+_CHILD_PLACE = re.compile(r"\b(?:school\w*|classrooms?|kindergartens?|nurser(?:y|ies)|day ?cares?|playgrounds?)\b")
+
+
+def child_place(text):
+    """Whether a place belongs to children (a school, a classroom, a nursery, a playground) or names something of
+    theirs (minor_reference): an adult set never takes place there."""
+    return bool(_CHILD_PLACE.search(str(text or "").casefold())) or bool(minor_reference(text))
+
+
 ADULTS_ONLY = ("Adult content can only show adults. Remove anything that makes a character a child or teen "
                "(age under 18, school, childlike body); describe every character as an adult.")
 

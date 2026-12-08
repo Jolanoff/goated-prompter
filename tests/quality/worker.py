@@ -191,6 +191,12 @@ def _dataset_case(case, seed, config, profile, log):
         sized = {}
     else:
         sized = {"sizes": pack_sizes(packs)}
+        try:  # an older code copy has no Krea 2 cast sizes
+            from goated_prompter.features.dataset.v2.krea import krea_group_sizes
+        except ImportError:
+            pass
+        else:
+            sized["sizes"] = sized["sizes"] or krea_group_sizes(data)
     brief = confirm(understand(config, understanding, data, progress=log, **sized), data)
     director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],

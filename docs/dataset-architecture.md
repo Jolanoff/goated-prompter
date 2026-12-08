@@ -92,7 +92,8 @@ call. The writer is handed them instead of inventing them.
 ### Places
 
 Places (`v2/scenes/places.py`): when the place is free, or kept by the user's words, every image is dealt one place
-the scene must use (`place_plan`, no model call). A named place is authoritative: the request's place words without
+the scene must use (`place_plan`, no model call). An adult set is never dealt a place where children belong (a school,
+a classroom, a nursery, a playground: `safety.child_place`). A named place is authoritative: the request's place words without
 its setting ("in his room in space": "in his room", setting "in space") are matched among the groups of the request's
 world, or of every world when a setting carries it; a place in no catalog uses its setting's group, then Understanding's ideas,
 which for a named place are only that place or its kinds (words that were never a place, a time of day kept as one,
@@ -214,22 +215,38 @@ Composition packs selected, or guided scenes, no camera is dealt and the packs s
 
 Krea 2 sets (`v2/krea.py`, one module for the Krea 2 path): with Krea 2 as the target, one to four humans none of whom
 is a known character (things Understanding lists as characters are part of the act), invented scenes and no Actions &
-Poses entry, no scene writer runs. Code deals every image, each choice used once before any repeats: the kind of photo,
-the camera's distance, height and side, a position (the main person's with two or more), the light and an expression;
-with two or more people also how the partners are framed (all in full, cut by the frame's edge, a first-person view,
-faces out of frame); and each person an adult age, a build and a clothing state with a colour (adult and safe lists
-differ), beside the place and looks the vocabulary plan deals. Each final prompt is then written in one call
-(`dataset_v2:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape studied in real Krea 2
-prompts: the capture and camera first, then the person (age, skin, hair, face, build), one physically complete position
-with each hand's job and the look back over the shoulder when the back is to the camera, the clothing and what is bare,
-the act as the camera sees it (concrete objects, what touches or enters what, named plainly; in adult sets the genitals
-described whenever they are in view), two to four things around the people, the light on the skin and a short realism
-tail. With two or more people one main person is described in full and the others as the framing shows them, each by
-their own look (never by order or number), every person doing their part of the act, placed so it is possible, every
-contact with its owner (`KREA_GROUP`). The idea wins over every dealt choice; every body part is written with its
-owner's possessive; a solo image shows exactly one person. The Builder, the Director and the library templates are not
-used on this path; triggers are placed by code as for every Dataset prompt, and the runner sends a set dealt here to
-`krea.write_krea_prompts` (`krea.krea_written`). How the path is improved from the owner's reference prompts:
+Poses entry, no scene writer runs. Code deals every image, each choice used once before any repeats: the kind of photo
+with its own finish (how that kind of photo looks and what is sharp or soft; a selfie or a first-person photo fixes the
+camera's height, a flash photo its light), the camera's distance, height and side, a position (the main person's with
+two or more), the light (what it does; the place gives its source), an expression and the part of the place the
+background shows; with two or more people also how the partners are framed (all in full, cut by the frame's edge, a
+first-person view, faces out of frame); and each person an adult age, a build, a natural skin detail and a clothing
+state with a colour (adult and safe lists differ), beside the place and looks the vocabulary plan deals. Partners are
+dealt short: no eye colour, no skin detail, an age only when the framing shows their face. A first-person image is seen
+through a partner who meets the main person (`krea.first_person`), who keeps only what the frame shows of them. Code
+also carries what the idea says that a dealt choice would hide: its kept objects go to every image, a person it binds
+is marked and their placement's resting hands dropped (`krea.bound_people`), several of a body part only one gender
+has give the people it leaves unstated that gender, and anyone who enters someone in the chosen placements is a man. An adult set of two to four people is placed from
+`PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, what holds
+their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
+meet): one short call (`dataset_v2:placements`) picks the ones in which these people can do the idea's act, says who is
+who in each, and code deals them over the images, mirrored on every second one, with a camera side that shows their
+contacts, in place of the main person's position; without a usable answer the prompts place the people themselves. A
+group the idea gives no number for is sized to fit two to four people (`krea.krea_group_sizes`, through
+`understanding.fit_group` as selected Actions & Poses packs size it), so it stays on this path. Each final prompt is
+then written in one call (`dataset_v2:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape
+studied in real Krea 2 prompts: the capture and camera first, then the person (age, skin, hair, face, build), one
+physically complete position with each hand's job and the look back over the shoulder when the back is to the camera,
+the clothing and what is bare, the act as the camera sees it (concrete objects, what touches or enters what, named
+plainly; in adult sets the genitals described whenever they are in view), two to four things around the people, the
+light on the skin and the photo's finish. With two or more people one main person is described in full and the others
+as the framing shows them, each by their own look (never by order or number), every person doing their part of the act,
+placed so it is possible (as their placement puts them, when they have one; its meetings are dealt as a list apart from
+the positions and each becomes one plain sentence of the act, the one who acts and the one acted on as the meeting
+says), every contact with its owner (`KREA_GROUP`). The idea wins over every dealt choice; every body part is written
+with its owner's possessive; a solo image shows exactly one person. The Builder, the Director and the library templates
+are not used on this path; triggers are placed by code as for every Dataset prompt, and the runner sends a set dealt
+here to `krea.write_krea_prompts` (`krea.krea_written`). How the path is improved from the owner's reference prompts:
 `.claude/skills/krea-reference-loop/SKILL.md`; shape comparison: `python -m tests.eval.krea_references`.
 
 ### Staging

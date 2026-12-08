@@ -55,3 +55,42 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
   idea's words for one person, labels only to tell several apart, and drop body-part characters.
 - Two or more people: one main person in full, partners framed around them (cut by the frame, first-person view,
   faces out of frame), every contact said with its owner.
+- Each kind of photo has its own finish (grain, flash exposure, depth of field, what is sharp), dealt with it; a light
+  is dealt as what it does and the place gives its source; a capture that fixes the height or the light sets it in code.
+- A first-person image names its viewer in code (first_person): that person keeps only what the frame shows of them.
+- What the idea says that a placement would override is carried by code: the idea's things as an image field, a
+  bound person marked and their resting hands dropped from their placement.
+- Partners are short: no eye colour, an age only when the framing shows their face, no face direction when it hides it.
+- Owner's rules: a prompt over the word target is fine when it is good; a place the idea names is that place in every
+  image (its obvious features repeating is right); acts of four or more people wait for the owner's references of them.
+
+## MISTAKES MADE - DO NOT REPEAT
+
+- Dealt a solo position to the main person of a group and let the writer place the partners: the owner's test got
+  impossible bodies (a partner pressed against the back of someone lying on it). Check: every person of a group image
+  is placed by one whole placement from `PLACEMENTS` picked for the act; a new group shape gets a new checked placement,
+  never a rule asking the writer to make it possible.
+- Judged a group set only by its verdict: Better still had an impossible placement. Check: read every group prompt
+  for where each body is and whether each contact can happen from there.
+- Gave the writer a short "moment" from the pick call and placements in body geometry only: the act vanished (soft
+  moments, geometry copied word for word). Check: each placement names where bodies meet, and the writer writes the
+  act only there; a person with no meeting uses hands.
+- Wrote "astride" without saying who receives: the writer had the one on top do the entering. Check: the meeting is
+  said by the one beneath ("A entering B from below").
+- Put labels into placement texts: the writer copied the numbered labels and every copy cost a retry. Check: other people in a
+  placement text are named by their look anchor (prompts.name_people).
+- Pushed act naming with rules alone ("never write the meeting's own words"): the writer still copied the neutral
+  placement words. This model copies what it is given, so give it words whose copy is the act. Check: meetings are
+  dealt as a list of directed acts ("B entering A from behind", "A entering B from below" said by the one beneath);
+  a meeting that already reads as a whole sentence is copied as it is.
+- Left a person's gender open and let the writer choose per image: it mixed bodies that cannot go together. Check: the
+  group rule gives an unstated person the gender their meetings need, kept for every part of their body.
+- Put example words in rule text ("for a phone photo: real phone photo quality ...", "their size and state",
+  "looking at the others"): the writer copied them into every prompt, even where they were wrong ("which is his size").
+  Check: rule text never holds a phrase that reads as finished prompt words; words that belong in a prompt are dealt
+  per image, where they are true.
+- Dealt a choice with a condition inside it ("a selfie in a mirror where the place has one"): the writer took the
+  mirror on an open field. Check: a dealt text is true wherever it is dealt; code decides conditions or leaves them out.
+- Asked the pick model three times to read genders from the idea's words: it ignored the rule each time. Check: what
+  code can read (several of a part only one sex has; who enters someone in the chosen placements) is decided in code.
+  The owner's rule: genders the idea leaves open are low priority; the idea can state them.

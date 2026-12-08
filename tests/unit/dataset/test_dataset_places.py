@@ -52,6 +52,14 @@ class NamedPlace(unittest.TestCase):
                                            GROUPS)
         self.assertEqual((names(found), setting), (["kitchen"], ""), "the place words alone decide")
 
+    def test_an_adult_set_is_never_dealt_a_place_where_children_belong(self):
+        washrooms = [group("washroom", ["washroom", "sink"], ["school washroom with small sinks",
+                                                              "hotel washroom with a marble sink"], EVERYDAY)]
+        found, _ = places.place_plan(brief("themed", "a washroom", path="nsfw_character"), washrooms)
+        self.assertEqual([entry for row in found for entry in row["entries"]], ["hotel washroom with a marble sink"])
+        found, _ = places.place_plan(brief("themed", "a washroom"), washrooms)
+        self.assertEqual(len(found[0]["entries"]), 2, "a safe set keeps every place")
+
     def test_a_place_in_no_catalog_uses_its_setting_else_nothing(self):
         found, setting = places.place_plan(brief("themed", "a capsule bunk in space", setting="in space",
                                                  world="sci-fi"), GROUPS)

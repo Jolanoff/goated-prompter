@@ -42,8 +42,9 @@ dealt shot's. The user's own Camera & Composition packs stay suggestions instead
 
 Krea 2 sets (v2/krea.py): with Krea 2 as the target, one to four humans none of whom is a known character and no
 Actions & Poses entry, code deals every image the kind of photo, the camera, a position, the light, an expression and
-how the partners are framed, and each person an age, build and clothing, beside its place and looks; no scene writer
-runs, and each final prompt is written straight from the idea (krea.write_krea_prompts).
+how the partners are framed, and each person an age, build and clothing, beside its place and looks (an adult set of two
+or more also a whole-body placement picked for its act in one short call); no scene writer runs, and each final prompt
+is written straight from the idea (krea.write_krea_prompts).
 
 Staging (staging.py): with two or more people and no Actions & Poses entry, one short model call plans VARIANTS
 moments of the request's act, each with its bodies (each person's support, side and depth in the frame, facing and
@@ -137,7 +138,7 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
         # Krea 2 sets of one to four people: every image's shot dealt by code, no scene writer (v2/krea.py).
         if krea_applies(brief, plan, guided):
-            scenes = krea_scenes(brief, plan, total, rng)
+            scenes = krea_scenes(session, brief, plan, total, rng, checkpoint=checkpoint, progress=progress)
             for number, scene in scenes.items():
                 on_slot("description", number, scene)
         # Two or more people with no Actions & Poses entry: one short call plans their arrangements (staging.py).

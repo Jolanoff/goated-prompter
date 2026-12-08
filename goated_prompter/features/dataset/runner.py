@@ -3,7 +3,7 @@
 from ...backends.factory import create_backend
 from ...backends.base import GoatedPrompterError
 from ...director_profiles import resolve_director_config
-from .v2.krea import krea_written, write_krea_prompts
+from .v2.krea import krea_group_sizes, krea_written, write_krea_prompts
 from .v2.prompts import write_prompts
 from .v2.scenes import write_scenes
 from .v2.scenes.actions import pack_sizes
@@ -16,8 +16,10 @@ def run_dataset_understanding(state, job, request, config, workflow):
     # instead of being stopped and loaded again; the run's own session then applies the saved setting.
     effective, _ = resolve_director_config(config, request)
     data = workflow["input"]
-    # A group the request gives no number for takes its size from the selected Actions & Poses packs (fit_group).
+    # A group the request gives no number for takes its size from the selected Actions & Poses packs (fit_group), or in
+    # a Krea 2 set without them from the casts its placements hold.
     sizes = pack_sizes([] if data.get("source_mode") == "guided" else data.get("vocabulary_packs") or [])
+    sizes = sizes or krea_group_sizes(data)
     with create_backend(effective).generation_session(retain=True):
         brief = understand(config, request, data, sizes=sizes, checkpoint=job.checkpoint, progress=job.set_progress)
     job.commit(lambda: {"ok": True, "kind": "dataset_understanding",
