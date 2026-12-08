@@ -8,7 +8,7 @@ for a decided scene (decided_scene): it leaves out its free-form layers (analysi
 creativity, preservation, Director), which would design the scene again. The run's Director shapes the scenes instead
 (scenes.request.director_emphasis), so its emphasis is decided once.
 
-The user's triggers (v2/triggers.py) are applied by code, never left to the model. Exact-text triggers are placed by
+The user's triggers (triggers.py) are applied by code, never left to the model. Exact-text triggers are placed by
 place_triggers in the user's exact spelling, pinned ones first, the rest where their kind belongs in the target's
 format (an Anima tag line, prose, an Ideogram caption), and the model is told not to write them and not to describe
 what they carry; a style trigger also turns the Style setting off. Meaning triggers are notes the model writes in its
@@ -23,15 +23,15 @@ import json
 import random
 import re
 
-from ...builder.service import GoatedPrompterService, PromptValidationError
-from ....backends.recovery import GenerationRecovery, RunawayRecoveryError
-from ....contracts import effective_model_family
-from ....director_profiles import resolve_director_config
-from ....options.targets import canonical_target
-from ....output_repetition import anima_tag_key
-from ....prompt_library import pick_references
-from ....workflow_output import ideogram_json
-from ...vocabulary.retrieval import content_words
+from ..builder.service import GoatedPrompterService, PromptValidationError
+from ...backends.recovery import GenerationRecovery, RunawayRecoveryError
+from ...contracts import effective_model_family
+from ...director_profiles import resolve_director_config
+from ...options.targets import canonical_target
+from ...output_repetition import anima_tag_key
+from ...prompt_library import pick_references
+from ...workflow_output import ideogram_json
+from ..vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
 from .safety import adult_text, explicit_text
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text

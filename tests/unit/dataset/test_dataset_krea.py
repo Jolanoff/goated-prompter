@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import krea, scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2.safety import adult_text, explicit_text
+from goated_prompter.features.dataset import krea, scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft
+from goated_prompter.features.dataset.safety import adult_text, explicit_text
 from tests.helpers import enter_context
 from tests.support.dataset_scenes import without_looks, without_places
 
@@ -70,7 +70,7 @@ class KreaSetTests(unittest.TestCase):
         self.assertNotIn("framing", first["krea"], "one person has no partners to frame")
 
     def test_an_adult_set_never_takes_place_where_children_belong(self):
-        from goated_prompter.features.dataset.v2.safety import child_place
+        from goated_prompter.features.dataset.safety import child_place
         self.assertEqual([child_place(text) for text in ("a school restroom", "an empty classroom", "a playground",
                                                          "a hotel bathroom", "a soccer field", "an office")],
                          [True, True, True, False, False, False])
@@ -235,7 +235,7 @@ class KreaSetTests(unittest.TestCase):
 
     def test_several_of_a_part_only_one_sex_has_give_the_unstated_people_that_sex(self):
         # A live pick made the partners of such an idea the other sex. Neutral words stand in for the anatomy.
-        from goated_prompter.features.dataset.v2 import safety
+        from goated_prompter.features.dataset import safety
         enter_context(self, patch.object(safety, "_SEX_PARTS", {"male": re.compile(r"\bcups?\b"),
                                                                 "female": re.compile(r"\bplates?\b")}))
         enter_context(self, patch.object(safety, "_SEVERAL_PARTS", {"male": re.compile(r"\bcups\b"),

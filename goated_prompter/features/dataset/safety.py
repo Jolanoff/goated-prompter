@@ -3,13 +3,13 @@
 The word lists below exist only to recognise adult requests so that the adults-only and no-animals checks apply to
 them; they are detection data, not content the app writes.
 
-Understanding (v2/understanding.py) applies these checks to the request and to its own reading of it, before
+Understanding (understanding.py) applies these checks to the request and to its own reading of it, before
 and at confirmation. Moved here from the retired legacy pipeline (features/dataset/quality.py) unchanged.
 """
 
 import re
 
-from ....presets import get_director_preset
+from ...presets import get_director_preset
 from .triggers import all_text, data_triggers
 
 

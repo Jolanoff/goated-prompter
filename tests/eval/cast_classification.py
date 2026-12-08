@@ -21,8 +21,8 @@ import random
 from collections import Counter
 from pathlib import Path
 
-from goated_prompter.features.dataset.v2 import prompts, understanding
-from goated_prompter.features.dataset.v2.scenes import looks
+from goated_prompter.features.dataset import prompts, understanding
+from goated_prompter.features.dataset.scenes import looks
 from goated_prompter.features.vocabulary.catalog import load_catalog
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,7 +87,7 @@ def main():
         briefs = json.loads(saved.read_text(encoding="utf-8"))
     else:
         from goated_prompter.backends.llama_cpp_process import get_process_manager
-        from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
+        from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
         from tests.quality.worker import _engine, _request
         config, profile = _engine(json.loads(Path(args.settings).read_text(encoding="utf-8")), ROOT)
         config["local_llama_cpp"] = {**config.get("local_llama_cpp", {}), "keep_model_loaded": True}

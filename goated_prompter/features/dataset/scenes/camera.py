@@ -42,9 +42,9 @@ Composition packs selected, their entries are suggestions as before and no built
 of its own, and no check asks a scene again for its camera.
 """
 
-from .....options.dataset import FRAMINGS
-from ....vocabulary.retrieval import entry_parts, exact_search, groups_of, in_shape, requested_parts, without_said
-from ....vocabulary.selection import deal_composed, deal_spread
+from ....options.dataset import FRAMINGS
+from ...vocabulary.retrieval import entry_parts, exact_search, groups_of, in_shape, requested_parts, without_said
+from ...vocabulary.selection import deal_composed, deal_spread
 from ..aspect import aspect_shape, brief_aspect
 from ..consistency import kept_words, levels
 from .checks import named_frame

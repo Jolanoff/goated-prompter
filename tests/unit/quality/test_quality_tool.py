@@ -516,7 +516,7 @@ class LivePipeline(unittest.TestCase):
 
     def test_a_dataset_case_returns_the_brief_scenes_and_prompts(self):
         from goated_prompter.backends.mock import MockBackend
-        from goated_prompter.features.dataset.v2 import scenes, understanding
+        from goated_prompter.features.dataset import scenes, understanding
         backend = MockBackend()
         enter_context(self, patch.object(backend, "generate", side_effect=self.generate))
         for module in (understanding, scenes):

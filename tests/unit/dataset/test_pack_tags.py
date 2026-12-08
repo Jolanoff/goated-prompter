@@ -3,7 +3,7 @@ request with the tag in its category's words."""
 
 import unittest
 
-from goated_prompter.features.dataset.v2.pack_tags import tagged_packs, with_pack_tags
+from goated_prompter.features.dataset.pack_tags import tagged_packs, with_pack_tags
 
 CATALOG = {
     "categories": [{"id": "Spaces", "tag_words": "a place"}, {"id": "Objects & Props", "tag_words": "an object"},

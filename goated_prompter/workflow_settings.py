@@ -7,7 +7,7 @@ from .features.refine.prompting import builtin_refine_instructions
 from .options.targets import TARGET_MODEL_NAMES, canonical_target
 from .workspace_store import WorkspaceConflict, locks, text
 from .features.minimax.contract import default_minimax_draft, validate_minimax_draft
-from .features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft, saved_dataset_draft
+from .features.dataset.draft import default_dataset_draft, validate_dataset_draft, saved_dataset_draft
 
 
 def default_draft(operation):

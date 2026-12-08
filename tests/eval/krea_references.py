@@ -18,7 +18,7 @@ import re
 import statistics
 import sys
 
-from goated_prompter.features.dataset.v2.understanding import BODY_PART_WORDS
+from goated_prompter.features.dataset.understanding import BODY_PART_WORDS
 
 CAPTURE = re.compile(r"\b(?:photo|photograph|snapshot|selfie|film|video|still|shot|captured|camera|pov|picture)\b", re.I)
 CAMERA = re.compile(r"\b(?:angle|behind|three-quarter|profile|side|front|overhead|above|below|low|high|eye[- ]level|"

@@ -1,11 +1,11 @@
 ---
 name: krea-reference-loop
-description: Use when the owner gives new Krea 2 reference prompts (pasted in chat or in quality-artifacts/tasks/krea-reference/prompts.md) or asks to improve Dataset's Krea 2 prompts from references. Screens the references, updates the analysis, measures the gap, runs the owner's ideas and improves goated_prompter/features/dataset/v2/krea.py round by round until the prompts match or the owner says stop.
+description: Use when the owner gives new Krea 2 reference prompts (pasted in chat or in quality-artifacts/tasks/krea-reference/prompts.md) or asks to improve Dataset's Krea 2 prompts from references. Screens the references, updates the analysis, measures the gap, runs the owner's ideas and improves goated_prompter/features/dataset/krea.py round by round until the prompts match or the owner says stop.
 ---
 
 # Krea reference loop
 
-Dataset writes Krea 2 prompts through one module, `goated_prompter/features/dataset/v2/krea.py`: code deals each
+Dataset writes Krea 2 prompts through one module, `goated_prompter/features/dataset/krea.py`: code deals each
 image's choices (kind of photo, camera, position, light, expression, framing of partners, each person's age, build and
 clothing) and one call per image writes the prompt under `KREA_RULES`. This loop improves that module from the owner's
 reference prompts. Read `AGENTS.md` and the project workflow skill first; their boundaries hold.
@@ -18,7 +18,7 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 | `quality-artifacts/tasks/krea-reference/ledger.md` | no | What arrived when, how many, which were screened out and why. |
 | `quality-artifacts/tasks/krea-reference/analysis-solo.md`, `analysis-group.md` | no | What the good references do: shape, order, framing, contacts. |
 | `quality-artifacts/tasks/krea-reference/lessons.md` | no | Every change tried: the run folder, the verdict, what reading the prompts found. Read it before changing anything. |
-| `goated_prompter/features/dataset/v2/krea.py` | yes | The one Krea 2 module (owner's rule: one module per model). |
+| `goated_prompter/features/dataset/krea.py` | yes | The one Krea 2 module (owner's rule: one module per model). |
 | `tests/unit/dataset/test_dataset_krea.py` | yes | Its scripted tests. |
 | `tests/eval/krea_references.py` | yes | Shape comparison of references and runs (no model). |
 

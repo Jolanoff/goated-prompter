@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2.scenes import staging
+from goated_prompter.features.dataset import scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft
+from goated_prompter.features.dataset.scenes import staging
 from goated_prompter.local_jobs import JobCancelled
 from tests.helpers import enter_context
 from tests.support.dataset_scenes import composer_user, without_looks, without_places

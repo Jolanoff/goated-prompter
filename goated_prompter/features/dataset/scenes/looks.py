@@ -21,9 +21,9 @@ it ("a tall woman" ranks a blonde look first). With the user's own Subjects pack
 before and no built-in look is dealt. No model call: code finds and deals the looks.
 """
 
-from ....vocabulary.retrieval import (content_words, exact_search, groups_of, match, requested_parts, telling_words,
+from ...vocabulary.retrieval import (content_words, exact_search, groups_of, match, requested_parts, telling_words,
                                       word_stem)
-from ....vocabulary.selection import deal_composed
+from ...vocabulary.selection import deal_composed
 from ..consistency import kept_words
 from ..understanding import is_human, stated_gender
 from .request import varied_labels

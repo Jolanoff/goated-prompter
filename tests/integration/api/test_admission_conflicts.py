@@ -12,7 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 import local_app as local
 from goated_prompter.local_jobs import Job
 from tests.helpers import enter_context
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
+from goated_prompter.features.dataset.draft import default_dataset_draft
 from tests.support.minimax import dance_input
 
 

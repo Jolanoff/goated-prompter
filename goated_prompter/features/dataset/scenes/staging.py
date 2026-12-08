@@ -19,9 +19,9 @@ writer places the people as before.
 import json
 import re
 
-from .....backends.recovery import GenerationRecovery, RunawayRecoveryError
-from .....contracts import PromptInstruction
-from .....prompting.creativity import creativity_temperature
+from ....backends.recovery import GenerationRecovery, RunawayRecoveryError
+from ....contracts import PromptInstruction
+from ....prompting.creativity import creativity_temperature
 from ..aspect import brief_aspect
 from ..consistency import levels
 from .request import _labels

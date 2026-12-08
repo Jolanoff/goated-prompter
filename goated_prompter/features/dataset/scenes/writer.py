@@ -3,7 +3,7 @@
 import json
 import re
 
-from .....backends.recovery import GenerationRecovery, RunawayRecoveryError
+from ....backends.recovery import GenerationRecovery, RunawayRecoveryError
 
 from .checks import (_summary, framed_to_camera, framing_problems, retire_fields, scene_errors, unnamed_people,
                      without_copied_props, without_entry_copy)

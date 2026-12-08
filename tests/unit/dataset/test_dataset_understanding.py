@@ -9,9 +9,9 @@ from unittest.mock import Mock, patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import prompts, understanding
-from goated_prompter.features.dataset.v2.scenes import looks
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
+from goated_prompter.features.dataset import prompts, understanding
+from goated_prompter.features.dataset.scenes import looks
+from goated_prompter.features.dataset.draft import default_dataset_draft
 from goated_prompter.prompt_library import copied_reference
 from goated_prompter.features.vocabulary.catalog import load_catalog
 
@@ -438,7 +438,7 @@ class Understanding(unittest.TestCase):
         self.assertIn("varied: the parts in kept the request asks to differ between the images", understanding.SYSTEM)
         with self.assertRaisesRegex(ValueError, "consistency must give every part"):
             understanding.validate_brief({**result, "consistency": {"place": "locked"}})
-        from goated_prompter.features.dataset.v2 import consistency
+        from goated_prompter.features.dataset import consistency
         old = {key: value for key, value in result.items() if key not in ("consistency", "kept_words")}
         self.assertEqual(consistency.levels({**old, "kept": ["place"]})["place"], "themed", "a version 14 brief")
         self.assertEqual(consistency.levels({**old, "kept": ["place"]})["action"], "free")

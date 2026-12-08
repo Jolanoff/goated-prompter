@@ -27,14 +27,14 @@ Brief (validated by validate_brief before it can be confirmed):
   version, path, summary, fixed (what stays the same), randomized (what may and should vary)
   kept        the parts of the image that do not vary freely (KEPT_PARTS): no later step reads them as a repeat. Words
               quoted for two parts stay with who appears or what happens (_own_words).
-  consistency {part: locked|themed|free} for every part (v2/consistency.py): the draft's own choices, then the
+  consistency {part: locked|themed|free} for every part (consistency.py): the draft's own choices, then the
               request (a mentioned part it asks to differ is free, to be identical locked, else at least themed), then
               the dataset type's defaults
   kept_words  {part: the user's words} for every part the request mentions, checked against what the user wrote
-  acts        [{who, act, to}]: every separate act of the request (v2/scenes/actions.py): who does it and who it is
+  acts        [{who, act, to}]: every separate act of the request (scenes/actions.py): who does it and who it is
               done to or for in another part than theirs (labels of characters), act in the user's words, checked
               like kept_words; [] when the request names none
-  places      {setting, world, ideas} for the places dealt to the images (v2/scenes/places.py): setting is the user's
+  places      {setting, world, ideas} for the places dealt to the images (scenes/places.py): setting is the user's
               words for what surrounds the place ("in space"), checked like kept_words, "" when none; world is the
               world of the surroundings (options.dataset.WORLDS); ideas are places the request can happen in (kinds of
               the named place when it names one, used when its words name no catalog place)
@@ -43,14 +43,14 @@ Brief (validated by validate_brief before it can be confirmed):
               appearance}], one per person; "" means unspecified, characters is empty on non_character. appearance:
               the request's own words about how that person looks (an age, hair, eyes, skin, a beard, tattoos, a
               piercing), checked against what the user wrote (_appearance); every scene keeps them, whatever the
-              vocabulary (v2/scenes/looks.py). triggers: the numbers of
+              vocabulary (scenes/looks.py). triggers: the numbers of
               the character and outfit triggers that belong to this person (the model links them; each belongs to
               exactly one person, a character trigger is one person in every image). known: its looks come from
               its name or a trigger, so no step invents them: an established character, or one with an exact-text
               character trigger.
   must        what the user requires, in short phrases of the user's meaning ("toys in every image")
   avoid       what the user rules out ("no oral")
-  input       request, triggers (v2/triggers.py; before version 13 one trigger and trigger_at_start), rules,
+  input       request, triggers (triggers.py; before version 13 one trigger and trigger_at_start), rules,
               amount, nsfw, source_mode, guided_inputs, seed, seed_mode — copied by code
   settings    style, target, director, length, creativity — copied by code
   Version 17 briefs have exactly these fields. Saved runs keep their version 9 to 16 briefs (10 also has an
@@ -62,12 +62,12 @@ Brief (validated by validate_brief before it can be confirmed):
 import json
 import re
 
-from ....backends.factory import create_backend
-from ....backends.recovery import GenerationRecovery
-from ....contracts import PromptInstruction, effective_model_family
-from ....director_profiles import resolve_director_config
-from ....options.dataset import CONSISTENCY_LEVELS, CONSISTENCY_PARTS, FACINGS, FRAMINGS, KINDS, WORLDS
-from ...vocabulary.retrieval import base_word, content_words
+from ...backends.factory import create_backend
+from ...backends.recovery import GenerationRecovery
+from ...contracts import PromptInstruction, effective_model_family
+from ...director_profiles import resolve_director_config
+from ...options.dataset import CONSISTENCY_LEVELS, CONSISTENCY_PARTS, FACINGS, FRAMINGS, KINDS, WORLDS
+from ..vocabulary.retrieval import base_word, content_words
 from .aspect import aspect_shape
 from .consistency import asks_same, resolve
 from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference, private_part

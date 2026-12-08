@@ -3,12 +3,12 @@
 import json
 import re
 
-from .....contracts import PromptInstruction
-from .....options.targets import canonical_target
-from .....presets import get_director_preset
-from .....options.styles import OFF_STYLE, without_color
-from .....prompting.base import SHOW_DONT_TELL
-from .....prompting.creativity import creativity_adapter, creativity_temperature
+from ....contracts import PromptInstruction
+from ....options.targets import canonical_target
+from ....presets import get_director_preset
+from ....options.styles import OFF_STYLE, without_color
+from ....prompting.base import SHOW_DONT_TELL
+from ....prompting.creativity import creativity_adapter, creativity_temperature
 from ..aspect import brief_aspect, shape_rule
 from ..understanding import is_human
 from ..assignments import dataset_assignments

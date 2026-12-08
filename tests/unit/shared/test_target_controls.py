@@ -4,7 +4,7 @@ import unittest
 
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.builder.service import assemble_instruction
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
+from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
 from goated_prompter.presets import get_director_preset
 from goated_prompter.prompting.target_models import TARGET_CAPABILITIES, get_model_adapter, get_target_capabilities, resolve_target_length
 from goated_prompter.options.targets import TARGET_MODEL_NAMES

@@ -1,13 +1,13 @@
-"""Actions & Poses and Objects & Props dealt by the shared vocabulary engine (v2/scenes/actions.py, props.py): the
+"""Actions & Poses and Objects & Props dealt by the shared vocabulary engine (scenes/actions.py, props.py): the
 entries made for the cast that show the request's action, none when no entry shows it, and the things the request
 names. Built-in packs and scripted briefs only; no model call."""
 
 import random
 import unittest
 
-from goated_prompter.features.dataset.v2.scenes import actions, props
-from goated_prompter.features.dataset.v2.scenes import entries as entries_module
-from goated_prompter.features.dataset.v2.scenes.entries import offered_groups
+from goated_prompter.features.dataset.scenes import actions, props
+from goated_prompter.features.dataset.scenes import entries as entries_module
+from goated_prompter.features.dataset.scenes.entries import offered_groups
 from goated_prompter.features.vocabulary.catalog import load_catalog, selected_vocabulary
 
 CATALOG = load_catalog(user_root=False)

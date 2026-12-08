@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-from goated_prompter.features.dataset.v2.safety import adult_text, adults_only_error, minor_reference, sexual_text
+from goated_prompter.features.dataset import prompts, scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
+from goated_prompter.features.dataset.safety import adult_text, adults_only_error, minor_reference, sexual_text
 from goated_prompter.workflow_output import ideogram_json
 from tests.helpers import enter_context
 from tests.support.backends import ScriptedBackend

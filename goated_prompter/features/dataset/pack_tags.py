@@ -6,7 +6,7 @@ image, in its category's words ("a place", "an action"; vocabulary/core/category
 
 import re
 
-from ...vocabulary.catalog import load_catalog, slot_key
+from ..vocabulary.catalog import load_catalog, slot_key
 
 TAG = re.compile(r"\[([^\[\]\n]{1,120})\]")
 FALLBACK_WORDS = "one of its entries"

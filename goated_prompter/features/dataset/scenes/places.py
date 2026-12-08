@@ -53,10 +53,10 @@ locked place is one for every image. The places are then paired with the dealt A
 
 import re
 
-from ....vocabulary.embeddings import dot
-from ....vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name, exact_search, group_vectors, in_world,
+from ...vocabulary.embeddings import dot
+from ...vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name, exact_search, group_vectors, in_world,
                                       match, related, word_sequence, word_stem, zscores)
-from ....vocabulary.selection import diverse_order
+from ...vocabulary.selection import diverse_order
 from ..consistency import kept_words, levels
 from ..safety import child_place
 

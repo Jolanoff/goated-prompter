@@ -25,7 +25,7 @@ from goated_prompter.features.builder.input_schema import builder_input_schema
 from goated_prompter.options.references import REFERENCE_SOURCES
 from goated_prompter.features.builder.service import GoatedPrompterService
 from goated_prompter.features.dataset import routes as dataset_routes
-from goated_prompter.features.dataset.v2.tickets import DatasetIntentTickets
+from goated_prompter.features.dataset.tickets import DatasetIntentTickets
 from goated_prompter.features.gallery import routes as gallery_routes
 from goated_prompter.features.minimax import routes as minimax_routes
 from goated_prompter.features.presets import routes as presets_routes

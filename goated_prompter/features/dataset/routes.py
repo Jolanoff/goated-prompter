@@ -5,11 +5,11 @@ import asyncio
 
 from aiohttp import web
 
-from .v2.draft import validate_dataset_draft
-from .v2.pack_tags import with_pack_tags
-from .v2.tickets import USED
+from .draft import validate_dataset_draft
+from .pack_tags import with_pack_tags
+from .tickets import USED
 from ...presets import get_director_preset
-from .v2.understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
+from .understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
 from ..vocabulary.catalog import CatalogError, catalog_for, validate_selection
 from ...options.dataset import dataset_director_allowed
 from ...api.common import STATE, active_job_conflict, engine_request, json_object

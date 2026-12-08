@@ -20,7 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from goated_prompter.features.dataset.v2.scenes import places
+from goated_prompter.features.dataset.scenes import places
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval, selection
 from goated_prompter.features.vocabulary.catalog import load_catalog
 

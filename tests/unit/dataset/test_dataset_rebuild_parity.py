@@ -7,9 +7,9 @@ from unittest.mock import Mock, patch
 
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset import runner
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2 import scenes, understanding
-from goated_prompter.features.dataset.v2.prompts import (anchored_names, anchors, image_seed, label_problem, scene_text,
+from goated_prompter.features.dataset.draft import default_dataset_draft
+from goated_prompter.features.dataset import scenes, understanding
+from goated_prompter.features.dataset.prompts import (anchored_names, anchors, image_seed, label_problem, scene_text,
                                                          write_prompts)
 from goated_prompter.backends.mock import MockBackend
 from tests.support.dataset_scenes import composer_user
@@ -144,7 +144,7 @@ class RebuildParityTests(unittest.TestCase):
 
     def test_the_final_writer_polishes_the_decided_scene_instead_of_rewriting_it(self):
         # Krea's own prompt-expansion guide: an input that is already detailed is lightly polished, its phrasing kept.
-        from goated_prompter.features.dataset.v2.prompts import SCENE_RULES
+        from goated_prompter.features.dataset.prompts import SCENE_RULES
         self.assertIn("by polishing and ordering the scene's own words, not by rewriting them", " ".join(SCENE_RULES.split()))
 
     def test_a_face_the_camera_cannot_see_never_reaches_the_final_writer(self):

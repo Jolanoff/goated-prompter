@@ -12,8 +12,8 @@ import json
 import re
 import statistics
 
-from goated_prompter.features.dataset.v2.consistency import kept_words, levels
-from goated_prompter.features.dataset.v2.safety import sexual_text
+from goated_prompter.features.dataset.consistency import kept_words, levels
+from goated_prompter.features.dataset.safety import sexual_text
 
 from .judge import SCENE_QUESTIONS
 
@@ -170,7 +170,7 @@ def _named_share(prompts, things):
 
 def _adult_text(prompt):
     """Whether the app's own adult-content filter flags the prompt's words (it reads requests; here a prompt)."""
-    from goated_prompter.features.dataset.v2.safety import adult_content_request
+    from goated_prompter.features.dataset.safety import adult_content_request
     return adult_content_request({"subject": prompt}, include_director=False)
 
 
@@ -445,7 +445,7 @@ def _out_of_frame(scene, labels):
 def _shape_misfit(scene, labels, ratio):
     """Whether the people are arranged against the frame's shape: three or more side by side in a tall frame. A hint
     from the text; the picture decides. Standing people in a wide frame are not counted: many such images are right."""
-    from goated_prompter.features.dataset.v2.aspect import aspect_shape
+    from goated_prompter.features.dataset.aspect import aspect_shape
     shape = (aspect_shape(ratio) or ("",))[0]
     position = scene.get("position") if isinstance(scene.get("position"), dict) else {}
     texts = [str(position.get(label) or "") for label in labels]

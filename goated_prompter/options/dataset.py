@@ -36,16 +36,16 @@ DATASET_SOURCES = ("random", "guided")
 # The world a request belongs to (Understanding names it); a vocabulary group may list the worlds its entries fit
 # ("worlds"), and a run deals only from groups that fit the request's world.
 WORLDS = ("everyday", "historical", "fantasy", "sci-fi")
-# The shapes an aspect ratio makes (dataset/v2/aspect.py); a vocabulary group may list the shapes its entries fit
+# The shapes an aspect ratio makes (dataset/aspect.py); a vocabulary group may list the shapes its entries fit
 # ("shapes"), and a run with a set aspect ratio deals only from groups that fit its shape.
 SHAPES = ("tall", "square", "wide")
 # How far a camera frames the subjects, widest first: with the surroundings and arrangement around them, every subject
 # whole, each subject's main part, or a face or one detail. Understanding names the range every image's camera stays
 # in (the tightest that keeps everything the request needs in view, the widest at which what matters most still
-# reads clearly) and which way the subjects face (FACINGS); dataset/v2/scenes/camera.py deals cameras inside it.
+# reads clearly) and which way the subjects face (FACINGS); dataset/scenes/camera.py deals cameras inside it.
 FRAMINGS = ("surroundings", "whole", "partial", "close")
 # What a character is, apart from its sex (Understanding names it); a vocabulary group of looks may list the kinds it
-# fits ("kinds"), and a character is dealt looks only from groups of its own kind (dataset/v2/scenes/looks.py).
+# fits ("kinds"), and a character is dealt looks only from groups of its own kind (dataset/scenes/looks.py).
 KINDS = ("human", "animal", "creature", "robot", "object")
 # Which way the subjects face: toward the viewer (posing, presenting, on display), toward each other or an act between
 # them, all one way across the scene, or as the image likes.

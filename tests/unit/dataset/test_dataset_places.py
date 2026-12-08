@@ -1,4 +1,4 @@
-"""Places dealt to every image (v2/scenes/places.py): a named place and its setting, a request without a place spread
+"""Places dealt to every image (scenes/places.py): a named place and its setting, a request without a place spread
 over the groups its ideas and words find, the user's packs first, the world and the adult default, and the scene
 that must be built where it was dealt. Scripted models only; no model call chooses a place."""
 
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from goated_prompter.features.dataset.v2.scenes import places
+from goated_prompter.features.dataset.scenes import places
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval, selection
 from goated_prompter.features.vocabulary.catalog import load_catalog
 from tests.helpers import enter_context
@@ -298,10 +298,10 @@ class PlaceCheck(unittest.TestCase):
 class DealtPlaces(Harness):
     def setUp(self):
         super().setUp()
-        enter_context(self, patch("goated_prompter.features.dataset.v2.scenes.policies.place_plan", places.place_plan))
+        enter_context(self, patch("goated_prompter.features.dataset.scenes.policies.place_plan", places.place_plan))
 
     def write(self):
-        from goated_prompter.features.dataset.v2 import scenes
+        from goated_prompter.features.dataset import scenes
         return scenes.write_scenes({"backend": "mock"}, self.request, self.brief, progress=lambda _: None)
 
     def generate(self, instruction):

@@ -1,4 +1,4 @@
-"""Measures the built-in cameras (v2/scenes/camera.py) on labelled requests (tests/eval/cases/camera.json) against
+"""Measures the built-in cameras (scenes/camera.py) on labelled requests (tests/eval/cases/camera.json) against
 dealing a camera's parts on their own: a shot, an angle and a view each drawn from all the built-in cameras' parts.
 Per request and in total:
 
@@ -21,9 +21,9 @@ import random
 import time
 from pathlib import Path
 
-from goated_prompter.features.dataset.v2.aspect import aspect_shape
-from goated_prompter.features.dataset.v2.scenes import camera
-from goated_prompter.features.dataset.v2.scenes.settings import AT_LEAST_HIPS, SHOWS
+from goated_prompter.features.dataset.aspect import aspect_shape
+from goated_prompter.features.dataset.scenes import camera
+from goated_prompter.features.dataset.scenes.settings import AT_LEAST_HIPS, SHOWS
 from goated_prompter.features.vocabulary import retrieval
 from goated_prompter.features.vocabulary.catalog import load_catalog
 

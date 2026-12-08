@@ -5,14 +5,14 @@ saved by the retired legacy pipeline may still carry its fields (a saved scene p
 switch); they are dropped when the draft is read, and nothing on disk is rewritten until the next save.
 """
 
-from ....options.creativity import CREATIVITY_NAMES
-from ....options.dataset import (CONSISTENCY_LEVELS, CONSISTENCY_PARTS, DATASET_SOURCES, DATASET_TYPES, MAX_SEED,
+from ...options.creativity import CREATIVITY_NAMES
+from ...options.dataset import (CONSISTENCY_LEVELS, CONSISTENCY_PARTS, DATASET_SOURCES, DATASET_TYPES, MAX_SEED,
                                  SEED_MODES, aspect_value)
-from ....options.lengths import PROMPT_LENGTH_NAMES
-from ....options.styles import CAPTURE_NAMES, STYLE_NAMES
-from ....prompting.directors import fold_replaced_director
-from ....options.targets import TARGET_MODEL_NAMES, canonical_target
-from ....output_repetition import MAX_ANIMA_TAGS, anima_tag_count
+from ...options.lengths import PROMPT_LENGTH_NAMES
+from ...options.styles import CAPTURE_NAMES, STYLE_NAMES
+from ...prompting.directors import fold_replaced_director
+from ...options.targets import TARGET_MODEL_NAMES, canonical_target
+from ...output_repetition import MAX_ANIMA_TAGS, anima_tag_count
 from .triggers import legacy_trigger, placed, validate_triggers
 
 MAX_AMOUNT = 25

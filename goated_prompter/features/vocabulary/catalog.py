@@ -13,7 +13,7 @@ A pack is one JSON file in a registered folder, vocabulary/<folder>/<file>.json,
 and optionally "description": a short note from the pack's author on what the pack is for and how its entries are
 written, which the scene writer reads with the pack, "people": how many people every entry of the pack needs, and
 "always": true for a pack every run uses without being selected (a built-in catalog a run deals from, such as the
-places dealt to each image: dataset/v2/scenes/places.py).
+places dealt to each image: dataset/scenes/places.py).
 An entry is a text, or {"text": ..., "people": n} when that one entry needs a different number of people (an entry
 that needs more people than a run's cast is never offered to it). All are optional: a pack of plain texts needs no
 count. Instead of "entries" a pack may hold "groups": [{"group": "kitchen", "words": ["cooking", "kitchen"],
@@ -24,7 +24,7 @@ the kinds of character a group of looks fits (options.dataset.KINDS; a group wit
 "people" how many people its entries need (over the pack's; one pack can hold solo, couple and group entries), and "adult_default": true marks a group preferred for adult requests that name no place. Every entry
 is in one group only, and the pack's entries are all its groups' entries. An entry may also name another pack or category in square brackets, a slot ("holding [Kitchen-and-Dining]",
 "[Furniture: armchair]"): a run uses it only when that pack or category is selected, and the scene writer takes a
-fitting entry from it (dataset/v2/scenes/slots.py). Each pack lists the packs its slots name ("links"), so the
+fitting entry from it (dataset/scenes/slots.py). Each pack lists the packs its slots name ("links"), so the
 Library can show packs that work together. category is the folder's registered category. Its id is "<folder>/<file name without .json>". Each file is read
 on its own: a broken file is reported with its reason and every other pack still loads.
 

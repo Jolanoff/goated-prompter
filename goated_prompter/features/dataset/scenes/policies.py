@@ -21,9 +21,9 @@ so a seed gives the same images. No model call.
 from dataclasses import dataclass
 from typing import Callable
 
-from ....vocabulary.catalog import always_on
-from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
-from ....vocabulary.selection import deal_spread, pair
+from ...vocabulary.catalog import always_on
+from ...vocabulary.retrieval import fit_scores, groups_of, telling_words
+from ...vocabulary.selection import deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
 from .actions import act_plans, action_plan, deal_actions, deal_assignments, suited_to_place, with_roles
 from .camera import CAMERA, camera_frames, deal_cameras

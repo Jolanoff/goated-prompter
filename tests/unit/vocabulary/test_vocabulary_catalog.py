@@ -90,7 +90,7 @@ class Bundled(unittest.TestCase):
         # The built-in catalogs every run deals from: groups of 20 to 50 places with the words a request uses for them,
         # each place in one group and named once, no two places alike (a catalog that grows must not fill with near
         # copies), every group's worlds named (a backdrop fits every world) and nothing adult (vocabulary/SKILL.md).
-        from goated_prompter.features.dataset.v2.safety import adult_text
+        from goated_prompter.features.dataset.safety import adult_text
         from goated_prompter.features.vocabulary.retrieval import entry_name as head
         from goated_prompter.options.dataset import WORLDS
         words = lambda text: set(re.findall(r"[a-z0-9]+", text.casefold())) - {"a", "an", "the", "and", "with", "of", "on", "in"}
@@ -120,7 +120,7 @@ class Bundled(unittest.TestCase):
     def test_the_built_in_looks_are_hair_eyes_and_skin_in_one_female_and_one_male_group(self):
         # Looks the run deals to people whose looks vary: build and marks come from the request, never from a look, and
         # no two looks share their eyes and skin.
-        from goated_prompter.features.dataset.v2.safety import adult_text
+        from goated_prompter.features.dataset.safety import adult_text
         from goated_prompter.features.vocabulary.retrieval import entry_name as head
         always = [pack for pack in catalog.always_on(load_catalog(user_root=False), "Subjects")
                   if not any("kinds" in group for group in pack["groups"])]  # people's looks; Non-Human below
@@ -139,7 +139,7 @@ class Bundled(unittest.TestCase):
         # Looks dealt to characters that are not humans: each group fits kinds of character, never a human, and every
         # entry is a covering, its texture or markings, eyes or lights and a build, so a part the request asks for is
         # kept and the others are dealt anew; a covering names one colour ("a black cat" never turns black and white).
-        from goated_prompter.features.dataset.v2.safety import adult_text
+        from goated_prompter.features.dataset.safety import adult_text
         from goated_prompter.features.vocabulary.retrieval import entry_parts
         pack = next(pack for pack in catalog.always_on(load_catalog(user_root=False), "Subjects")
                     if pack["id"] == "Subjects/Non-Human")

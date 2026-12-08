@@ -14,8 +14,8 @@ Drafts and briefs from before the list carry one "trigger" string and "trigger_a
 trigger with exact text.
 """
 
-from ....options.dataset import MAX_TRIGGERS, TRIGGER_EXPANSIONS, TRIGGER_KINDS
-from ....options.styles import OFF_STYLE
+from ...options.dataset import MAX_TRIGGERS, TRIGGER_EXPANSIONS, TRIGGER_KINDS
+from ...options.styles import OFF_STYLE
 
 FIELDS = ("text", "kind", "expand", "start")
 PERSONAL = ("character", "outfit")  # kinds that belong to one person in the image

@@ -8,8 +8,8 @@ from tests.helpers import enter_context
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
+from goated_prompter.features.dataset import prompts, scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft
 from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 MEN = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 2}]
@@ -235,7 +235,7 @@ class SceneVariety(Harness):
     def test_no_frame_tighter_than_the_request_asks_for_is_dealt(self):
         # A live request for the feet was dealt hips-up and knees-up frames, and the writer followed the deal.
         import random
-        from goated_prompter.features.dataset.v2.scenes import entries
+        from goated_prompter.features.dataset.scenes import entries
         feet = {"input": {"request": "a knight in a hall"}, "must": ["feet visible"], "kept_words": {}}
         self.assertEqual(entries.required_frame(feet), "full body")
         self.assertEqual(set(entries.deal_frames(6, random.Random(1), "full body").values()), {"full body"})
@@ -250,7 +250,7 @@ class SceneVariety(Harness):
                          "a request naming no body part deals as before")
 
     def test_the_final_prompt_gets_each_frame_and_its_tag(self):
-        from goated_prompter.features.dataset.v2 import prompts
+        from goated_prompter.features.dataset import prompts
         scene = {"slot": 1, **self.scene("bedroom"),
                  "frame": {"man 1": {"shows": "head to knees", "face": "visible"},
                            "man 2": {"shows": "full body", "face": "hidden"}}}
@@ -337,7 +337,7 @@ class SceneVariety(Harness):
         self.assertTrue(system.endswith('even when the entry says so.'), "last, where the retries put it")
 
     def test_the_log_says_why_an_image_is_asked_again_and_what_it_said(self):
-        from goated_prompter.features.dataset.v2.scenes.writer import rejected_note
+        from goated_prompter.features.dataset.scenes.writer import rejected_note
         scene = {**self.scene("bedroom"), "actions": "the first man   kneels"}
         self.assertEqual(rejected_note(3, "its actions do not name man 2", scene),
                          'Image 3 is asked again: its actions do not name man 2. Its actions were: "the first man kneels"')
@@ -490,7 +490,7 @@ class FinalLabels(Harness):
 class RequestedProps(unittest.TestCase):
     def test_a_count_in_the_request_never_names_a_prop(self):
         # A request about "two men" was read as asking for a prop named "two ...", suggested for every image.
-        from goated_prompter.features.dataset.v2.scenes import entries
+        from goated_prompter.features.dataset.scenes import entries
         props = ["two matching candles", "a silk scarf", "soft rope", "a leather collar", "a wooden chair"]
         brief = {"input": {"request": "the 22 yo with 2 men"}, "fixed": "a man with two men", "must": []}
         self.assertEqual(entries.requested_entries(props, entries.requested_words(brief)), [])
@@ -539,7 +539,7 @@ class AspectRatio(Harness):
         return writer, final
 
     def test_the_shape_comes_from_the_numbers(self):
-        from goated_prompter.features.dataset.v2.aspect import aspect_shape
+        from goated_prompter.features.dataset.aspect import aspect_shape
         self.assertEqual(aspect_shape("3:4")[0], "tall")
         self.assertEqual(aspect_shape("16:9")[0], "wide")
         self.assertEqual(aspect_shape("1:1")[0], "square")
@@ -571,7 +571,7 @@ class AspectRatio(Harness):
         self.assertIn("over its width, from left to right", final)
 
     def test_the_draft_accepts_the_listed_ratios_and_nothing_else(self):
-        from goated_prompter.features.dataset.v2.draft import validate_dataset_draft
+        from goated_prompter.features.dataset.draft import validate_dataset_draft
         from goated_prompter.options.dataset import ASPECT_RATIO_NAMES
         for ratio in ASPECT_RATIO_NAMES:
             self.assertEqual(validate_dataset_draft({**default_dataset_draft(), "aspect": ratio})["aspect"], ratio)
@@ -581,8 +581,8 @@ class AspectRatio(Harness):
         self.assertEqual(understanding.copied_settings({**default_dataset_draft(), "aspect": "2:3"})["aspect"], "2:3")
 
     def test_the_draft_keeps_an_exact_size_and_its_shape_is_the_shape_of_its_sides(self):
-        from goated_prompter.features.dataset.v2.aspect import aspect_shape
-        from goated_prompter.features.dataset.v2.draft import validate_dataset_draft
+        from goated_prompter.features.dataset.aspect import aspect_shape
+        from goated_prompter.features.dataset.draft import validate_dataset_draft
         for typed, kept in (("1024x1024", "1024x1024"), (" 832 X 1216 ", "832x1216")):
             self.assertEqual(validate_dataset_draft({**default_dataset_draft(), "aspect": typed})["aspect"], kept)
         for refused in ("1000x1000", "128x128", "8192x1024", "1024x"):
@@ -592,7 +592,7 @@ class AspectRatio(Harness):
                          ["square", "tall", "wide"])
 
     def test_the_send_to_comfyui_switch_is_saved_but_never_part_of_the_reviewed_request(self):
-        from goated_prompter.features.dataset.v2.draft import validate_dataset_draft
+        from goated_prompter.features.dataset.draft import validate_dataset_draft
         self.assertIs(default_dataset_draft()["send_to_comfyui"], False)
         draft = validate_dataset_draft({**default_dataset_draft(), "send_to_comfyui": True})
         self.assertIs(draft["send_to_comfyui"], True)
@@ -602,7 +602,7 @@ class AspectRatio(Harness):
         self.assertNotIn("send_to_comfyui", understanding.copied_settings(draft))
 
     def test_each_image_keeps_the_entries_it_was_dealt_word_for_word(self):
-        from goated_prompter.features.dataset.v2.scenes import dealt_entries
+        from goated_prompter.features.dataset.scenes import dealt_entries
         plan = {"dealt": {1: "two people read  side by side"}, "places": {1: "a reading room", 2: "a porch"},
                 "cameras": {2: "medium shot with eye level and front view"},
                 "looks": {1: {"Alex": "short hair"}}, "hands": {2: {"Lighting": ["soft window light"]}},

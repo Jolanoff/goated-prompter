@@ -40,7 +40,7 @@ Cameras (camera.py): every image is dealt one whole camera (shot, angle and view
 shape and what the request asks to show, keeping the request's own camera words; a known character's frame is the
 dealt shot's. The user's own Camera & Composition packs stay suggestions instead.
 
-Krea 2 sets (v2/krea.py): with Krea 2 as the target, one to four humans none of whom is a known character and no
+Krea 2 sets (krea.py): with Krea 2 as the target, one to four humans none of whom is a known character and no
 Actions & Poses entry, code deals every image the kind of photo, the camera, a position, the light, an expression and
 how the partners are framed, and each person an age, build and clothing, beside its place and looks (an adult set of two
 or more also a whole-body placement picked for its act in one short call); no scene writer runs, and each final prompt
@@ -88,11 +88,11 @@ as each scene is finished.
 from contextlib import closing, nullcontext
 import random
 
-from .....backends.factory import create_backend
-from .....contracts import effective_model_family
-from .....director_profiles import resolve_director_config
-from ....vocabulary.catalog import catalog_for, selected_vocabulary, record as selection_record, validate_selection, vocabulary_prompt
-from ....vocabulary.embeddings import embeddings_for
+from ....backends.factory import create_backend
+from ....contracts import effective_model_family
+from ....director_profiles import resolve_director_config
+from ...vocabulary.catalog import catalog_for, selected_vocabulary, record as selection_record, validate_selection, vocabulary_prompt
+from ...vocabulary.embeddings import embeddings_for
 from ..understanding import validate_brief
 
 from .checks import _summary, avoid_patterns, retire_fields, scene_errors
@@ -136,7 +136,7 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     with closing(embeddings) if embeddings else nullcontext(), create_backend(effective).generation_session() as session:
         # Every image's vocabulary, category by category (policies.py: no model call).
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
-        # Krea 2 sets of one to four people: every image's shot dealt by code, no scene writer (v2/krea.py).
+        # Krea 2 sets of one to four people: every image's shot dealt by code, no scene writer (krea.py).
         if krea_applies(brief, plan, guided):
             scenes = krea_scenes(session, brief, plan, total, rng, checkpoint=checkpoint, progress=progress)
             for number, scene in scenes.items():

@@ -9,9 +9,9 @@ from tests.helpers import enter_context
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-from goated_prompter.features.dataset.v2.tickets import intent_signature
+from goated_prompter.features.dataset import prompts, scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
+from goated_prompter.features.dataset.tickets import intent_signature
 from goated_prompter.features.vocabulary.catalog import load_catalog
 from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
@@ -286,7 +286,7 @@ class SceneVocabulary(unittest.TestCase):
         # the pack's objects are dealt instead.
         hands = self.lights("A knight practicing juggling at night", "juggling")
         self.assertEqual(len({entry for hand in hands for entry in hand}), 4)
-        from goated_prompter.features.dataset.v2.scenes.entries import named_in
+        from goated_prompter.features.dataset.scenes.entries import named_in
         # A live set kept a thing described by its material and then needed other things of that material.
         self.assertEqual(named_in(["paper lantern", "paper fan", "flying kite", "kite"], {"small", "paper", "kite"}),
                          ["kite"], "the whole name, never one shared word")
@@ -524,7 +524,7 @@ class SceneVocabulary(unittest.TestCase):
         dealt = [image["entry"] for image in composer_user(self.composer()[0].user_message)["images"]]
         self.assertEqual(len(set(dealt)), 3, "no entry is dealt twice while the pack has more")
         import random
-        from goated_prompter.features.dataset.v2.scenes import actions
+        from goated_prompter.features.dataset.scenes import actions
         groups = [{"name": f"kind {kind}", "entries": [f"entry {kind}{number}" for number in range(5)]} for kind in "ab"]
         deal = lambda seed: actions.deal_actions(groups, 10, random.Random(seed))
         self.assertEqual(deal(4), deal(4))
