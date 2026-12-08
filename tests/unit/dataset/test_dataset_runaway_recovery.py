@@ -52,9 +52,9 @@ class RunawayRecoveryTests(unittest.TestCase):
             if callable(value):
                 return value(instruction)
             return value
-        if stage == "dataset_v2:understanding":
+        if stage == "dataset:understanding":
             return json.dumps(self.value)
-        if stage == "dataset_v2:scenes":
+        if stage == "dataset:scenes":
             return json.dumps({"scenes": [self.description(f"location{row['image']}")
                                           for row in composer_user(instruction.user_message)["images"]]})
         return "Alex reads a book, seated with feet on the floor."
@@ -78,7 +78,7 @@ class RunawayRecoveryTests(unittest.TestCase):
     def test_scene_writing_is_one_stage(self):
         result = self.write_scenes()
         self.assertTrue(result["complete"])
-        self.assertEqual(Counter(call.diagnostic_stage for call in self.calls), {"dataset_v2:scenes": 1})
+        self.assertEqual(Counter(call.diagnostic_stage for call in self.calls), {"dataset:scenes": 1})
 
     def test_one_prompt_exhausts_loop_recovery_and_the_next_prompt_still_runs(self):
         self.scripts["final"] = [self.loop(), self.loop(), self.loop()]
@@ -92,19 +92,19 @@ class RunawayRecoveryTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 4)
 
     def test_understanding_loop_retries_and_only_returns_a_valid_brief(self):
-        self.scripts["dataset_v2:understanding"] = [self.loop()]
+        self.scripts["dataset:understanding"] = [self.loop()]
         result = understanding.understand(self.config, self.request, self.data, progress=lambda _message: None)
         self.assertEqual(result, self.brief)
         self.assertEqual(len(self.calls), 2)
 
     def test_understanding_repeated_loops_fail_without_an_unapproved_brief(self):
-        self.scripts["dataset_v2:understanding"] = [self.loop() for _ in range(4)]
+        self.scripts["dataset:understanding"] = [self.loop() for _ in range(4)]
         with self.assertRaises(BackendRunawayError):
             understanding.understand(self.config, self.request, self.data, progress=lambda _message: None)
         self.assertEqual(len(self.calls), 3)
 
     def test_the_scene_stage_recovers_with_changed_sampling_and_identical_input(self):
-        stage = "dataset_v2:scenes"
+        stage = "dataset:scenes"
         self.scripts[stage] = [self.loop()]
         result = self.write_scenes()
         self.assertTrue(result["complete"])
@@ -117,7 +117,7 @@ class RunawayRecoveryTests(unittest.TestCase):
         self.assertEqual(calls[0].json_schema, calls[1].json_schema)
 
     def test_the_scene_stage_has_bounded_failure_and_identifies_failed_slots(self):
-        stage = "dataset_v2:scenes"
+        stage = "dataset:scenes"
         self.scripts[stage] = [self.loop() for _ in range(3)]
         result = self.write_scenes()
         self.assertFalse(result["complete"])
@@ -127,14 +127,14 @@ class RunawayRecoveryTests(unittest.TestCase):
 
     def test_completed_scene_is_not_regenerated_when_another_scene_loops(self):
         self.brief["input"]["amount"] = 2
-        self.scripts["dataset_v2:scenes"] = [json.dumps({"scenes": [self.description("kept library")]}),
+        self.scripts["dataset:scenes"] = [json.dumps({"scenes": [self.description("kept library")]}),
                                              self.loop(), self.loop()]
         result = self.write_scenes()
         self.assertEqual(result["written"], 1)
         self.assertEqual(result["scenes"][0]["space"], "kept library")
         self.assertEqual(result["missing"][0]["slot"], 2)
         calls = [composer_user(call.user_message)["images"] for call in self.calls
-                 if call.diagnostic_stage == "dataset_v2:scenes"]
+                 if call.diagnostic_stage == "dataset:scenes"]
         self.assertEqual([len(value) for value in calls], [2, 1, 1])
 
     def test_builder_recovery_preserves_requirements_and_successful_prompts(self):
@@ -168,7 +168,7 @@ class RunawayRecoveryTests(unittest.TestCase):
         self.assertEqual(len(self.scripts["final"]), 1)
 
     def test_invalid_response_after_loop_is_not_accepted(self):
-        self.scripts["dataset_v2:understanding"] = [self.loop(), "not json", "{}"]
+        self.scripts["dataset:understanding"] = [self.loop(), "not json", "{}"]
         with self.assertRaises(ValueError):
             understanding.understand(self.config, self.request, self.data, progress=lambda _message: None)
         self.assertEqual(len(self.calls), 3)
@@ -185,7 +185,7 @@ class RunawayRecoveryTests(unittest.TestCase):
                         else:
                             job.stopping = True
                         raise self.loop()
-                    stage = "dataset_v2:scenes" if operation == self.write_scenes else "final"
+                    stage = "dataset:scenes" if operation == self.write_scenes else "final"
                     self.scripts[stage] = [stop]
                     with self.assertRaises((JobCancelled, ValueError)):
                         operation(checkpoint=job.checkpoint)
@@ -196,7 +196,7 @@ class RunawayRecoveryTests(unittest.TestCase):
             for error in (BackendConfigurationError("invalid config"), BackendGenerationError("engine unavailable")):
                 with self.subTest(operation=operation.__name__, error=type(error).__name__):
                     self.calls.clear()
-                    stage = "dataset_v2:scenes" if operation == self.write_scenes else "final"
+                    stage = "dataset:scenes" if operation == self.write_scenes else "final"
                     self.scripts[stage] = [error]
                     with self.assertRaises(type(error)) as caught:
                         operation()
@@ -262,7 +262,7 @@ class RunawayRecoveryTests(unittest.TestCase):
         self.scripts["final"] = ["Alex reads by the window.", self.loop(), self.loop(), self.loop(), "Alex reads by the lamp."]
         job = Job()
         with patch.object(runner, "create_backend", return_value=self.backend):
-            runner.run_dataset_v2_scenes(None, job, self.request, self.config, {"brief": self.brief})
+            runner.run_dataset_generation(None, job, self.request, self.config, {"brief": self.brief})
         self.assertEqual(job.status, "succeeded")
         self.assertEqual(len(job.result["scenes"]), 3)
         self.assertEqual([row["index"] for row in job.result["prompts"]], [1, 2, 3])

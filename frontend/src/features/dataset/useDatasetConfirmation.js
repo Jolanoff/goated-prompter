@@ -46,7 +46,7 @@ export function useDatasetConfirmation({ draft, job, busy, onGenerate, onConfirm
   // Follow the run's job: scenes arrive first, then each final prompt.
   useEffect(() => {
     if (!run?.jobId || job?.id !== run.jobId) return;
-    const result = job.result?.kind === "dataset_v2_scenes" ? job.result : run.result;
+    const result = job.result?.kind === "dataset_generation" ? job.result : run.result;
     const status = job.status === "succeeded" ? "done"
       : ["failed", "cancelled", "interrupted"].includes(job.status) ? "failed" : "running";
     if (result === run.result && status === run.status) return;

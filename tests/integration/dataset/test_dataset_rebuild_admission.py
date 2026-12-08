@@ -64,7 +64,7 @@ class DatasetRebuildAdmissionTests(unittest.IsolatedAsyncioTestCase):
                 "confirmation_token": job["result"]["confirmation_token"], "settings": {}, "operation": "dataset"}
 
     async def confirm(self, payload):
-        return await self.client.post("/api/workspace/dataset/v2/confirm", json=payload)
+        return await self.client.post("/api/workspace/dataset/confirm", json=payload)
 
     async def test_confirm_routes_scenes_only_and_full_generation_separately(self):
         for operation, expected_calls in (("dataset/scenes", 0), ("dataset", 1)):

@@ -285,7 +285,7 @@ def krea_instruction(brief, scene, family, problem=None, seed=None):
     if problem:
         system += f"\nYour previous answer broke a rule. Answer again correctly: {problem}"
     return PromptInstruction(system_message=system, user_message=json.dumps(message, ensure_ascii=False, indent=1),
-                             model_family=family, diagnostic_stage="dataset_v2:krea", max_tokens=KREA_TOKENS,
+                             model_family=family, diagnostic_stage="dataset:krea", max_tokens=KREA_TOKENS,
                              hard_max_tokens=KREA_TOKENS, stream_character_limit=KREA_TOKENS * 6,
                              temperature=creativity_temperature(settings.get("creativity") or "Balanced"),
                              top_p=.95, seed=seed)

@@ -336,7 +336,7 @@ def instruction(data, family="qwen", errors=()):
         user["guided_inputs"] = copied_input(data)["guided_inputs"]
         system += "\nGuided inputs are ordered scene ideas. Preserve their actions; do not make one input's details global."
     return PromptInstruction(system_message=system, user_message=json.dumps(user, ensure_ascii=False),
-                             model_family=family, diagnostic_stage="dataset_v2:understanding",
+                             model_family=family, diagnostic_stage="dataset:understanding",
                              max_tokens=1536, hard_max_tokens=1536, temperature=.15, top_p=.85,
                              json_output=True, json_schema=_schema(), seed=data.get("seed"))
 
@@ -961,7 +961,7 @@ def validate_content(brief, data=None):
 def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, progress=print):
     """Run Understanding and return the brief. sizes: the casts the run's selected Actions & Poses packs place
     (fit_group)."""
-    recovery = GenerationRecovery("dataset_v2:understanding", progress=progress)
+    recovery = GenerationRecovery("dataset:understanding", progress=progress)
     try:
         if not str(data.get("subject") or "").strip():
             raise ValueError("Write a request first.")

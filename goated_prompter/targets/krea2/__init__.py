@@ -4,6 +4,6 @@ Dataset path (dataset.py)."""
 from ..base import DatasetTarget
 from . import dataset
 
-KREA2 = DatasetTarget(name=dataset.KREA_TARGET, stage="dataset_v2:krea", applies=dataset.krea_applies,
+KREA2 = DatasetTarget(name=dataset.KREA_TARGET, stage="dataset:krea", applies=dataset.krea_applies,
                       group_sizes=dataset.krea_group_sizes, deal=dataset.krea_scenes, dealt=dataset.krea_written,
                       instruction=dataset.krea_instruction)

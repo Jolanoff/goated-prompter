@@ -66,7 +66,7 @@ class JobTransitionTests(unittest.TestCase):
     def test_private_activity_is_live_but_checkpointed_events_carry_no_engine_text(self):
         job = Job()
         secret = "SYNTHETIC_PRIVATE_ENTRY"
-        job.record_llm_activity({"type": "request", "private_content": True, "stage": "dataset_v2:concepts", "model": "test",
+        job.record_llm_activity({"type": "request", "private_content": True, "stage": "dataset:concepts", "model": "test",
             "messages": [{"role": "system", "content": secret}], "parameters": {"temperature": 0.7}})
         for event_type in ("response_delta", "reasoning_delta"):
             job.record_llm_activity({"type": event_type, "text": secret[:8]})
@@ -95,8 +95,8 @@ class JobTransitionTests(unittest.TestCase):
 
     def test_model_calls_are_summarised_per_stage_with_retries_errors_and_output_size(self):
         job = Job()
-        for stage, text, finish in (("dataset_v2:concepts", "abc", "stop"), ("dataset_v2:concepts:loop_retry_1", "de", "stop"),
-                                    ("dataset_v2:concepts:output_retry_1", "f", None), ("dataset_v2:understanding", "[]", "stop")):
+        for stage, text, finish in (("dataset:concepts", "abc", "stop"), ("dataset:concepts:loop_retry_1", "de", "stop"),
+                                    ("dataset:concepts:output_retry_1", "f", None), ("dataset:understanding", "[]", "stop")):
             job.record_llm_activity({"type": "request", "stage": stage, "model": "test", "messages": [], "parameters": {}})
             job.record_llm_activity({"type": "response_delta", "text": text})
             job.record_llm_activity({"type": "response_complete", "finish_reason": finish} if finish
@@ -104,16 +104,16 @@ class JobTransitionTests(unittest.TestCase):
         stages = job.snapshot()["llm_stages"]
         self.assertEqual({key: (value["calls"], value["retries"], value["errors"], value["output_chars"])
                           for key, value in stages.items()},
-                         {"dataset_v2:concepts": (3, 2, 1, 6), "dataset_v2:understanding": (1, 0, 0, 2)})
+                         {"dataset:concepts": (3, 2, 1, 6), "dataset:understanding": (1, 0, 0, 2)})
         job.deliver({"ok": True})
         summary = next(event for event in job.snapshot()["events"] if event["type"] == "summary")["message"]
-        self.assertIn("dataset_v2:concepts 3 (2 retries) (1 errors)", summary)
+        self.assertIn("dataset:concepts 3 (2 retries) (1 errors)", summary)
 
 
 class JobConstantTests(unittest.TestCase):
     def test_constants_have_one_definition(self):
         self.assertEqual(TERMINAL_JOB_STATUSES, frozenset(TERMINAL))
-        self.assertEqual(JOB_FAMILIES["dataset"], {"dataset_understanding", "dataset_v2_scenes"})
+        self.assertEqual(JOB_FAMILIES["dataset"], {"dataset_understanding", "dataset_generation"})
 
 
 class StrictJsonTests(unittest.TestCase):

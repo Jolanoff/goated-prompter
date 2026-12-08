@@ -45,7 +45,7 @@ class SceneVocabulary(unittest.TestCase):
 
     def generate(self, instruction):
         self.calls.append(instruction)
-        if instruction.diagnostic_stage != "dataset_v2:scenes":
+        if instruction.diagnostic_stage != "dataset:scenes":
             return "A finished prompt."
         user = composer_user(instruction.user_message)
         labels = [person["label"] for person in user["understanding"]["characters"]]
@@ -157,7 +157,7 @@ class SceneVocabulary(unittest.TestCase):
                                    vocabulary={"packs": list(packs)}, catalog=catalog or self.catalog)
 
     def composer(self):
-        return [call for call in self.calls if call.diagnostic_stage == "dataset_v2:scenes"]
+        return [call for call in self.calls if call.diagnostic_stage == "dataset:scenes"]
 
     def test_example_a_no_packs_generates_from_the_request_alone(self):
         result = self.write(self.brief("A banana fighting an apple", []))
@@ -224,7 +224,7 @@ class SceneVocabulary(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         # The same entries in every batch (each batch gets its own seeded order).
         self.assertEqual(*(sorted(composer_user(call.user_message)["vocabulary"].splitlines()) for call in calls))
-        self.assertEqual({call.diagnostic_stage for call in self.calls}, {"dataset_v2:scenes"}, "no extra LLM call")
+        self.assertEqual({call.diagnostic_stage for call in self.calls}, {"dataset:scenes"}, "no extra LLM call")
 
     def test_every_image_gets_its_own_optional_suggestions_so_the_whole_pack_spreads(self):
         packs = ["Camera & Composition/Camera-Angles", "Objects/Furniture", "Lighting/Dramatic"]
@@ -423,7 +423,7 @@ class SceneVocabulary(unittest.TestCase):
         user = composer_user(self.composer()[0].user_message)
         self.assertEqual({image["entry"] for image in user["images"]}, {"two people dancing close", "two people dancing apart"})
         self.assertNotIn("cooking", user["vocabulary"], "an entry that does not show the action is never offered")
-        self.assertFalse([call for call in self.calls if call.diagnostic_stage == "dataset_v2:entries"], "no model call")
+        self.assertFalse([call for call in self.calls if call.diagnostic_stage == "dataset:entries"], "no model call")
         self.calls.clear()
         self.write(self.brief("A couple", self.PAIR, amount=4), ["Actions & Poses/Test-Poses"],
                    catalog=self.slot_packs(["two people dancing close", "two people dancing apart",
@@ -476,7 +476,7 @@ class SceneVocabulary(unittest.TestCase):
         brief = self.brief("A knight", [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], amount=1)
         result = self.write(brief, ["Lighting/Dramatic"])
         prompts.write_prompts({"backend": "mock"}, self.request, brief, result["scenes"], progress=lambda _: None)
-        builder = [call for call in self.calls if call.diagnostic_stage != "dataset_v2:scenes"]
+        builder = [call for call in self.calls if call.diagnostic_stage != "dataset:scenes"]
         self.assertTrue(builder)
         for call in builder:
             self.assertNotIn("hard chiaroscuro", call.system_message + call.user_message)

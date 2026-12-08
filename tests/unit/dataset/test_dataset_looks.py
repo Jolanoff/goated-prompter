@@ -239,7 +239,7 @@ class DealtLooks(Harness):
                                    vocabulary=vocabulary)
 
     def generate(self, instruction):
-        if instruction.diagnostic_stage == "dataset_v2:scenes":
+        if instruction.diagnostic_stage == "dataset:scenes":
             # The first batch keeps the harness looks; asked again, each person wears their dealt look.
             self.calls.append(instruction)
             asked_again = len(self.composer()) > 1

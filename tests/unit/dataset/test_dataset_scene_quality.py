@@ -47,14 +47,14 @@ class Harness(unittest.TestCase):
 
     def generate(self, instruction):
         self.calls.append(instruction)
-        if instruction.diagnostic_stage == "dataset_v2:scenes":
+        if instruction.diagnostic_stage == "dataset:scenes":
             user = composer_user(instruction.user_message)
             return json.dumps({"scenes": [self.replies.pop(0) if self.replies else self.scene(f"room {row['image']}")
                                           for row in user["images"]]})
         return self.final.pop(0)
 
     def composer(self):
-        return [call for call in self.calls if call.diagnostic_stage == "dataset_v2:scenes"]
+        return [call for call in self.calls if call.diagnostic_stage == "dataset:scenes"]
 
 
 class SceneVariety(Harness):

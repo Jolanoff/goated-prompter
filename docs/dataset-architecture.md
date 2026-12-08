@@ -241,12 +241,12 @@ gender has give the people it leaves unstated that gender, and anyone who enters
 man (`shared/pick.py`). An adult set of two to four people is placed from
 `PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, what holds
 their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
-meet): one short call (`dataset_v2:placements`) picks the ones in which these people can do the idea's act, says who is
+meet): one short call (`dataset:placements`) picks the ones in which these people can do the idea's act, says who is
 who in each, and code deals them over the images, mirrored on every second one, with a camera side that shows their
 contacts, in place of the main person's position; without a usable answer the prompts place the people themselves. A
 group the idea gives no number for is sized to fit two to four people (`krea_group_sizes`, through
 `understanding.fit_group` as selected Actions & Poses packs size it), so it stays on this path. Each final prompt is
-then written in one call (`dataset_v2:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape
+then written in one call (`dataset:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape
 studied in real Krea 2 prompts: the capture and camera first, then the person (age, skin, hair, face, build), one
 physically complete position with each hand's job and the look back over the shoulder when the back is to the camera,
 the clothing and what is bare, the act as the camera sees it (concrete objects, what touches or enters what, named
@@ -265,7 +265,7 @@ reference prompts:
 ### Staging
 
 Staging (`scenes/staging.py`): with two or more people, invented scenes, no Actions & Poses entry dealt and an action
-the request does not lock, one short model call (`dataset_v2:staging`, after the cameras are dealt) asks for `VARIANTS`
+the request does not lock, one short model call (`dataset:staging`, after the cameras are dealt) asks for `VARIANTS`
 (6) different moments of exactly the request's act by exactly its people (a dip, a turn under the arm, passing a dish),
 each with the bodies placed for that moment, so moments differ in supports and limbs and never only in their names (a
 live dance set staged without moments kept every pair standing while its scenes wrote dips and spins). Under a strict
@@ -370,7 +370,7 @@ not locked and reports `locked_drift`.
 
 ## Scenes
 
-Scenes (`scenes/`): the scene writer (`dataset_v2:scenes`, one call per batch of up to ten images) receives the
+Scenes (`scenes/`): the scene writer (`dataset:scenes`, one call per batch of up to ten images) receives the
 USER REQUEST, the EXISTING APPROVED REQUIREMENTS (rules, Understanding, style, and the capture when the style is Realistic) and, only when packs are selected, a
 SELECTED VOCABULARY section: just the categories that have a selected pack, each with its Core instruction and the
 entries of those packs (merged per category and shuffled for every batch by a generator seeded with the run's seed),
@@ -572,7 +572,7 @@ happens, never what it is: an entry showing a different act does not fit.
 | Concern | Owner |
 | --- | --- |
 | API admission: understand, confirm | `goated_prompter/features/dataset/routes.py` |
-| Workflow execution (`dataset_understanding`, `dataset_v2_scenes`) | `goated_prompter/features/dataset/runner.py` (dispatched by `goated_prompter/workflow_runners.py`) |
+| Workflow execution (`dataset_understanding`, `dataset_generation`) | `goated_prompter/features/dataset/runner.py` (dispatched by `goated_prompter/workflow_runners.py`) |
 | Editable draft defaults and validation | `goated_prompter/features/dataset/draft.py`, saved by `goated_prompter/workflow_settings.py` |
 | Understanding brief | `understanding.py` |
 | Adults-only and safety checks on the request | `safety.py` |

@@ -1,6 +1,6 @@
 """The Dataset tab's saved draft: its fields, defaults and validation.
 
-Dataset V2 is the only Dataset pipeline, so the draft holds only what Understanding and a V2 run use. Drafts
+The draft holds only what Understanding and a generation run use. Drafts
 saved by the retired legacy pipeline may still carry its fields (a saved scene plan, results, the plan-first
 switch); they are dropped when the draft is read, and nothing on disk is rewritten until the next save.
 """

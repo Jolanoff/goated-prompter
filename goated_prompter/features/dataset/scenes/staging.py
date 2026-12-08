@@ -1,7 +1,7 @@
 """Staging: how the bodies of a cast of two or more are arranged, planned once per run and dealt to the images.
 
 Without a selected Actions & Poses pack the scene writer used to invent every arrangement while it wrote ten scenes at
-once, and that is where a small model misplaces people. Here one short model call (dataset_v2:staging) plans
+once, and that is where a small model misplaces people. Here one short model call (dataset:staging) plans
 VARIANTS different moments of the request's own act, each with the bodies placed for it: the moment in a few words
 (a dip, a turn under the arm, passing a dish), and for every person what holds their weight, the shape of their body
 in that moment (pose), their side and depth in the frame (side by side unless the moment needs depth), which way they
@@ -98,7 +98,7 @@ def staging_instruction(brief, errors=()):
         system += "\n\nYour previous answer broke these rules. Answer again correctly:\n- " + "\n- ".join(errors)
     per_variant = 30 + 120 * len(labels)
     return PromptInstruction(system_message=system, user_message=json.dumps(message, ensure_ascii=False, indent=1),
-                             model_family=brief.get("_family"), diagnostic_stage="dataset_v2:staging",
+                             model_family=brief.get("_family"), diagnostic_stage="dataset:staging",
                              max_tokens=per_variant * VARIANTS + 200, hard_max_tokens=per_variant * VARIANTS + 200,
                              stream_character_limit=(per_variant * VARIANTS + 200) * 4,
                              repetition_protected_terms=tuple(labels),
@@ -178,7 +178,7 @@ def staging_plan(session, brief, total, rng, *, checkpoint=lambda: None, progres
     """{slot: {"moment", "people"}} for every image, or {} when the call gives nothing usable (the writer then places
     the people itself). One retry with the problem named; cancellation and provider errors still end the run."""
     labels, errors = _labels(brief), []
-    recovery = GenerationRecovery("dataset_v2:staging", progress=progress)
+    recovery = GenerationRecovery("dataset:staging", progress=progress)
     progress("Planning how the people are arranged...")
     for _ in (1, 2):
         try:

@@ -305,8 +305,8 @@ class DealtPlaces(Harness):
         return scenes.write_scenes({"backend": "mock"}, self.request, self.brief, progress=lambda _: None)
 
     def generate(self, instruction):
-        self.assertNotEqual(instruction.diagnostic_stage, "dataset_v2:places", "no model call chooses a place")
-        if instruction.diagnostic_stage == "dataset_v2:scenes" and getattr(self, "dealt", False):
+        self.assertNotEqual(instruction.diagnostic_stage, "dataset:places", "no model call chooses a place")
+        if instruction.diagnostic_stage == "dataset:scenes" and getattr(self, "dealt", False):
             # The first batch builds every scene in a kitchen; asked again, each is built in its dealt place.
             self.calls.append(instruction)
             images = composer_user(instruction.user_message)["images"]

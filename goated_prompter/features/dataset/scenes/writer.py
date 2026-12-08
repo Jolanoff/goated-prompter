@@ -40,7 +40,7 @@ def _compose(session, brief, numbers, plan, inputs, earlier, checkpoint, progres
     extra = ("entry",) if entries else ()
     scenes, reasons, tries = {}, {number: [] for number in numbers}, {number: 0 for number in numbers}
     failed = {}
-    recovery = GenerationRecovery("dataset_v2:scenes", numbers, progress=progress)
+    recovery = GenerationRecovery("dataset:scenes", numbers, progress=progress)
     for round_ in range(1, ROUNDS + 1):
         todo = [number for number in numbers if number not in scenes and number not in failed]
         if not todo or recovery.exhausted:

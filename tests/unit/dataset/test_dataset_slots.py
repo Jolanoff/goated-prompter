@@ -1,4 +1,4 @@
-"""Dataset V2 slot identity: image N stays image N from its vocabulary to its final prompt. Scripted responses only."""
+"""Dataset slot identity: image N stays image N from its vocabulary to its final prompt. Scripted responses only."""
 
 from collections import defaultdict
 import json
@@ -51,10 +51,10 @@ class SlotIdentityTests(unittest.TestCase):
 
     def generate(self, instruction):
         self.calls.append(instruction)
-        stage, user = instruction.diagnostic_stage, composer_user(instruction.user_message) if instruction.diagnostic_stage == "dataset_v2:scenes" else None
+        stage, user = instruction.diagnostic_stage, composer_user(instruction.user_message) if instruction.diagnostic_stage == "dataset:scenes" else None
         if self.scripts[stage]:
             return self.scripts[stage].pop(0)
-        if stage == "dataset_v2:scenes":
+        if stage == "dataset:scenes":
             out = []
             for row in user["images"]:
                 number = row["image"]
@@ -76,7 +76,7 @@ class SlotIdentityTests(unittest.TestCase):
     def run_job(self, scenes_only=False):
         job = Job()
         with patch.object(runner, "create_backend", return_value=self.backend):
-            runner.run_dataset_v2_scenes(None, job, self.request, self.config, {"brief": self.brief, "scenes_only": scenes_only})
+            runner.run_dataset_generation(None, job, self.request, self.config, {"brief": self.brief, "scenes_only": scenes_only})
         return job
 
     def assert_slots(self, result, written, failed_stage=None):
@@ -186,7 +186,7 @@ class SlotIdentityTests(unittest.TestCase):
 
     def test_builder_input_is_the_scene_text_and_each_image_samples_with_its_own_seed(self):
         result = self.run_job().result
-        builder = [call for call in self.calls if not call.diagnostic_stage.startswith("dataset_v2:")]
+        builder = [call for call in self.calls if not call.diagnostic_stage.startswith("dataset:")]
         self.assertTrue(builder)
         for call in builder:
             self.assertNotIn('"slot"', call.user_message or "", "the Builder idea is the scene text, not the record")

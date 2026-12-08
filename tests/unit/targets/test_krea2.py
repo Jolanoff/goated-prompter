@@ -342,7 +342,7 @@ class KreaSetTests(unittest.TestCase):
 
     def test_a_krea_set_gets_its_scenes_without_a_scene_writer_and_one_call_per_final_prompt(self):
         written, calls = self.run_set(self.brief)
-        self.assertEqual([call.diagnostic_stage for call in calls], ["dataset_v2:krea"] * 6)
+        self.assertEqual([call.diagnostic_stage for call in calls], ["dataset:krea"] * 6)
         self.assertTrue(all(item["prompt"] == PARAGRAPH for item in written))
         message = json.loads(calls[0].user_message)
         self.assertEqual(message["idea"], "A reader reading a book")
@@ -399,13 +399,13 @@ class KreaSetTests(unittest.TestCase):
         backend, calls = MockBackend(), []
         def generate(instruction):
             calls.append(instruction)
-            return answer if instruction.diagnostic_stage == "dataset_v2:placements" else PARAGRAPH
+            return answer if instruction.diagnostic_stage == "dataset:placements" else PARAGRAPH
         enter_context(self, patch.object(backend, "generate", side_effect=generate))
         enter_context(self, patch.object(scenes, "create_backend", return_value=backend))
         enter_context(self, patch.object(prompts, "create_backend", return_value=backend))
         request = GoatedPrompterRequest(idea="reader", planning_mode="Direct")
         result = scenes.write_scenes({"backend": "mock"}, request, brief, progress=lambda _message: None)
-        self.assertEqual([call.diagnostic_stage for call in calls], ["dataset_v2:placements"])
+        self.assertEqual([call.diagnostic_stage for call in calls], ["dataset:placements"])
         self.assertTrue(calls[0].json_output and calls[0].json_schema)
         listed = json.loads(calls[0].user_message)["placements"]
         self.assertEqual({item["id"] for item in listed}, {entry["id"] for entry in offered}, "two-person placements")

@@ -102,7 +102,7 @@ class RebuildParityTests(unittest.TestCase):
         job.lock = Mock(__enter__=Mock(), __exit__=Mock(return_value=False))
         with patch.object(runner, "create_backend"), patch.object(runner, "write_scenes", return_value=result), \
                 patch.object(runner, "write_prompts", return_value=[]) as writer:
-            runner.run_dataset_v2_scenes(SimpleNamespace(), job, GoatedPrompterRequest(idea="reading"),
+            runner.run_dataset_generation(SimpleNamespace(), job, GoatedPrompterRequest(idea="reading"),
                 {"backend": "mock"}, {"brief": self.brief, "scenes_only": True})
         writer.assert_not_called()
 

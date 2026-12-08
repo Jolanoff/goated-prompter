@@ -576,6 +576,7 @@ def stage_calls(side):
     for row in side["cases"]:
         for call in row.get("calls") or ():
             stage = re.sub(r":(?:format_retry|retry)$", "", call.get("stage") or "final")
+            stage = re.sub(r"^dataset_v2:", "dataset:", stage)  # older code copies named the Dataset stages so
             entry = stages.setdefault(stage, {"calls": 0, "failed": 0, "tokens": 0})
             entry["calls"] += 1
             entry["failed"] += call.get("outcome") != "ok"

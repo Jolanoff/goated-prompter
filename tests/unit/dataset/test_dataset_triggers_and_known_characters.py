@@ -260,7 +260,7 @@ class KnownCharacterScenes(unittest.TestCase):
 
     def generate(self, instruction):
         self.calls.append(instruction)
-        if instruction.diagnostic_stage == "dataset_v2:scenes":
+        if instruction.diagnostic_stage == "dataset:scenes":
             rows = composer_user(instruction.user_message)["images"]
             return json.dumps({"scenes": [self.scene(row["image"]) for row in rows]})
         return "masterpiece, safe, 1boy, 1girl, street\n\nNaruto talks with a woman."

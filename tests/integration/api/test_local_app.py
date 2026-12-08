@@ -719,7 +719,7 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_checkpoint_cleanup_is_scoped_memory_only_and_preserves_saved_content(self):
         state = self.app[local.STATE]
         completed = local.Job()
-        completed.kind = "dataset_v2_scenes"
+        completed.kind = "dataset_generation"
         completed.deliver({"prompts": ["private checkpoint"]})
         completed.record_llm_activity({"type": "request", "messages": [{"content": "private request"}]})
         active = local.Job()

@@ -717,7 +717,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
             idea += f"\ncapture: {capture}"
         named = _requirements(brief, scene)
         problem = None
-        recovery = GenerationRecovery("dataset_v2:builder", [number], progress=progress)
+        recovery = GenerationRecovery("dataset:builder", [number], progress=progress)
         for _ in (1, 2):
             adult = ADULT_RULE if brief["path"] == "nsfw_character" else ""
             rules = "\n\n".join(part for part in (SCENE_RULES, _known_rule(brief), adult, named,
@@ -740,7 +740,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
             except PromptValidationError as error:
                 recovery.finish("failed")
                 results.append({"slot": number, "index": number, "prompt": "", "trigger_ok": False, "error": str(error),
-                                "stage": "dataset_v2:builder", "attempts": error.attempts})
+                                "stage": "dataset:builder", "attempts": error.attempts})
                 on_prompt(results[-1])
                 break
             meaning = meaning_problem(prompt, brief)
@@ -760,7 +760,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         recovery.finish("succeeded" if not problem else "failed")
         results.append({"slot": number, "index": number, "prompt": "" if problem else prompt, "trigger_ok": problem is None})
         if problem:
-            results[-1].update(error=problem, stage="dataset_v2:builder", attempts=recovery.attempts)
+            results[-1].update(error=problem, stage="dataset:builder", attempts=recovery.attempts)
         on_prompt(results[-1])
     return results
 

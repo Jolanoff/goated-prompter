@@ -1,4 +1,4 @@
-"""Dataset V2 content eligibility: adult content shows adults only, and never animals.
+"""Dataset content eligibility: adult content shows adults only, and never animals.
 
 The word lists below exist only to recognise adult requests so that the adults-only and no-animals checks apply to
 them; they are detection data, not content the app writes.

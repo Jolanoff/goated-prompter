@@ -1,4 +1,4 @@
-"""Dataset job execution: Understanding, then the confirmed V2 run (scenes, then final prompts)."""
+"""Dataset job execution: Understanding, then the confirmed generation run (scenes, then final prompts)."""
 
 from functools import partial
 
@@ -62,13 +62,13 @@ def prompt_result(result, prompts, stage):
             "prompt_summary": {"written": result["requested"] - len(missing), "missing": missing}}
 
 
-def run_dataset_v2_scenes(state, job, request, config, workflow):
+def run_dataset_generation(state, job, request, config, workflow):
     # Confirm runs scenes, then final prompts unless the owner chose scenes only.
     # Each scene is published as soon as it is written, then each final prompt as it is written.
     def publish(value, message):
         def apply():
             with job.lock:
-                job.result = {"ok": True, "kind": "dataset_v2_scenes", **value}
+                job.result = {"ok": True, "kind": "dataset_generation", **value}
                 job.record_event(message, "result")
         job.commit(apply)
     requested = workflow["brief"]["input"]["amount"]
@@ -85,7 +85,7 @@ def run_dataset_v2_scenes(state, job, request, config, workflow):
                  f"Final prompt for image {item['slot']} ({len(written)} of {len(result['scenes'])}) "
                  + ("failed; continuing with the remaining scenes." if item.get("error") else "is ready."))
     def finish(value):
-        job.commit(lambda: {"ok": True, "kind": "dataset_v2_scenes", **value}, finish=True, reason=incomplete(value))
+        job.commit(lambda: {"ok": True, "kind": "dataset_generation", **value}, finish=True, reason=incomplete(value))
     # One session held for the whole run: the scene steps and every Builder call share the loaded
     # model instead of each releasing it (a release with no other holder unloads the model).
     effective, _ = resolve_director_config(config, request)

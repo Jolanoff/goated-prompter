@@ -1,5 +1,5 @@
 """The one short call that picks, for an idea, the placements in which its people can do its act, says who is who
-in each and gives a gender to anyone the idea leaves unstated (dataset_v2:placements), with the genders code can read
+in each and gives a gender to anyone the idea leaves unstated (dataset:placements), with the genders code can read
 from the idea's own words."""
 
 import json
@@ -105,7 +105,7 @@ def placement_instruction(brief, labels, offered, total, errors=(), implied=None
     limit = (30 + 15 * len(labels)) * most + 20 * len(unstated) + 100
     settings = brief.get("settings") or {}
     return PromptInstruction(system_message=system, user_message=json.dumps(message, ensure_ascii=False, indent=1),
-                             model_family=brief.get("_family"), diagnostic_stage="dataset_v2:placements",
+                             model_family=brief.get("_family"), diagnostic_stage="dataset:placements",
                              max_tokens=limit, hard_max_tokens=limit, stream_character_limit=limit * 4,
                              repetition_protected_terms=tuple(labels),
                              temperature=creativity_temperature(settings.get("creativity") or "Balanced", scene=True),
@@ -144,7 +144,7 @@ def pick_placements(session, brief, labels, total, implied=None, *, checkpoint=l
     problem named; cancellation and provider errors still end the run."""
     implied = implied or {}
     offered = [entry for entry in PLACEMENTS if entry["people"] == len(labels)]
-    recovery, errors = GenerationRecovery("dataset_v2:placements", progress=progress), []
+    recovery, errors = GenerationRecovery("dataset:placements", progress=progress), []
     progress("Choosing how the people are placed...")
     for _ in (1, 2):
         try:

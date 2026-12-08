@@ -87,9 +87,9 @@ test("generation log supports incomplete and active state and excludes unrelated
 
 test("credential redaction preserves training triggers ending in token followed by prompt text", () => {
   const prompt = "duck_token: mock scene, access_token_duck on a pond";
-  const log = JSON.parse(datasetGenerationLog({ run: { jobId: "j", status: "done", result: v2Result({
+  const log = JSON.parse(datasetGenerationLog({ run: { jobId: "j", status: "done", result: generationResult({
     prompts: [{ slot: 1, prompt, trigger_ok: true }] }) } }));
-  assert.equal(log.v2_run.prompts[0].prompt, prompt);
+  assert.equal(log.generation.prompts[0].prompt, prompt);
 });
 
 test("generation log redacts signed URL queries, Basic authorization and private credentials", () => {
@@ -111,11 +111,11 @@ test("generation log preserves ordinary basic clothing and a literal token trigg
 
 test("diagnostic export omits raw content from private transport traces", () => {
   const context = { draft: { subject: "Approved premise" },
-    job: { kind: "dataset_v2_scenes", llm_trace: { private_content: true, stage: "dataset_v2:scenes", messages: [{ role: "system",
+    job: { kind: "dataset_generation", llm_trace: { private_content: true, stage: "dataset:scenes", messages: [{ role: "system",
       content: "SYNTHETIC_PRIVATE_RULE_LINE" }], output: "SYNTHETIC_PRIVATE_RULE_LINE", reasoning: "SYNTHETIC_PRIVATE_RULE_LINE",
       finish_reason: "SYNTHETIC_PRIVATE_RULE_LINE", parameters: { temperature: 0.7,
         response_format: { type: "json_schema", json_schema: { schema: { const: "SYNTHETIC_PRIVATE_RULE_LINE" } } } } },
-    partial_responses: [{ stage: "dataset_v2:scenes", partial_text: "SYNTHETIC_PRIVATE_RULE_LINE" }] } };
+    partial_responses: [{ stage: "dataset:scenes", partial_text: "SYNTHETIC_PRIVATE_RULE_LINE" }] } };
   const before = structuredClone(context);
   const json = datasetGenerationLog(context);
   assert.ok(!json.includes("SYNTHETIC_PRIVATE_RULE_LINE"));
@@ -125,8 +125,8 @@ test("diagnostic export omits raw content from private transport traces", () => 
   assert.deepEqual(context, before);
 });
 
-function v2Result(overrides = {}) {
-  return { ok: true, kind: "dataset_v2_scenes", stage: "done", complete: false, requested: 2, written: 1,
+function generationResult(overrides = {}) {
+  return { ok: true, kind: "dataset_generation", stage: "done", complete: false, requested: 2, written: 1,
     slots: [{ slot: 1, status: "written", input: "", concept: null, stage: null, reasons: [], tries: 1 },
       { slot: 2, status: "failed", input: "", concept: null, stage: "scene", reasons: ["answer was not JSON"], tries: 3 }],
     scenes: [{ slot: 1, actions: "two sailors greet at a harbour", camera: "low angle", lighting: "golden hour" }],
@@ -136,14 +136,14 @@ function v2Result(overrides = {}) {
     ...overrides };
 }
 
-test("generation log exports a V2 run: status, slots, scenes, prompts, failures and its vocabulary packs", () => {
+test("generation log exports a generation run: status, slots, scenes, prompts, failures and its vocabulary packs", () => {
   const selection = ["Spaces/Ports"];
-  const context = { job: { id: "job-v2", kind: "dataset_v2_scenes", status: "succeeded", result: v2Result(), events: [{ message: "done" }] },
-    run: { jobId: "job-v2", brief: { version: 11, summary: "Two sailors greet" }, vocabulary: selection, status: "done", result: v2Result(), error: "" } };
+  const context = { job: { id: "job-generation", kind: "dataset_generation", status: "succeeded", result: generationResult(), events: [{ message: "done" }] },
+    run: { jobId: "job-generation", brief: { version: 11, summary: "Two sailors greet" }, vocabulary: selection, status: "done", result: generationResult(), error: "" } };
   const before = structuredClone(context);
   const log = JSON.parse(datasetGenerationLog(context));
-  const run = log.v2_run;
-  assert.equal(run.job_id, "job-v2");
+  const run = log.generation;
+  assert.equal(run.job_id, "job-generation");
   assert.equal(run.status, "done");
   assert.equal(run.brief.summary, "Two sailors greet");
   assert.equal(run.scenes[0].camera, "low angle");
@@ -152,24 +152,24 @@ test("generation log exports a V2 run: status, slots, scenes, prompts, failures 
   assert.equal(run.slots[1].status, "failed");
   assert.deepEqual(run.vocabulary_selection, selection);
   assert.equal(run.vocabulary_used.selection.packs[0].name, "Ports");
-  assert.ok(log.v2_run.prompts[0].prompt.includes("harbour"), "entry names are never treated as secrets");
-  assert.equal(log.job.kind, "dataset_v2_scenes");
-  assert.equal("result" in log.job, false, "the V2 result is exported once, under v2_run");
+  assert.ok(log.generation.prompts[0].prompt.includes("harbour"), "entry names are never treated as secrets");
+  assert.equal(log.job.kind, "dataset_generation");
+  assert.equal("result" in log.job, false, "the generation result is exported once, under generation");
   assert.deepEqual(context, before);
 });
 
-test("a V2 job recovered without the tab's run state is still exported", () => {
-  const recovered = JSON.parse(datasetGenerationLog({ job: { id: "job-v2", kind: "dataset_v2_scenes", status: "failed",
-    error: "The vocabulary pack \"Spaces/Ports\" is not installed", result: v2Result({ stage: "scenes" }) } }));
-  assert.equal(recovered.v2_run.status, "failed");
-  assert.match(recovered.v2_run.error, /not installed/);
-  assert.equal(recovered.v2_run.vocabulary_used.selection.packs[0].name, "Ports");
-  assert.equal(recovered.v2_run.vocabulary_selection, null);
+test("a generation job recovered without the tab's run state is still exported", () => {
+  const recovered = JSON.parse(datasetGenerationLog({ job: { id: "job-generation", kind: "dataset_generation", status: "failed",
+    error: "The vocabulary pack \"Spaces/Ports\" is not installed", result: generationResult({ stage: "scenes" }) } }));
+  assert.equal(recovered.generation.status, "failed");
+  assert.match(recovered.generation.error, /not installed/);
+  assert.equal(recovered.generation.vocabulary_used.selection.packs[0].name, "Ports");
+  assert.equal(recovered.generation.vocabulary_selection, null);
 });
 
-test("V2 exports keep redaction: credentials in run errors, briefs and pack status never leak", () => {
+test("Generation exports keep redaction: credentials in run errors, briefs and pack status never leak", () => {
   const text = datasetGenerationLog({ run: { jobId: "j", status: "failed", error: "Authorization: Bearer run-secret-789",
     brief: { summary: "A harbour", api_key: "brief-secret", note: "https://user:pass@example.test/x?api_key=pack-secret" },
-    result: v2Result({ debug: "token=result-secret" }) } });
+    result: generationResult({ debug: "token=result-secret" }) } });
   for (const secret of ["run-secret-789", "brief-secret", "user:pass", "pack-secret"]) assert.ok(!text.includes(secret), secret);
 });

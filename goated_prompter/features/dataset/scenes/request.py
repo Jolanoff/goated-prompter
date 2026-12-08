@@ -246,7 +246,7 @@ def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", ent
                                                     placed and any(OBJECTS in image.get("needed", {}) for image in images),
                                                     any("staging" in image for image in images)),
                              user_message=compose_message(brief, images, earlier, vocabulary, entries_used),
-                             model_family=brief["_family"], diagnostic_stage="dataset_v2:scenes",
+                             model_family=brief["_family"], diagnostic_stage="dataset:scenes",
                              max_tokens=per_image * count, hard_max_tokens=per_image * count,
                              stream_character_limit=per_image * 4 * count,
                              repetition_protected_terms=tuple([*labels, *FIELDS, *SUBJECT_FIELDS, *ADULT_SUBJECT_FIELDS]),

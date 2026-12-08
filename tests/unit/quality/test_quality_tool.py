@@ -157,24 +157,24 @@ class Checks(unittest.TestCase):
 
     def test_model_calls_are_recorded_from_the_backends_events_and_counted(self):
         calls = []
-        for event in ({"type": "request", "stage": "dataset_v2:scenes", "messages": ["kept out"]},
+        for event in ({"type": "request", "stage": "dataset:scenes", "messages": ["kept out"]},
                       {"type": "response_delta", "text": "{"},
                       {"type": "response_complete", "finish_reason": "stop", "tokens": {"prompt": 900, "completion": 100}},
-                      {"type": "request", "stage": "dataset_v2:builder"}, {"type": "error", "message": "loop"},
-                      {"type": "request", "stage": "dataset_v2:builder"},
+                      {"type": "request", "stage": "dataset:builder"}, {"type": "error", "message": "loop"},
+                      {"type": "request", "stage": "dataset:builder"},
                       {"type": "response_complete", "finish_reason": "stop", "tokens": {"prompt": 400, "completion": 100}}):
             worker._record_call(calls, event)
-        self.assertEqual(calls, [{"stage": "dataset_v2:scenes", "outcome": "ok", "tokens": {"prompt": 900, "completion": 100}},
-                                 {"stage": "dataset_v2:builder", "outcome": "error"},
-                                 {"stage": "dataset_v2:builder", "outcome": "ok", "tokens": {"prompt": 400, "completion": 100}}])
+        self.assertEqual(calls, [{"stage": "dataset:scenes", "outcome": "ok", "tokens": {"prompt": 900, "completion": 100}},
+                                 {"stage": "dataset:builder", "outcome": "error"},
+                                 {"stage": "dataset:builder", "outcome": "ok", "tokens": {"prompt": 400, "completion": 100}}])
         row = dataset_row([scene("fair", "a hall"), scene("olive", "a pier")], ["One.", "Two."])
         row.update(calls=calls, log=['Image 2 is asked again: the entry "A reads" is already used by 2 images'])
         values = checks.case_checks(row)
         self.assertEqual((values["calls_per_image"], values["tokens_per_image"], values["failed_calls"],
                           values["entry_rejections"]), (1.5, 750, 1, 1))
         self.assertEqual(checks.stage_calls({"cases": [row]}),
-                         {"dataset_v2:builder": {"calls": 2, "failed": 1, "tokens": 500},
-                          "dataset_v2:scenes": {"calls": 1, "failed": 0, "tokens": 1000}})
+                         {"dataset:builder": {"calls": 2, "failed": 1, "tokens": 500},
+                          "dataset:scenes": {"calls": 1, "failed": 0, "tokens": 1000}})
         self.assertIsNone(checks.case_checks(dataset_row([scene("fair", "a hall")], ["One."]))["calls_per_image"],
                           "a run recorded before calls were kept")
 
@@ -499,11 +499,11 @@ class LivePipeline(unittest.TestCase):
 
     def generate(self, instruction):
         stage = instruction.diagnostic_stage
-        if stage == "dataset_v2:understanding":
+        if stage == "dataset:understanding":
             return json.dumps({"path": "character", "summary": "Two dancers rehearse.", "fixed": "", "randomized": "place",
                                "must": [], "avoid": [], "characters": [
                                    {"label": "dancer", "gender": "", "custom": "", "pronoun": "", "count": 2}]})
-        if stage == "dataset_v2:scenes":
+        if stage == "dataset:scenes":
             images = json.loads(instruction.user_message.rsplit("IMAGES:\n", 1)[1])["images"]
             person = {"skin": "fair", "build": "slim", "hair": "dark", "eyes": "brown", "expression": "calm"}
             return json.dumps({"scenes": [{"subjects": {"dancer 1": person, "dancer 2": person},
