@@ -69,13 +69,17 @@ CAMERA_PERSON = ("the camera: the image is seen through this person's eyes, so o
 AGES = tuple(range(20, 31))
 BUILDS = ("slim", "lean", "athletic", "toned", "slender", "stocky", "muscular", "soft", "petite",
           "broad-shouldered", "heavyset", "average")
-SAFE_CLOTHING = ("a casual outfit", "sportswear", "loungewear", "swimwear", "a smart outfit", "summer clothes",
-                 "a layered outfit", "streetwear")
+# How dressed a person is, never which garments: the writer dresses them in what this place and idea call for. Garment
+# kinds dealt here (swimwear, sportswear) landed in places they do not belong.
+SAFE_CLOTHING = ("a casual outfit", "a sporty outfit", "a relaxed, comfortable outfit", "a smart outfit",
+                 "a light summer outfit", "a layered outfit", "streetwear", "a dressy outfit")
 NOTHING = "wearing nothing at all"  # no colour to wear
-ADULT_CLOTHING = (NOTHING, "nothing but socks or stockings", "only a top, bare below the waist",
-                  "underwear pulled down around the thighs", "an open shirt or jacket over a bare body",
-                  "underwear pulled to one side", "a top pushed up to the chest, underwear on",
-                  "a full outfit pushed open or aside")
+# The adult states that leave the body bare below the waist. Someone whose body below the waist takes part in the act
+# wears one of these: a live set kept "underwear on" on a man being entered.
+BARE_BELOW = (NOTHING, "nothing but socks or stockings", "only a top, bare below the waist",
+              "underwear pulled down around the thighs", "an open shirt or jacket over a bare body",
+              "underwear pulled to one side")
+ADULT_CLOTHING = (*BARE_BELOW, "a top pushed up to the chest, underwear on", "a full outfit pushed open or aside")
 # A clothing state said for men: live writers put a man in the stockings of "socks or stockings".
 FOR_MEN = {"nothing but socks or stockings": "nothing but socks"}
 COLOURS = ("black", "white", "red", "navy", "pastel pink", "grey", "olive green", "burgundy", "sky blue", "beige",
@@ -92,9 +96,9 @@ LIGHTS = ("bright, even daylight", "harsh direct on-camera phone flash", "warm, 
 # Which part of the place the background shows: with a place the idea fixes, a live set named the same two things of
 # it behind all ten images. Only where, never what: a copy must read as the prompt's own words (a live writer copied
 # "in the far side of the place"), and listed examples were written as things of the place (a ceiling and branches in
-# a bathroom, a doorway on an open field).
+# a bathroom, a doorway on an open field), and "above them" was copied as it was (a tub "seen above them").
 BACKGROUNDS = ("close behind them", "at the far end, small in the distance", "on the ground around them",
-               "at one side of the frame", "beside them", "above them")
+               "at one side of the frame", "beside them")
 # Each person's natural skin detail: the references name one (tan lines, freckles, fine body hair, small blemishes)
 # where live sets gave only a skin colour.
 SKIN_DETAILS = ("freckles across the nose and shoulders", "faint tan lines", "fine light hair on the arms",
@@ -104,3 +108,15 @@ SKIN_DETAILS = ("freckles across the nose and shoulders", "faint tan lines", "fi
 EXPRESSIONS = ("a proud smile", "a shy look with flushed cheeks", "a playful grin", "a smug raised eyebrow",
                "a calm neutral gaze", "a soft inviting smile", "an open-mouthed laugh", "a sulky pout",
                "a focused look", "a teasing smirk", "parted lips and half-closed eyes", "a surprised look")
+# Adult sets: faces that belong to someone in the middle of the act. Dealt from the list above, live sets gave people
+# mid-act a calm neutral gaze, a surprised look or a sulky pout.
+ADULT_EXPRESSIONS = ("parted lips and half-closed eyes", "a flushed, open-mouthed look", "a teasing smirk",
+                     "a playful grin", "eyes closed and the head tipped back", "biting the lower lip",
+                     "a heavy-lidded gaze at the camera", "a soft smile and flushed cheeks",
+                     "brows drawn together and the mouth open", "a confident look straight at the camera",
+                     "a breathless laugh", "a shy smile with flushed cheeks")
+# A face whose mouth is part of the act shows what it feels with the eyes and brows alone.
+BUSY_MOUTH_EXPRESSIONS = ("eyes raised to the camera", "eyes half-closed", "eyes closed",
+                          "a heavy-lidded gaze at the camera", "brows raised and eyes on the camera",
+                          "eyes glancing up, brows drawn together", "flushed cheeks and half-closed eyes",
+                          "wide eyes looking up")

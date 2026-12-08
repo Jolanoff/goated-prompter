@@ -166,6 +166,24 @@ PLACEMENTS = (
                "raised and apart; hands on the armrests; face up toward B",
                "stands between A's legs on the right of the frame, facing A, entering A from the front; both hands "
                "holding A's thighs; face looking down at A"),
+    _placement("carried-from-behind", "one held up from behind by the other, the knees raised and apart",
+               ("front", "three-quarter"),
+               "is held up off the floor in the centre of the frame, back against B's chest, facing the camera, "
+               "knees raised and apart; arms reaching back around B's neck; face toward the camera",
+               "stands close behind A, facing the camera, holding A up with both arms under A's knees, entering A "
+               "from behind; face beside A's head, toward the camera"),
+    _placement("standing-one-leg-raised", "standing face to face, one with a leg raised and held by the other",
+               ("side", "three-quarter"),
+               "stands with the back against a wall on the left of the frame, facing B, one leg raised and held at "
+               "the knee by B; arms around B's neck; face close to B's face",
+               "stands facing A on the right of the frame, one hand holding A's raised knee, the other on A's waist, "
+               "entering A from the front; face close to A's face"),
+    _placement("head-over-edge-standing", "one lying back with the head over a bed's edge, the other standing at "
+               "that edge", ("side",),
+               "lies on the back across a bed along the bottom of the frame, head tipped back over the edge on the "
+               "left, chin up, mouth between B's legs; hands holding B's thighs",
+               "stands on the floor at the bed's edge on the left of the frame, by A's head, facing along A's body; "
+               "hands on A's chest; face looking down at A"),
     # three people
     _placement("lying-back-two-kneeling-sides", "one lying back, one kneeling upright at their head and one kneeling "
                "upright at their hips on the other side", ("three-quarter", "above"),
@@ -279,6 +297,30 @@ PLACEMENTS = (
                "A's thighs; face looking down at A",
                "stands close beside A on the left of the frame, facing A, hips at the height of A's face; one hand on "
                "A's head; face looking down at A"),
+    _placement("sitting-lap-third-standing-beside", "one sitting on a chair, a second astride their lap facing them, "
+               "the third standing beside", ("side", "three-quarter"),
+               "sits upright on a chair in the centre of the frame, back against the backrest, feet on the floor, "
+               "entering B from below; hands on B's hips; face turned toward C",
+               "sits astride A's lap facing A, knees on the seat on either side of A's thighs; arms around A's neck; "
+               "face close to A's face",
+               "stands close beside A on the right of the frame, facing A; one hand on B's back, the other on A's "
+               "shoulder; face toward the camera"),
+    _placement("sitting-lap-facing-away-one-kneeling-before", "one sitting on a chair, a second on their lap facing "
+               "the camera, the third kneeling in front of them", ("front", "three-quarter"),
+               "sits on a chair in the centre of the frame, farther from the camera, leaning back a little, feet on "
+               "the floor, entering B from below; hands on B's hips; face beside B's shoulder, toward the camera",
+               "sits on A's lap with the back against A's chest, facing the camera, knees apart, feet on the floor "
+               "outside A's feet; hands on A's knees; face toward the camera",
+               "kneels on the floor in front of B, nearer the camera, facing B, mouth between B's legs; hands on B's "
+               "thighs; eyes raised toward B"),
+    _placement("sitting-two-kneeling-at-the-knees", "one sitting on a chair, the other two kneeling on the floor at "
+               "their knees", ("front", "three-quarter"),
+               "sits upright on a chair in the centre of the frame, back against the backrest, knees apart, feet on "
+               "the floor; one hand on B's head, the other on C's shoulder; face looking down at B",
+               "kneels on the floor between A's knees on the left, nearer the camera, facing A, mouth between A's "
+               "legs; hands on A's thighs; eyes raised toward A",
+               "kneels on the floor beside A's right knee on the right of the frame, facing A, one hand between A's "
+               "legs; a hand on A's thigh; face toward the camera"),
     # four people
     _placement("one-lying-three-kneeling", "one lying back, one kneeling between the knees and two kneeling at the "
                "sides", ("three-quarter", "above"),
@@ -382,6 +424,16 @@ PLACEMENTS = (
                "A's head; face looking down at A",
                "stands close beside A on the right of the frame, facing A; one hand on A's chest; face toward the "
                "camera"),
+    _placement("sitting-lap-kneeling-before-standing-beside", "one sitting on a chair, a second on their lap facing "
+               "the camera, a third kneeling in front of them and a fourth standing beside", ("front", "three-quarter"),
+               "sits on a chair in the centre of the frame, farther from the camera, leaning back a little, feet on "
+               "the floor, entering B from below; hands on B's hips; face beside B's shoulder, toward the camera",
+               "sits on A's lap with the back against A's chest, facing the camera, knees apart, feet on the floor "
+               "outside A's feet, mouth between D's legs; hands on A's knees",
+               "kneels on the floor in front of B, nearer the camera, facing B, one hand between B's legs; a hand on "
+               "B's knee; face toward the camera",
+               "stands close beside A and B on the right of the frame, facing B, hips at the height of B's face; one "
+               "hand on B's head; face looking down at B"),
 )
 # Where one person's body meets another's in a placement text ("entering A from behind"): dealt apart from the
 # positions.

@@ -110,6 +110,32 @@ def several_parts_sex(text):
     return several[0] if len(several) == 1 and named == several else ""
 
 
+# Words that say a body part is a woman's or a man's, and words that put another owner or a place between an owner
+# word and a body part ("her mouth around his ...", "her hand on the ..."), so that part is not hers.
+_OWNERS = {"female": r"her|woman's|girl's|lady's", "male": r"his|man's|guy's"}
+_BETWEEN = (r"(?:(?!(?:his|her|their|the|a|an|of|and|or|around|into|in|on|onto|with|to|at|from|against|over|under)\b)"
+            r"[\w-]+,?\s+)")
+_OTHER = {"female": "male", "male": "female"}
+
+
+def other_genitals(text):
+    """Whether the text gives a woman genitals only men have, or a man genitals only women have ("her" or "woman's"
+    and up to four describing words before the other sex's part, _SEX_PARTS)."""
+    text = str(text or "").casefold()
+    return any(re.search(rf"\b(?:{_OWNERS[sex]})\s+{_BETWEEN}{{0,4}}(?:{_SEX_PARTS[_OTHER[sex]].pattern})", text)
+               for sex in _OWNERS)
+
+
+def asks_other_genitals(text):
+    """Whether a request itself gives someone the other sex's genitals: said as theirs (other_genitals), or a woman or
+    a man "with" one."""
+    text = str(text or "").casefold()
+    nouns = {"female": r"woman|women|girls?|lad(?:y|ies)|she", "male": r"man|men|guys?|he"}
+    return other_genitals(text) or any(
+        re.search(rf"\b(?:{nouns[sex]})\b[^.;]{{0,30}}\bwith\s+(?:(?:a|an|her|his)\s+)?{_BETWEEN}{{0,3}}"
+                  rf"(?:{_SEX_PARTS[_OTHER[sex]].pattern})", text) for sex in nouns)
+
+
 def private_part(text):
     """Whether the text names only a body part each person has one of (the anatomy explicit_text looks for)."""
     words = re.findall(r"[a-z]+", str(text or "").casefold())
@@ -117,7 +143,9 @@ def private_part(text):
 
 
 # Places that belong to children. A live adult set named a place near what its request named and was dealt a school's.
-_CHILD_PLACE = re.compile(r"\b(?:school\w*|classrooms?|kindergartens?|nurser(?:y|ies)|day ?cares?|playgrounds?)\b")
+# A student's room also reads young beside adult content (a live adult set was dealt a student bedroom).
+_CHILD_PLACE = re.compile(r"\b(?:school\w*|classrooms?|kindergartens?|nurser(?:y|ies)|day ?cares?|playgrounds?|"
+                          r"students?)\b")
 
 
 def child_place(text):

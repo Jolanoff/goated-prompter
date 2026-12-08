@@ -37,7 +37,7 @@ from ...prompt_library import pick_references
 from ...workflow_output import WorkflowFormatError, ideogram_json, normalize_workflow_output
 from ..vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
-from .safety import adult_text, explicit_text
+from .safety import adult_text, asks_other_genitals, explicit_text, other_genitals
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
 from .understanding import GENDER_PRONOUNS, is_human, stated_gender
 
@@ -629,6 +629,16 @@ def trigger_problem(prompt, brief):
 _UNIT = r"(?!\s*(?:m|cm|mm|km|ft|in|meters?|metres?|feet|foot|inch(?:es)?|yards?|steps?|%)\b)"
 
 
+def anatomy_problem(prompt, brief):
+    """A prompt that gives someone the genitals of the other gender when the request asked for nothing like it
+    (safety.other_genitals): a live writer surrounded by one gender's parts gave a woman them. One retry; the prompt is
+    kept after it, as for a leftover label."""
+    if other_genitals(prompt) and not asks_other_genitals(brief["input"]["request"]):
+        return ("The prompt gives a person genitals of the other gender. Every person's genitals are those of their own "
+                "gender, named by their everyday word.")
+    return None
+
+
 def label_problem(prompt, brief):
     """A numbered character label ("man 1", "woman_2") or the ordinal the writer saw for it ("the first man") left in
     the prompt, which should describe people by their look instead."""
@@ -781,7 +791,7 @@ def write_target_prompts(target, config, request, brief, scenes, *, checkpoint=l
                 except WorkflowFormatError as error:
                     prompt, problem = "", str(error)
                     continue
-                problem = label_problem(prompt, brief)
+                problem = label_problem(prompt, brief) or anatomy_problem(prompt, brief)
                 if not problem:
                     break
             prompt = place_triggers(prompt, brief) if prompt else ""

@@ -39,12 +39,12 @@ from ...prompting.creativity import creativity_temperature
 from ..shared.deal import HELD, bound_people, deal_placements
 from ..shared.pick import enterers, humans, implied_genders, pick_placements, placed_set
 from ..shared.placements import MOST_PEOPLE, VIEWS
-from .choices import (ADULT_CLOTHING, AGES, BACK_RESTING, BACKGROUNDS, BUILDS, CAMERA_PERSON, CAPTURE_FIXES,
-                      CAPTURES, COLOURS, DISTANCES, EXPRESSIONS, FACES_OUT, FACES_SEEN, FIRST_PERSON, FOR_MEN,
-                      FRAMINGS, FRONT_OF, HEIGHTS, LIGHTS, NOTHING, ONE_PERSON_CAPTURES, POSES, SAFE_CLOTHING, SIDES,
-                      SKIN_DETAILS)
-from .rules import (GROUP_FREE, GROUP_PLACED, GROUP_POSE, KREA_ADULT, KREA_GROUP, KREA_GROUP_WORDS, KREA_ONE,
-                    KREA_RULES, KREA_SAFE, KREA_TOKENS, KREA_WORDS)
+from .choices import (ADULT_CLOTHING, ADULT_EXPRESSIONS, AGES, BACK_RESTING, BACKGROUNDS, BARE_BELOW, BUILDS,
+                      BUSY_MOUTH_EXPRESSIONS, CAMERA_PERSON, CAPTURE_FIXES, CAPTURES, COLOURS, DISTANCES, EXPRESSIONS,
+                      FACES_OUT, FACES_SEEN, FIRST_PERSON, FOR_MEN, FRAMINGS, FRONT_OF, HEIGHTS, LIGHTS, NOTHING,
+                      ONE_PERSON_CAPTURES, POSES, SAFE_CLOTHING, SIDES, SKIN_DETAILS)
+from .rules import (GROUP_FIRST_PERSON, GROUP_FREE, GROUP_PLACED, GROUP_POSE, GROUP_THIRD_PERSON, KREA_ADULT,
+                    KREA_GROUP, KREA_GROUP_WORDS, KREA_ONE, KREA_RULES, KREA_SAFE, KREA_TOKENS, KREA_WORDS)
 
 KREA_TARGET = "Krea 2"
 LOOK_FIELDS = {word_stem(field): field for field in ("hair", "eyes", "skin")}  # a dealt look's parts by their last word
@@ -153,22 +153,28 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
     men = {label for label, gender in genders.items() if gender == "male"}
     placed = deal_placements(found, total, rng, men) if found else {}
     bound = bound_people(brief, labels)
-    clothing = ADULT_CLOTHING if brief["path"] == "nsfw_character" else SAFE_CLOTHING
+    adult = brief["path"] == "nsfw_character"
+    clothing = ADULT_CLOTHING if adult else SAFE_CLOTHING
     # With partners, the framing decides a first-person view; a mirror selfie or a first-person capture beside it
     # contradicted it in a live set.
     captures = CAPTURES if len(labels) == 1 else tuple(capture for capture in CAPTURES if capture not in ONE_PERSON_CAPTURES)
     picks = {name: _cycle(options, total, rng) for name, options in (
         ("capture", captures), ("height", HEIGHTS), ("side", SIDES), ("distance", DISTANCES), ("pose", POSES),
-        ("light", LIGHTS), ("expression", EXPRESSIONS), ("framing", FRAMINGS), ("background", BACKGROUNDS))}
+        ("light", LIGHTS), ("expression", ADULT_EXPRESSIONS if adult else EXPRESSIONS),
+        ("busy mouth", BUSY_MOUTH_EXPRESSIONS), ("framing", FRAMINGS), ("background", BACKGROUNDS))}
     # Each person's own: one cycle for all the people of a set, so the people of one image differ.
     own = {name: _cycle(options, total * len(labels), rng) for name, options in (
-        ("age", AGES), ("build", BUILDS), ("clothing", clothing), ("colour", COLOURS), ("skin detail", SKIN_DETAILS))}
+        ("age", AGES), ("build", BUILDS), ("clothing", clothing), ("bare clothing", BARE_BELOW), ("colour", COLOURS),
+        ("skin detail", SKIN_DETAILS))}
     scenes = {}
     for number in range(1, total + 1):
         pick = {name: values[number - 1] for name, values in picks.items()}
         if pick["pose"] in BACK_RESTING:
             pick["side"] = FRONT_OF.get(pick["side"], pick["side"])
         pick.update(CAPTURE_FIXES.get(pick["capture"], {}))
+        placing = placed.get(number)
+        if placing and labels[0] in placing["mouths"]:  # the main person's mouth is in the act: their eyes show it
+            pick["expression"] = pick["busy mouth"]
         camera = f"{pick['distance']} from {pick['height']}, {pick['side']}"
         place = (plan.get("places") or {}).get(number, "")
         people, subjects = {}, {}
@@ -177,6 +183,8 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
             look = ((plan.get("looks") or {}).get(number) or {}).get(label, "")
             if genders.get(label) == "female":  # looks are dealt before a gender is picked: a live "woman" had a beard
                 look = _FACIAL_HAIR.sub("", look)
+            if placing and label in placing["bare"] and mine["clothing"] not in BARE_BELOW:
+                mine["clothing"] = mine["bare clothing"]  # their body below the waist takes part in the act
             worn = FOR_MEN.get(mine["clothing"], mine["clothing"]) if label in men else mine["clothing"]
             people[label] = {"look": look, "age": f"{mine['age']} years old", "build": mine["build"],
                              "skin detail": mine["skin detail"],
@@ -200,7 +208,7 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
             shot.update(people[labels[0]])
         else:
             shot.update(framing=pick["framing"], people=people)
-        if (placing := placed.get(number)):
+        if placing:
             # The camera from a side that shows the placement's contacts: from behind, the faces turned to the camera
             # in most placements cannot be.
             view = placing["view"]
@@ -270,6 +278,8 @@ def krea_instruction(brief, scene, family, problem=None, seed=None):
     placed = "placement" in image
     system += "\n" + (KREA_GROUP.format(count=len(people), pose="" if placed else GROUP_POSE,
                                         placing=GROUP_PLACED if placed else GROUP_FREE) if group else KREA_ONE)
+    if group:
+        system += " " + (GROUP_FIRST_PERSON if image.get("framing") == FIRST_PERSON else GROUP_THIRD_PERSON)
     if (triggers := trigger_rule(brief)):
         system += "\n" + triggers
     if problem:

@@ -64,7 +64,8 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual(len({scene["krea"]["pose"] for scene in dealt.values()}), 6, "each pose once before any repeats")
         for options in (choices.CAPTURES, choices.CAPTURES.values(), choices.HEIGHTS, choices.SIDES, choices.DISTANCES, choices.POSES,
                         choices.LIGHTS, choices.EXPRESSIONS, choices.FRAMINGS, choices.BUILDS, choices.SAFE_CLOTHING,
-                        choices.ADULT_CLOTHING, choices.COLOURS, choices.SKIN_DETAILS, choices.BACKGROUNDS, (choices.CAMERA_PERSON,)):
+                        choices.ADULT_CLOTHING, choices.COLOURS, choices.SKIN_DETAILS, choices.BACKGROUNDS, (choices.CAMERA_PERSON,),
+                        choices.ADULT_EXPRESSIONS, choices.BUSY_MOUTH_EXPRESSIONS):
             self.assertFalse(any(explicit_text(text) or adult_text(text) for text in options))
         first = dealt[1]
         self.assertEqual(first["krea"]["finish"], choices.CAPTURES[first["krea"]["capture"]], "each photo its own finish")
@@ -77,8 +78,9 @@ class KreaSetTests(unittest.TestCase):
     def test_an_adult_set_never_takes_place_where_children_belong(self):
         from goated_prompter.features.dataset.safety import child_place
         self.assertEqual([child_place(text) for text in ("a school restroom", "an empty classroom", "a playground",
-                                                         "a hotel bathroom", "a soccer field", "an office")],
-                         [True, True, True, False, False, False])
+                                                         "a student bedroom", "a hotel bathroom", "a soccer field",
+                                                         "an office")],
+                         [True, True, True, True, False, False, False])
 
     def test_dealt_choices_that_cannot_go_together_are_never_dealt_together(self):
         adult = {**self.brief, "path": "nsfw_character",
@@ -220,6 +222,32 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual(people["reader"]["look"], "short grey hair with brown eyes and fair skin")
         self.assertEqual(people["guest"]["look"], "long red hair and tan skin", "a partner without eye colour")
 
+    def test_clothing_uncovers_who_takes_part_and_expressions_fit_the_act(self):
+        brief = self.adult_pair()
+        answer = json.dumps({"placements": [{"id": key, "A": "reader", "B": "guest"} for key in (
+            "kneeling-close-before-standing", "all-fours-kneeling-behind", "astride-upright")]})
+        backend = MockBackend()
+        enter_context(self, patch.object(backend, "generate", return_value=answer))
+        with backend.generation_session() as session:
+            dealt = krea.krea_scenes(session, brief, {}, 30, random.Random(6), progress=lambda _message: None)
+        for scene in dealt.values():
+            image = scene["krea"]
+            bare = {label for meeting in image["meetings"] for label in image["people"]
+                    if meeting.startswith(f"{label} entering") or f"entering {label} " in meeting
+                    or meeting.endswith(f"{label}'s legs")}
+            self.assertTrue(bare)
+            for label in bare:
+                worn = image["people"][label]["clothing"].split(", mostly")[0]
+                self.assertIn(worn, [*choices.BARE_BELOW, *choices.FOR_MEN.values()], (label, image["meetings"]))
+            mouth_busy = any(meeting.startswith("reader's mouth") or meeting.endswith("reader's mouth")
+                             for meeting in image["meetings"])
+            self.assertIn(image["expression"],
+                          choices.BUSY_MOUTH_EXPRESSIONS if mouth_busy else choices.ADULT_EXPRESSIONS)
+        safe = krea.krea_scenes(None, self.brief, {}, 6, random.Random(3))
+        self.assertTrue(all(scene["krea"]["expression"] in choices.EXPRESSIONS for scene in safe.values()))
+        self.assertIn("garments a person would wear in this place", krea.krea_instruction(
+            self.brief, safe[1], "gemma").system_message)
+
     def test_the_things_the_idea_names_go_to_every_image(self):
         brief = {**self.brief, "kept_words": {"objects": "a lamp; a teacup"}}
         scene = krea.krea_scenes(None, brief, {}, 1, random.Random(1))[1]
@@ -237,6 +265,10 @@ class KreaSetTests(unittest.TestCase):
             self.assertEqual(scene["camera"], scene["krea"]["camera"])
         instruction = krea.krea_instruction(self.pair, seen[0], "gemma")
         self.assertIn("never I, me or my", instruction.system_message)
+        other = next(scene for scene in dealt.values() if scene["krea"]["framing"] != krea.FIRST_PERSON)
+        # Given to every group image, the first-person rule made live writers open other framings with a point of view.
+        self.assertNotIn("never I, me or my", krea.krea_instruction(self.pair, other, "gemma").system_message)
+        self.assertIn("never write a point of view", krea.krea_instruction(self.pair, other, "gemma").system_message)
 
     def test_several_of_a_part_only_one_sex_has_give_the_unstated_people_that_sex(self):
         # A live pick made the partners of such an idea the other sex. Neutral words stand in for the anatomy.
@@ -281,6 +313,33 @@ class KreaSetTests(unittest.TestCase):
                                           progress=lambda _message: None)
         return written, calls
 
+    def test_a_prompt_giving_someone_the_other_genders_genitals_is_written_again_unless_the_idea_asks(self):
+        # A live writer surrounded by one gender's parts gave a woman them. Neutral words stand in for the anatomy.
+        from goated_prompter.features.dataset import safety
+        enter_context(self, patch.object(safety, "_SEX_PARTS", {"male": re.compile(r"\bcups?\b"),
+                                                                "female": re.compile(r"\bplates?\b")}))
+        self.assertEqual([safety.other_genitals(text) for text in (
+            "her large, blue cup", "the woman's cup", "his small plate", "her hand around his cup",
+            "her mouth on the man's cup", "her plate", "he holds her cup")], [True, True, True, False, False, False, True])
+        self.assertEqual([safety.asks_other_genitals(text) for text in (
+            "a woman with a cup", "her cup in his hand", "a woman reading with friends", "a man given cups")],
+                         [True, True, False, False])
+        backend, calls = MockBackend(), []
+        answers = iter(["A reader with her blue cup on the lap.", PARAGRAPH])
+        def generate(instruction):
+            calls.append(instruction)
+            return next(answers)
+        scene = krea.krea_scenes(None, self.brief, {}, 1, random.Random(1))[1]
+        enter_context(self, patch.object(backend, "generate", side_effect=generate))
+        enter_context(self, patch.object(prompts, "create_backend", return_value=backend))
+        request = GoatedPrompterRequest(idea="reader", planning_mode="Direct")
+        written = prompts.write_target_prompts(krea2.KREA2, {"backend": "mock"}, request, self.brief, [scene],
+                                               progress=lambda _message: None)
+        self.assertEqual((len(calls), written[0]["prompt"]), (2, PARAGRAPH))
+        self.assertIn("genitals of the other gender", calls[1].system_message)
+        asked = {**self.brief, "input": {**self.brief["input"], "request": "a woman with a cup"}}
+        self.assertIsNone(prompts.anatomy_problem("A reader with her blue cup on the lap.", asked))
+
     def test_a_krea_set_gets_its_scenes_without_a_scene_writer_and_one_call_per_final_prompt(self):
         written, calls = self.run_set(self.brief)
         self.assertEqual([call.diagnostic_stage for call in calls], ["dataset_v2:krea"] * 6)
@@ -289,8 +348,8 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual(message["idea"], "A reader reading a book")
         self.assertEqual(set(message["image"]), {"capture", "finish", "camera", "pose", "light", "expression", "place",
                                                  "background", "look", "age", "build", "skin detail", "clothing"})
-        self.assertEqual(len({json.loads(call.user_message)["image"]["background"] for call in calls}), 6,
-                         "each part of the place once before any repeats")
+        self.assertEqual(len({json.loads(call.user_message)["image"]["background"] for call in calls}),
+                         len(choices.BACKGROUNDS), "each part of the place once before any repeats")
         self.assertIn('"finish"', calls[0].system_message)
         self.assertNotIn("people", message["understood"], "one person is described in the idea's own words")
         self.assertIn("not adult content", calls[0].system_message)

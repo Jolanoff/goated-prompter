@@ -71,7 +71,30 @@ class PlacementTests(unittest.TestCase):
                          "the one beneath acts")
         trio = {"A": "reader", "B": "guest", "C": "host"}
         self.assertEqual(deal("kneeling-between-two-standing", trio, {"guest", "host"})["meetings"],
-                         ["guest entering reader's mouth", "reader holding host in one hand"])
+                         ["guest entering reader's mouth", "reader's hand wrapped around host's genitals"])
+
+    def test_a_dealt_placement_says_whose_body_below_the_waist_and_whose_mouth_the_act_uses(self):
+        # A live set kept "underwear on" on someone being entered and gave a busy mouth a grin.
+        by_id = {entry["id"]: entry for entry in placements.PLACEMENTS}
+        deal = lambda key, cast: dealing.deal_placements([(by_id[key], cast)], 1, random.Random(0))[1]
+        pair, trio = {"A": "reader", "B": "guest"}, {"A": "reader", "B": "guest", "C": "host"}
+        self.assertEqual({key: (deal(key, pair)["bare"], deal(key, pair)["mouths"]) for key in (
+            "kneeling-close-before-standing", "astride-upright", "all-fours-kneeling-behind")},
+                         {"kneeling-close-before-standing": (["reader"], ["guest"]),
+                          "astride-upright": (["guest", "reader"], []),
+                          "all-fours-kneeling-behind": (["guest", "reader"], [])})
+        knees = deal("sitting-two-kneeling-at-the-knees", trio)
+        self.assertEqual((knees["bare"], knees["mouths"]), (["reader"], ["guest"]), "a hand uses no body of its owner's")
+
+    def test_seated_and_held_ideas_have_several_placements_to_spread_over(self):
+        # A live chair set of three found three seated placements, every one an act of the mouth, and repeated them.
+        seated = lambda size: [entry for entry in placements.PLACEMENTS
+                               if entry["people"] == size and "chair" in entry["A"]]
+        self.assertGreaterEqual(len(seated(3)), 6)
+        self.assertGreaterEqual(len(seated(2)), 4)
+        kinds = {tuple(sorted(dealing.deal_placements([(entry, {"A": "a", "B": "b", "C": "c"})], 1, random.Random(0))[1]
+                              ["mouths"])) for entry in seated(3)}
+        self.assertIn((), kinds, "a seated placement whose act uses no mouth")
 
     def test_an_answer_keeps_offered_placements_each_once_with_every_person_given_a_letter(self):
         offered = [entry for entry in placements.PLACEMENTS if entry["people"] == 2]

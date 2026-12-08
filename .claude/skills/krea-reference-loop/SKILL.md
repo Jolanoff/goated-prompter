@@ -98,3 +98,10 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 - Asked the pick model three times to read genders from the idea's words: it ignored the rule each time. Check: what
   code can read (several of a part only one sex has; who enters someone in the chosen placements) is decided in code.
   The owner's rule: genders the idea leaves open are low priority; the idea can state them.
+- Explained a meeting's wording in rule text ("someone holding another in one hand has that hand wrapped around ..."):
+  the writer mixed that hand up with other hands and gave a woman male genitals. Check: fix a meeting by its own
+  dealt words (deal._meeting), never by a sentence about it in the rules; an anatomy slip the rules cannot stop gets a
+  code check with one retry (prompts.anatomy_problem), which lets through what the request itself asks for.
+- Dealt clothing and expressions without the act: "underwear on" on someone being entered, a calm gaze mid-act, a grin
+  on a busy mouth. Check: deal_placements says whose body below the waist and whose mouth the act uses; clothing and
+  expression are dealt from it.

@@ -15,15 +15,16 @@ Write one paragraph of plain sentences, in this order:
 1. The first sentence: it opens with the image's kind of photo in its own words, then the camera's distance, height
 and side on the person, and the place with its light.
 2. The person: their age as a number of years, then skin (its colour and its skin detail), hair (length, texture,
-style and colour), face (brows, eyes, lips, and makeup when they wear any), build and the body parts this image shows,
-and marks such as piercings, tattoos, nails or jewellery when they have any.
+style and colour), face (the shape and colour of the brows, eyes and lips, and makeup when they wear any), build and
+the body parts this image shows, and marks such as piercings, tattoos, nails or jewellery when they have any.
 3. The pose as one physical moment: what holds the weight, how the body bends, where each hand is and what it does
 (for someone whose "held" says they are bound, what binds them and where), and where the eyes look, with the
 expression. When the person's back is turned to the camera, they look back over
 the shoulder at the camera so the face is seen. Every body part is written with its owner's possessive (his, her,
 their), never with "a" or "the": an unowned body part is drawn on nobody or on someone else.
-4. The clothing as the choice gives it: each garment's kind, colour and material and how it is worn, and what is
-bare.
+4. The clothing as the choice gives it (how much is worn, what is open, pulled aside or bare, and its colour), in
+garments a person would wear in this place for this idea: each garment's kind, colour and material and how it is worn,
+and what is bare.
 5. The act as the camera sees it: what each hand, body part or object touches, holds or enters, and where it is in
 the frame, named plainly in everyday words. Each of "the idea's things" is in the image, where the act puts it. A general word in the idea becomes one concrete thing (which object,
 what it looks like, where it is). Never repeat the idea's own sentence: show what it means.
@@ -36,10 +37,11 @@ the frame, and say what is there instead of what is not. No quality tags, lists,
 the person by a label from the message: describe them.
 {content}"""
 KREA_ADULT = ("This is an adult image set: name the act and the bodies plainly, in the everyday words the idea uses. "
-              "Never soften, hint, moralize or use clinical terms. Whenever the pose and camera show a person's "
-              "genitals, they get their own short description by their everyday name: a plain adjective for how big "
-              "they are, their state, a colour that follows that person's own skin tone, and where they are in the "
-              "frame. A vague place word stands in for them nowhere. Name each body part once, by one everyday word.")
+              "Never soften, hint, moralize or use clinical terms. Whenever the pose, the camera and the clothing show "
+              "a person's genitals, they get their own short description by their everyday name: a plain adjective "
+              "for how big they are, their state, a colour that follows that person's own skin tone, and where they "
+              "are in the frame; what clothing still covers is not described. A vague place word stands in for them "
+              "nowhere. Name each body part once, by one everyday word.")
 KREA_SAFE = "This image is not adult content: no nudity and nothing explicit."  # as scenes/texts.SFW_RULE
 KREA_ONE = ("The image shows exactly one person and nobody else is in the frame: every body part in it is theirs and "
             "attached to their body, and a body part the idea names is this person's own, shown on them. Their whole "
@@ -52,18 +54,22 @@ KREA_GROUP = ("The image shows exactly {count} people, the ones under \"people\"
               "says, each in one short sentence of their own with only what the frame shows of them: their age when "
               "the message gives one, skin and hair when their head is in the frame, their build, where they are and "
               "what holds their weight, and their clothing. Someone under \"people\" without a gender gets one in this image that fits the idea and what "
-              "they do in it (whoever enters someone is a man), and every part of their body matches it. Every person "
+              "they do in it (whoever enters someone is a man), and every part of their body matches it. Every "
+              "person's whole body, between the legs too, is the body of their gender. Every person "
               "does their part of "
               "the idea's act in this moment: say what each one does, to whom and with which body part, plainly. "
               "{placing} every contact between "
               "them with its owner: whose hand, mouth or body touches, holds or enters whose, and where in the frame. "
               "The labels under \"people\" only tell the people apart: never write them. Tell the people apart in the "
               "prompt by their look (hair, skin, build), never by order or number (first, second, other, the "
-              "older). With a first-person framing, the person whose \"in view\" says they are the camera is the "
-              "viewer: after the kind of photo, the first sentence says it is their point of view, named by their "
-              "gender (a man's or a woman's point of view, never I, me or my); every other person is seen from "
-              "the viewer's eyes, and the viewer appears only as that note allows, at the frame's edge, with no "
-              "face, hair or age.")
+              "older).")
+# Only for an image whose framing is a first-person view: given to every group image, live writers opened images of
+# other framings "from a man's point of view" too.
+GROUP_FIRST_PERSON = ("The person whose \"in view\" says they are the camera is the viewer: after the kind of photo, "
+                      "the first sentence says it is their point of view, named by their gender (a man's or a woman's "
+                      "point of view, never I, me or my); every other person is seen from the viewer's eyes, and the "
+                      "viewer appears only as that note allows, at the frame's edge, with no face, hair or age.")
+GROUP_THIRD_PERSON = "The camera is nobody's eyes: never write a point of view."
 GROUP_POSE = ", and the pose is theirs"
 GROUP_FREE = ("Say where each person is (left, right, in front, behind, beneath, above) and what holds each one's "
               "weight, placed so the act is physically possible from where each one is, and")
