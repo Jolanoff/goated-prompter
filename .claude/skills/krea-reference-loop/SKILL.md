@@ -1,13 +1,15 @@
 ---
 name: krea-reference-loop
-description: Use when the owner gives new Krea 2 reference prompts (pasted in chat or in quality-artifacts/tasks/krea-reference/prompts.md) or asks to improve Dataset's Krea 2 prompts from references. Screens the references, updates the analysis, measures the gap, runs the owner's ideas and improves goated_prompter/features/dataset/krea.py round by round until the prompts match or the owner says stop.
+description: Use when the owner gives new Krea 2 reference prompts (pasted in chat or in quality-artifacts/tasks/krea-reference/prompts.md) or asks to improve Dataset's Krea 2 prompts from references. Screens the references, updates the analysis, measures the gap, runs the owner's ideas and improves the Krea 2 target folder goated_prompter/targets/krea2/ round by round until the prompts match or the owner says stop.
 ---
 
 # Krea reference loop
 
-Dataset writes Krea 2 prompts through one module, `goated_prompter/features/dataset/krea.py`: code deals each
-image's choices (kind of photo, camera, position, light, expression, framing of partners, each person's age, build and
-clothing) and one call per image writes the prompt under `KREA_RULES`. This loop improves that module from the owner's
+Dataset writes Krea 2 prompts through the Krea 2 target folder, `goated_prompter/targets/krea2/`: code deals each
+image's choices (`choices.py`: kind of photo and its finish, camera, position, light, expression, framing of partners,
+background, each person's age, build, skin detail and clothing; `dataset.py` deals them) and one call per image writes
+the prompt under `rules.py`'s `KREA_RULES`. Two to four people of an adult set are placed from the whole-body
+placements shared by every target (`goated_prompter/targets/shared/`). This loop improves that folder from the owner's
 reference prompts. Read `AGENTS.md` and the project workflow skill first; their boundaries hold.
 
 ## Files
@@ -18,8 +20,9 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 | `quality-artifacts/tasks/krea-reference/ledger.md` | no | What arrived when, how many, which were screened out and why. |
 | `quality-artifacts/tasks/krea-reference/analysis-solo.md`, `analysis-group.md` | no | What the good references do: shape, order, framing, contacts. |
 | `quality-artifacts/tasks/krea-reference/lessons.md` | no | Every change tried: the run folder, the verdict, what reading the prompts found. Read it before changing anything. |
-| `goated_prompter/features/dataset/krea.py` | yes | The one Krea 2 module (owner's rule: one module per model). |
-| `tests/unit/dataset/test_dataset_krea.py` | yes | Its scripted tests. |
+| `goated_prompter/targets/krea2/` | yes | The Krea 2 target (owner's rule: one folder per model): `choices.py`, `rules.py`, `dataset.py`. |
+| `goated_prompter/targets/shared/` | yes | Placements, their pick call and dealing, shared by every target. |
+| `tests/unit/targets/test_krea2.py`, `test_placements.py` | yes | Their scripted tests. |
 | `tests/eval/krea_references.py` | yes | Shape comparison of references and runs (no model). |
 
 ## A round
@@ -37,8 +40,9 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
    with `QUALITY_NO_PAUSE=1`.
 5. **Read every prompt** of both sides against the references, then give the owner a short status: what is better,
    what is worse, the next fix.
-6. **Change only `krea.py`** (and its tests): general behaviour, never a fix for one idea or one word. Scan the diff
-   with the app's own filter (`safety.adult_text`, `safety.explicit_text`) for wording in code; run
+6. **Change only `targets/krea2/`** (and `targets/shared/` for placements, with their tests): general behaviour, never
+   a fix for one idea or one word. Scan the diff with the app's own filter (`safety.adult_text`,
+   `safety.explicit_text`) for wording in code; run `python -m unittest discover -s tests/unit/targets -t .` and
    `python -m unittest discover -s tests/unit/dataset -t .`.
 7. **Repeat** until the verdict is Better and reading agrees on at least two different ideas on the same code, or the
    owner says stop. Never call a change better without a Better verdict (`AGENTS.md`).

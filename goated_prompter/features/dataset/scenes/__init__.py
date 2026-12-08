@@ -40,11 +40,12 @@ Cameras (camera.py): every image is dealt one whole camera (shot, angle and view
 shape and what the request asks to show, keeping the request's own camera words; a known character's frame is the
 dealt shot's. The user's own Camera & Composition packs stay suggestions instead.
 
-Krea 2 sets (krea.py): with Krea 2 as the target, one to four humans none of whom is a known character and no
-Actions & Poses entry, code deals every image the kind of photo, the camera, a position, the light, an expression and
-how the partners are framed, and each person an age, build and clothing, beside its place and looks (an adult set of two
-or more also a whole-body placement picked for its act in one short call); no scene writer runs, and each final prompt
-is written straight from the idea (krea.write_krea_prompts).
+Target models with a Dataset path of their own (goated_prompter/targets/, found by targets.dataset_target_for): Krea 2
+sets of one to four humans none of whom is a known character and no Actions & Poses entry are dealt by
+targets/krea2/dataset.py: every image the kind of photo, the camera, a position, the light, an expression and how the
+partners are framed, and each person an age, build and clothing, beside its place and looks (an adult set of two or
+more also a whole-body placement picked for its act in one short call); no scene writer runs, and each final prompt is
+written straight from the idea (prompts.write_target_prompts).
 
 Staging (staging.py): with two or more people and no Actions & Poses entry, one short model call plans VARIANTS
 moments of the request's act, each with its bodies (each person's support, side and depth in the frame, facing and
@@ -101,7 +102,7 @@ from .policies import plan_vocabulary
 from .request import _system, compose_instruction, compose_message, known_labels, slot_inputs, subject_fields, trigger_notes, varied_labels
 from .settings import (ACTIONS_CATEGORY, BATCH, EARLIER, KNOWN_SUBJECT_FIELDS, ROUNDS, SECTIONS, SUBJECT_FIELDS,
                        VOCABULARY_SAMPLE)
-from ..krea import krea_applies, krea_scenes
+from ....targets import dataset_target_for
 from .slots import only_fillable
 from .staging import staging_applies, staging_plan
 from .texts import COMPOSE_SYSTEM, ENTRY_RULE, GUIDED_RULE, NO_PEOPLE_RULE, NSFW_RULE, SFW_RULE, VOCABULARY_RULES
@@ -136,9 +137,10 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     with closing(embeddings) if embeddings else nullcontext(), create_backend(effective).generation_session() as session:
         # Every image's vocabulary, category by category (policies.py: no model call).
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
-        # Krea 2 sets of one to four people: every image's shot dealt by code, no scene writer (krea.py).
-        if krea_applies(brief, plan, guided):
-            scenes = krea_scenes(session, brief, plan, total, rng, checkpoint=checkpoint, progress=progress)
+        # A target with its own Dataset path (Krea 2 sets of one to four people): every image's shot dealt by code, no
+        # scene writer (goated_prompter/targets/).
+        if (target := dataset_target_for(brief, plan, guided)):
+            scenes = target.deal(session, brief, plan, total, rng, checkpoint=checkpoint, progress=progress)
             for number, scene in scenes.items():
                 on_slot("description", number, scene)
         # Two or more people with no Actions & Poses entry: one short call plans their arrangements (staging.py).

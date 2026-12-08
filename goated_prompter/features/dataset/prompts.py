@@ -16,6 +16,9 @@ own words: code rejects a prompt that copies a note of COPY_WORDS or more words,
 the note gives (meaning_problem). A known character (brief version 12) is named, never described. Code also checks
 that no numbered character label ("man 1", "woman2") is left in the prompt. After the one retry a label or copied
 wording is kept; a lost number fails the image.
+
+A set dealt by a target model's own Dataset path (goated_prompter/targets/) is written by write_target_prompts
+instead: one call per image with that target's writing request, the same label check and trigger placement.
 """
 
 from dataclasses import replace
@@ -24,13 +27,14 @@ import random
 import re
 
 from ..builder.service import GoatedPrompterService, PromptValidationError
+from ...backends.factory import create_backend
 from ...backends.recovery import GenerationRecovery, RunawayRecoveryError
 from ...contracts import effective_model_family
 from ...director_profiles import resolve_director_config
 from ...options.targets import canonical_target
 from ...output_repetition import anima_tag_key
 from ...prompt_library import pick_references
-from ...workflow_output import ideogram_json
+from ...workflow_output import WorkflowFormatError, ideogram_json, normalize_workflow_output
 from ..vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
 from .safety import adult_text, explicit_text
@@ -748,4 +752,45 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         if problem:
             results[-1].update(error=problem, stage="dataset_v2:builder", attempts=recovery.attempts)
         on_prompt(results[-1])
+    return results
+
+
+def write_target_prompts(target, config, request, brief, scenes, *, checkpoint=lambda: None,
+                         progress=print, on_prompt=lambda item: None):
+    """One prompt per scene dealt by a target model's own Dataset path (targets.dataset_target_of), each written in
+    one call (target.instruction), with the user's triggers placed by code as for every Dataset prompt. Items as
+    write_prompts returns them."""
+    effective, profile = resolve_director_config(config, request)
+    family = effective_model_family(request, profile, effective)
+    results = []
+    with create_backend(effective).generation_session() as session:
+        for position, scene in enumerate(scenes, 1):
+            number = scene_slot(scene, position)
+            progress(f"Writing final prompt {position} of {len(scenes)} (image {number})...")
+            recovery = GenerationRecovery(target.stage, [number], progress=progress)
+            prompt, problem = "", None
+            for _ in (1, 2):
+                instruction = target.instruction(brief, scene, family, problem,
+                                                 image_seed(brief["input"].get("seed"), number))
+                try:
+                    prompt = normalize_workflow_output(recovery.generate(session, instruction, checkpoint), target.name,
+                                                       mode="Enhance")
+                except RunawayRecoveryError as error:
+                    prompt, problem = "", str(error)
+                    break
+                except WorkflowFormatError as error:
+                    prompt, problem = "", str(error)
+                    continue
+                problem = label_problem(prompt, brief)
+                if not problem:
+                    break
+            prompt = place_triggers(prompt, brief) if prompt else ""
+            failure = None if prompt else (problem or "no prompt was written")
+            failure = failure or trigger_problem(prompt, brief)
+            recovery.finish("failed" if failure else "succeeded")
+            results.append({"slot": number, "index": number, "prompt": "" if failure else prompt,
+                            "trigger_ok": failure is None})
+            if failure:
+                results[-1].update(error=failure, stage=target.stage, attempts=recovery.attempts)
+            on_prompt(results[-1])
     return results

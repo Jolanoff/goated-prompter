@@ -211,9 +211,20 @@ everyone and everything the request needs in view; the request's own camera word
 again for it. A known character's dealt frame is the dealt shot's (`camera_frames`). With the user's own Camera &
 Composition packs selected, or guided scenes, no camera is dealt and the packs stay suggestions as before.
 
+### Target models with their own path
+
+A target model can deal and write a Dataset set itself, from its own folder in `goated_prompter/targets/` (one folder
+per target model; Krea 2 is the first). The scene step asks the registry (`targets.dataset_target_for`) whether a
+target takes the set; that target deals every image (`DatasetTarget.deal`), and the runner writes its final prompts
+with `prompts.write_target_prompts`, one call per image with the target's writing request (`DatasetTarget.instruction`),
+the same label check and trigger placement as every Dataset prompt. What several targets use, such as the whole-body
+placements for two or more people, lives in `targets/shared/`. Every other set goes through the scene writer and the
+Builder as below.
+
 ### Krea 2 sets
 
-Krea 2 sets (`krea.py`, one module for the Krea 2 path): with Krea 2 as the target, one to four humans none of whom
+Krea 2 sets (`targets/krea2/`: `choices.py` what code deals, `rules.py` how a prompt is written, `dataset.py` the Dataset
+path; placements in `targets/shared/`): with Krea 2 as the target, one to four humans none of whom
 is a known character (things Understanding lists as characters are part of the act), invented scenes and no Actions &
 Poses entry, no scene writer runs. Code deals every image, each choice used once before any repeats: the kind of photo
 with its own finish (how that kind of photo looks and what is sharp or soft; a selfie or a first-person photo fixes the
@@ -223,16 +234,17 @@ background shows; with two or more people also how the partners are framed (all 
 first-person view, faces out of frame); and each person an adult age, a build, a natural skin detail and a clothing
 state with a colour (adult and safe lists differ), beside the place and looks the vocabulary plan deals. Partners are
 dealt short: no eye colour, no skin detail, an age only when the framing shows their face. A first-person image is seen
-through a partner who meets the main person (`krea.first_person`), who keeps only what the frame shows of them. Code
+through a partner who meets the main person (`first_person`), who keeps only what the frame shows of them. Code
 also carries what the idea says that a dealt choice would hide: its kept objects go to every image, a person it binds
-is marked and their placement's resting hands dropped (`krea.bound_people`), several of a body part only one gender
-has give the people it leaves unstated that gender, and anyone who enters someone in the chosen placements is a man. An adult set of two to four people is placed from
+is marked and their placement's resting hands dropped (`shared/deal.bound_people`), several of a body part only one
+gender has give the people it leaves unstated that gender, and anyone who enters someone in the chosen placements is a
+man (`shared/pick.py`). An adult set of two to four people is placed from
 `PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, what holds
 their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
 meet): one short call (`dataset_v2:placements`) picks the ones in which these people can do the idea's act, says who is
 who in each, and code deals them over the images, mirrored on every second one, with a camera side that shows their
 contacts, in place of the main person's position; without a usable answer the prompts place the people themselves. A
-group the idea gives no number for is sized to fit two to four people (`krea.krea_group_sizes`, through
+group the idea gives no number for is sized to fit two to four people (`krea_group_sizes`, through
 `understanding.fit_group` as selected Actions & Poses packs size it), so it stays on this path. Each final prompt is
 then written in one call (`dataset_v2:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape
 studied in real Krea 2 prompts: the capture and camera first, then the person (age, skin, hair, face, build), one
@@ -245,8 +257,9 @@ placed so it is possible (as their placement puts them, when they have one; its 
 the positions and each becomes one plain sentence of the act, the one who acts and the one acted on as the meeting
 says), every contact with its owner (`KREA_GROUP`). The idea wins over every dealt choice; every body part is written
 with its owner's possessive; a solo image shows exactly one person. The Builder, the Director and the library templates
-are not used on this path; triggers are placed by code as for every Dataset prompt, and the runner sends a set dealt
-here to `krea.write_krea_prompts` (`krea.krea_written`). How the path is improved from the owner's reference prompts:
+are not used on this path; triggers are placed by code as for every Dataset prompt, and the runner writes a set dealt
+here with `prompts.write_target_prompts` (`targets.dataset_target_of`). How the path is improved from the owner's
+reference prompts:
 `.claude/skills/krea-reference-loop/SKILL.md`; shape comparison: `python -m tests.eval.krea_references`.
 
 ### Staging

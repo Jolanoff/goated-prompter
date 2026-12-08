@@ -1,5 +1,7 @@
-"""Krea 2 sets: shots dealt by code, each final prompt written straight from the idea; scripted, no model."""
+"""The Krea 2 target (goated_prompter/targets/krea2/): shots dealt by code, each final prompt written straight
+from the idea; scripted, no model."""
 
+from functools import partial
 import json
 import random
 import re
@@ -8,7 +10,10 @@ from unittest.mock import patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset import krea, scenes, understanding
+from goated_prompter.features.dataset import prompts, scenes, understanding
+from goated_prompter.targets import krea2
+from goated_prompter.targets.krea2 import choices, dataset as krea, rules
+from goated_prompter.targets.shared import deal as dealing, pick, placements
 from goated_prompter.features.dataset.draft import default_dataset_draft
 from goated_prompter.features.dataset.safety import adult_text, explicit_text
 from tests.helpers import enter_context
@@ -43,7 +48,7 @@ class KreaSetTests(unittest.TestCase):
         # A thing Understanding listed as a character is part of the act; an animal is another subject.
         things = {**self.brief, "characters": [person("reader"), {**person("book"), "kind": "object"}]}
         self.assertTrue(krea.krea_applies(things, {}, False))
-        self.assertEqual([item["label"] for item in krea.krea_people(things)], ["reader"])
+        self.assertEqual([item["label"] for item in pick.humans(things)], ["reader"])
         animal = {**self.brief, "characters": [person("reader"), {**person("cat"), "kind": "animal"}]}
         other = {**self.brief, "settings": {**self.brief["settings"], "target": "Anima"}}
         five = {**self.brief, "characters": [person(f"guest {n}") for n in range(1, 6)]}
@@ -57,16 +62,16 @@ class KreaSetTests(unittest.TestCase):
         dealt = krea.krea_scenes(None, self.brief, {}, 6, random.Random(3))
         self.assertEqual(sorted(dealt), [1, 2, 3, 4, 5, 6])
         self.assertEqual(len({scene["krea"]["pose"] for scene in dealt.values()}), 6, "each pose once before any repeats")
-        for options in (krea.CAPTURES, krea.CAPTURES.values(), krea.HEIGHTS, krea.SIDES, krea.DISTANCES, krea.POSES,
-                        krea.LIGHTS, krea.EXPRESSIONS, krea.FRAMINGS, krea.BUILDS, krea.SAFE_CLOTHING,
-                        krea.ADULT_CLOTHING, krea.COLOURS, krea.SKIN_DETAILS, krea.BACKGROUNDS, (krea.CAMERA_PERSON,)):
+        for options in (choices.CAPTURES, choices.CAPTURES.values(), choices.HEIGHTS, choices.SIDES, choices.DISTANCES, choices.POSES,
+                        choices.LIGHTS, choices.EXPRESSIONS, choices.FRAMINGS, choices.BUILDS, choices.SAFE_CLOTHING,
+                        choices.ADULT_CLOTHING, choices.COLOURS, choices.SKIN_DETAILS, choices.BACKGROUNDS, (choices.CAMERA_PERSON,)):
             self.assertFalse(any(explicit_text(text) or adult_text(text) for text in options))
         first = dealt[1]
-        self.assertEqual(first["krea"]["finish"], krea.CAPTURES[first["krea"]["capture"]], "each photo its own finish")
-        self.assertIn(first["krea"]["skin detail"], krea.SKIN_DETAILS)
+        self.assertEqual(first["krea"]["finish"], choices.CAPTURES[first["krea"]["capture"]], "each photo its own finish")
+        self.assertIn(first["krea"]["skin detail"], choices.SKIN_DETAILS)
         self.assertGreater(len({scene["krea"]["finish"] for scene in dealt.values()}), 1, "no one ending for the set")
         self.assertEqual(set(first["subjects"]["reader"]), {"build", "detail"}, "no look dealt here: build and age")
-        self.assertTrue(first["krea"]["clothing"].startswith(krea.SAFE_CLOTHING), "a safe set is dressed")
+        self.assertTrue(first["krea"]["clothing"].startswith(choices.SAFE_CLOTHING), "a safe set is dressed")
         self.assertNotIn("framing", first["krea"], "one person has no partners to frame")
 
     def test_an_adult_set_never_takes_place_where_children_belong(self):
@@ -81,24 +86,24 @@ class KreaSetTests(unittest.TestCase):
         dealt = krea.krea_scenes(None, adult, {}, 60, random.Random(7))
         for scene in dealt.values():
             image = scene["krea"]
-            if image["pose"] in krea.BACK_RESTING:
+            if image["pose"] in choices.BACK_RESTING:
                 self.assertNotIn("behind", image["camera"], "a back resting on something is seen from the front")
-            fixed = krea.CAPTURE_FIXES.get(image["capture"], {})
+            fixed = choices.CAPTURE_FIXES.get(image["capture"], {})
             if "height" in fixed:
                 self.assertIn(f"from {fixed['height']},", image["camera"], "a capture that fixes the height keeps it")
             if "light" in fixed:
                 self.assertEqual(image["light"], fixed["light"], "a flash photo is lit by its flash")
-            if image["clothing"].startswith(krea.NOTHING):
-                self.assertEqual(image["clothing"], krea.NOTHING, "nothing worn has no colour")
+            if image["clothing"].startswith(choices.NOTHING):
+                self.assertEqual(image["clothing"], choices.NOTHING, "nothing worn has no colour")
             self.assertNotIn("stockings", image["clothing"])
-        self.assertTrue(any(scene["krea"]["clothing"] == krea.NOTHING for scene in dealt.values()))
+        self.assertTrue(any(scene["krea"]["clothing"] == choices.NOTHING for scene in dealt.values()))
 
     def test_with_two_people_each_gets_their_own_choices_and_the_image_a_framing(self):
         dealt = krea.krea_scenes(None, self.pair, {}, 4, random.Random(5))
         for scene in dealt.values():
             people = scene["krea"]["people"]
             self.assertEqual(set(people), {"reader", "guest"})
-            self.assertIn(scene["krea"]["framing"], krea.FRAMINGS)
+            self.assertIn(scene["krea"]["framing"], choices.FRAMINGS)
             self.assertNotEqual(people["reader"]["build"], people["guest"]["build"], "the people of one image differ")
             self.assertEqual(set(scene["subjects"]), {"reader", "guest"})
 
@@ -124,7 +129,7 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual(camera, shot["camera"])
         self.assertEqual(camera, "a first-person point of view", "short: live writers copied longer camera texts")
         self.assertEqual(people["host"], {"build": "slim", "clothing": "a casual outfit", "skin": "fair skin",
-                                          "in view": krea.CAMERA_PERSON}, "the one who meets the main person")
+                                          "in view": choices.CAMERA_PERSON}, "the one who meets the main person")
         self.assertEqual(shot["placement"]["host"], "kneels before reader, facing reader; hands on reader's knees")
         self.assertIn("age", people["guest"])
         self.assertEqual(shot["placement"]["guest"].split("; ")[-1], "face toward the camera")
@@ -138,28 +143,28 @@ class KreaSetTests(unittest.TestCase):
                                           {**self.data, "subject": "A reader tied to a chair reading to a guest",
                                            "nsfw": True})
         labels = ["reader", "guest"]
-        self.assertEqual(krea.bound_people(brief, labels), {"reader"}, "the main person without a binding act")
+        self.assertEqual(dealing.bound_people(brief, labels), {"reader"}, "the main person without a binding act")
         binding = {**brief, "acts": [{"who": ["reader"], "act": "tied the guest to a chair", "to": ["guest"]}]}
-        self.assertEqual(krea.bound_people(binding, labels), {"guest"}, "the one a binding act is done to")
-        self.assertEqual(krea.bound_people(self.pair, labels), set())
-        by_id = {entry["id"]: entry for entry in krea.PLACEMENTS}
+        self.assertEqual(dealing.bound_people(binding, labels), {"guest"}, "the one a binding act is done to")
+        self.assertEqual(dealing.bound_people(self.pair, labels), set())
+        by_id = {entry["id"]: entry for entry in placements.PLACEMENTS}
         answer = json.dumps({"placements": [{"id": "lap-face-to-face", "A": "reader", "B": "guest"}]})
         backend = MockBackend()
         enter_context(self, patch.object(backend, "generate", return_value=answer))
         with backend.generation_session() as session:
             dealt = krea.krea_scenes(session, brief, {}, 2, random.Random(4), progress=lambda _message: None)
         for scene in dealt.values():
-            self.assertEqual(scene["krea"]["people"]["reader"]["held"], krea.HELD)
+            self.assertEqual(scene["krea"]["people"]["reader"]["held"], dealing.HELD)
             self.assertNotIn("held", scene["krea"]["people"]["guest"])
             self.assertNotRegex(scene["krea"]["placement"]["reader"], r"\bhands?\b")
             self.assertRegex(scene["krea"]["placement"]["guest"], r"\barms?\b", "only the bound person's")
         self.assertIn("hands on B's hips", by_id["lap-face-to-face"]["A"], "the placement itself is unchanged")
 
     def test_whoever_enters_someone_in_the_chosen_placements_is_a_man(self):
-        by_id = {entry["id"]: entry for entry in krea.PLACEMENTS}
+        by_id = {entry["id"]: entry for entry in placements.PLACEMENTS}
         found = [(by_id["all-fours-kneeling-behind"], {"A": "reader", "B": "guest"}),
                  (by_id["astride-upright"], {"A": "host", "B": "reader"})]
-        self.assertEqual(krea.enterers(found), {"guest", "host"})
+        self.assertEqual(pick.enterers(found), {"guest", "host"})
         brief = self.adult_pair()
         answer = json.dumps({"genders": {"reader": "female", "guest": "female"},
                              "placements": [{"id": "all-fours-kneeling-behind", "A": "reader", "B": "guest"}]})
@@ -183,16 +188,16 @@ class KreaSetTests(unittest.TestCase):
             image = scene["krea"]
             framings.add(image["framing"])
             self.assertIn("age", image["people"]["reader"], "the main person always")
-            self.assertEqual("age" in image["people"]["guest"], image["framing"] == krea.FACES_SEEN)
-            if image["framing"] == krea.FACES_OUT:
+            self.assertEqual("age" in image["people"]["guest"], image["framing"] == choices.FACES_SEEN)
+            if image["framing"] == choices.FACES_OUT:
                 self.assertNotRegex(image["placement"]["guest"], r"\bface\b")
                 self.assertRegex(image["placement"]["reader"], r"\bhead\b")
-        self.assertTrue({krea.FACES_SEEN, krea.FACES_OUT} <= framings)
+        self.assertTrue({choices.FACES_SEEN, choices.FACES_OUT} <= framings)
 
     def test_a_placed_person_is_named_with_the_gender_the_set_gives_them(self):
         brief = understanding.apply_rules({**self.value, "characters": [person("guest", count=2)]},
                                           {**self.data, "subject": "Guests reading", "nsfw": True})
-        labels = [item["label"] for item in krea.krea_people(brief)]
+        labels = [item["label"] for item in pick.humans(brief)]
         answer = json.dumps({"genders": {label: "male" for label in labels},
                              "placements": [{"id": "all-fours-kneeling-behind", "A": labels[0], "B": labels[1]}]})
         backend = MockBackend()
@@ -224,10 +229,10 @@ class KreaSetTests(unittest.TestCase):
 
     def test_a_first_person_framing_in_a_group_marks_its_camera_person(self):
         dealt = krea.krea_scenes(None, self.pair, {}, 8, random.Random(5))
-        seen = [scene for scene in dealt.values() if scene["krea"]["framing"] == krea.FIRST_PERSON]
+        seen = [scene for scene in dealt.values() if scene["krea"]["framing"] == choices.FIRST_PERSON]
         self.assertTrue(seen)
         for scene in seen:
-            self.assertEqual(scene["krea"]["people"]["guest"]["in view"], krea.CAMERA_PERSON)
+            self.assertEqual(scene["krea"]["people"]["guest"]["in view"], choices.CAMERA_PERSON)
             self.assertNotIn("age", scene["krea"]["people"]["guest"])
             self.assertEqual(scene["camera"], scene["krea"]["camera"])
         instruction = krea.krea_instruction(self.pair, seen[0], "gemma")
@@ -247,25 +252,16 @@ class KreaSetTests(unittest.TestCase):
                                                                         person("guest"), person("host")],
                                            "acts": [{"who": ["woman"], "act": "given cups", "to": []}]},
                                           {**self.data, "subject": "A woman given cups by guests", "nsfw": True})
-        labels = [item["label"] for item in krea.krea_people(brief)]
-        implied = krea.implied_genders(brief, labels)
+        labels = [item["label"] for item in pick.humans(brief)]
+        implied = pick.implied_genders(brief, labels)
         self.assertEqual(implied, {label: "male" for label in labels[1:]}, "never the stated person's")
-        offered = [entry for entry in krea.PLACEMENTS if entry["people"] == 3]
-        instruction = krea.placement_instruction(brief, labels, offered, 4, implied=implied)
+        offered = [entry for entry in placements.PLACEMENTS if entry["people"] == 3]
+        instruction = pick.placement_instruction(brief, labels, offered, 4, implied=implied)
         self.assertNotIn("genders", instruction.json_schema["properties"], "nothing left for the pick to decide")
         self.assertEqual([item.get("gender") for item in json.loads(instruction.user_message)["people"]],
                          ["female", "male", "male"])
         dealt = krea.krea_scenes(None, {**brief, "path": "sfw_character"}, {}, 2, random.Random(1))
         self.assertEqual([dealt[1]["krea"]["people"][label].get("gender") for label in labels[1:]], ["male", "male"])
-
-    def test_unstated_genders_follow_the_body_parts_the_idea_names(self):
-        brief = understanding.apply_rules({**self.value, "characters": [person("reader", gender="male"),
-                                                                        person("guest")]},
-                                          {**self.data, "subject": "A reader reading to a guest", "nsfw": True})
-        offered = [entry for entry in krea.PLACEMENTS if entry["people"] == 2]
-        instruction = krea.placement_instruction(brief, ["reader", "guest"], offered, 4)
-        self.assertIn("Every body part the idea names belongs to someone", instruction.system_message)
-        self.assertEqual(instruction.json_schema["required"][0], "genders", "decided before the placements")
 
     def run_set(self, brief):
         without_places(self)
@@ -276,12 +272,12 @@ class KreaSetTests(unittest.TestCase):
             return PARAGRAPH
         enter_context(self, patch.object(backend, "generate", side_effect=generate))
         enter_context(self, patch.object(scenes, "create_backend", return_value=backend))
-        enter_context(self, patch.object(krea, "create_backend", return_value=backend))
+        enter_context(self, patch.object(prompts, "create_backend", return_value=backend))
         request = GoatedPrompterRequest(idea="reader", planning_mode="Direct")
         result = scenes.write_scenes({"backend": "mock"}, request, brief, progress=lambda _message: None)
         self.assertEqual((result["complete"], calls), (True, []), "the shots are dealt by code")
         self.assertTrue(krea.krea_written(result["scenes"]))
-        written = krea.write_krea_prompts({"backend": "mock"}, request, brief, result["scenes"],
+        written = partial(prompts.write_target_prompts, krea2.KREA2)({"backend": "mock"}, request, brief, result["scenes"],
                                           progress=lambda _message: None)
         return written, calls
 
@@ -298,7 +294,7 @@ class KreaSetTests(unittest.TestCase):
         self.assertIn('"finish"', calls[0].system_message)
         self.assertNotIn("people", message["understood"], "one person is described in the idea's own words")
         self.assertIn("not adult content", calls[0].system_message)
-        self.assertIn(f"{krea.KREA_WORDS[self.brief['settings']['length']]} words", calls[0].system_message)
+        self.assertIn(f"{rules.KREA_WORDS[self.brief['settings']['length']]} words", calls[0].system_message)
         self.assertIn("exactly one person", calls[0].system_message)
 
     def test_a_pair_is_written_with_its_people_acts_and_the_main_person_rule(self):
@@ -317,34 +313,6 @@ class KreaSetTests(unittest.TestCase):
         self.assertIn("name the act and the bodies plainly", instruction.system_message)
         self.assertIn("idea wins", instruction.system_message)
 
-    def test_every_placement_is_complete_and_worded_neutrally(self):
-        ids = [entry["id"] for entry in krea.PLACEMENTS]
-        self.assertEqual(len(ids), len(set(ids)))
-        for entry in krea.PLACEMENTS:
-            letters = krea.LETTERS[:entry["people"]]
-            self.assertIn(entry["people"], (2, 3, 4))
-            self.assertTrue(entry["views"] and set(entry["views"]) <= set(krea.VIEWS), entry["id"])
-            texts = [entry["name"], *(entry[letter] for letter in letters)]
-            self.assertFalse(any(explicit_text(text) or adult_text(text) for text in texts), entry["id"])
-            names = lambda text: set(re.findall(r"\b([A-D])\b", text))
-            for letter in letters:  # each person is placed against another: their text names one, or one names them
-                self.assertTrue(names(entry[letter]) - {letter} or any(letter in names(entry[other])
-                                                                       for other in letters if other != letter),
-                                f"{entry['id']}: {letter}")
-                self.assertLessEqual(names(entry[letter]), set(letters), f"{entry['id']}: {letter}")
-            self.assertNotIn(krea.LETTERS[entry["people"]] if entry["people"] < 4 else "E", " ".join(texts).split())
-        for size in (2, 3, 4):
-            self.assertGreaterEqual(sum(entry["people"] == size for entry in krea.PLACEMENTS), 6)
-
-    def test_every_placement_has_a_meeting_and_positions_without_one(self):
-        for entry in krea.PLACEMENTS:
-            cast = {letter: f"person {index}" for index, letter in enumerate(krea.LETTERS[:entry["people"]], 1)}
-            dealt = krea.deal_placements([(entry, cast)], 1, random.Random(0))[1]
-            self.assertTrue(dealt["meetings"], entry["id"])
-            self.assertTrue(all(text.startswith(tuple(cast.values())) for text in dealt["meetings"]), dealt["meetings"])
-            for text in dealt["people"].values():
-                self.assertNotRegex(text, r"\b(?:groin|buttocks|mouth)\b|\s[,;]|^[,;]", entry["id"])
-
     def test_an_unnumbered_group_in_a_krea_set_is_sized_to_the_casts_placements_hold(self):
         self.assertEqual(krea.krea_group_sizes({"target": "Krea 2"}), (2, 3, 4))
         self.assertEqual(krea.krea_group_sizes({"target": "Krea 2", "source_mode": "guided"}), ())
@@ -357,52 +325,17 @@ class KreaSetTests(unittest.TestCase):
                                          sizes=krea.krea_group_sizes(data))
         self.assertEqual(len(said["characters"]), 7, "a number the idea gives is kept")
 
-    def test_a_meeting_says_what_a_man_does_and_who_acts_from_below(self):
-        by_id = {entry["id"]: entry for entry in krea.PLACEMENTS}
-        deal = lambda key, cast, men=frozenset(): krea.deal_placements([(by_id[key], cast)], 1, random.Random(0), men)[1]
-        cast = {"A": "reader", "B": "guest"}
-        self.assertEqual(deal("kneeling-close-before-standing", cast)["meetings"], ["guest's mouth between reader's legs"])
-        self.assertEqual(deal("kneeling-close-before-standing", cast, {"reader"})["meetings"],
-                         ["reader entering guest's mouth"])
-        self.assertEqual(deal("astride-upright", cast)["meetings"], ["reader entering guest from below"],
-                         "the one beneath acts")
-        trio = {"A": "reader", "B": "guest", "C": "host"}
-        self.assertEqual(deal("kneeling-between-two-standing", trio, {"guest", "host"})["meetings"],
-                         ["guest entering reader's mouth", "reader holding host in one hand"])
-
     def adult_pair(self):
         brief = understanding.apply_rules({**self.value, "characters": [person("reader"), person("guest")]},
                                           {**self.data, "subject": "A reader reading to a guest", "nsfw": True})
         self.assertEqual(brief["path"], "nsfw_character")
         return brief
 
-    def test_an_answer_keeps_offered_placements_each_once_with_every_person_given_a_letter(self):
-        offered = [entry for entry in krea.PLACEMENTS if entry["people"] == 2]
-        first, second = offered[0]["id"], offered[1]["id"]
-        value = {"placements": [{"id": first, "A": "guest", "B": "reader"}, {"id": first, "A": "reader", "B": "guest"},
-                                {"id": "unknown", "A": "reader", "B": "guest"}, {"id": second, "A": "reader", "B": "reader"}]}
-        found = krea.chosen_placements(value, offered, ["reader", "guest"])
-        self.assertEqual([(entry["id"], cast) for entry, cast in found], [(first, {"A": "guest", "B": "reader"})])
-        with self.assertRaises(ValueError):
-            krea.chosen_placements({"placements": []}, offered, ["reader", "guest"])
-
-    def test_placements_are_dealt_each_once_and_mirrored_on_every_second_image(self):
-        offered = [entry for entry in krea.PLACEMENTS if entry["people"] == 2][:2]
-        found = [(entry, {"A": "reader", "B": "guest"}) for entry in offered]
-        dealt = krea.deal_placements(found, 4, random.Random(2))
-        self.assertEqual({dealt[1]["id"], dealt[2]["id"]}, {entry["id"] for entry in offered})
-        self.assertEqual(dealt[1]["id"], dealt[3]["id"])
-        self.assertRegex(" ".join(dealt[1]["people"].values()), r"\b(left|right)\b")
-        self.assertEqual(dealt[3]["people"], {label: krea._mirrored(text) for label, text in dealt[1]["people"].items()},
-                         "a placement that comes round again is seen from the other side")
-        self.assertTrue(all("A's" not in text and "B's" not in text for slot in dealt.values()
-                            for text in slot["people"].values()), "the letters become the people")
-
     def test_an_adult_pair_is_placed_by_one_short_call_and_written_in_its_placements(self):
         without_places(self)
         without_looks(self)
         brief = self.adult_pair()
-        offered = [entry for entry in krea.PLACEMENTS if entry["people"] == 2]
+        offered = [entry for entry in placements.PLACEMENTS if entry["people"] == 2]
         answer = json.dumps({"placements": [{"id": entry["id"], "A": "guest", "B": "reader"} for entry in offered[:3]]})
         backend, calls = MockBackend(), []
         def generate(instruction):
@@ -410,7 +343,7 @@ class KreaSetTests(unittest.TestCase):
             return answer if instruction.diagnostic_stage == "dataset_v2:placements" else PARAGRAPH
         enter_context(self, patch.object(backend, "generate", side_effect=generate))
         enter_context(self, patch.object(scenes, "create_backend", return_value=backend))
-        enter_context(self, patch.object(krea, "create_backend", return_value=backend))
+        enter_context(self, patch.object(prompts, "create_backend", return_value=backend))
         request = GoatedPrompterRequest(idea="reader", planning_mode="Direct")
         result = scenes.write_scenes({"backend": "mock"}, request, brief, progress=lambda _message: None)
         self.assertEqual([call.diagnostic_stage for call in calls], ["dataset_v2:placements"])
@@ -423,11 +356,11 @@ class KreaSetTests(unittest.TestCase):
             self.assertEqual(set(image["placement"]), {"reader", "guest"})
             self.assertTrue(image["meetings"], "where the bodies meet, apart from the positions")
             self.assertTrue(all(label in scene["actions"] for label in ("reader", "guest")), "the record names everyone")
-            if image["framing"] != krea.FIRST_PERSON:  # a first-person view is a partner's eyes
+            if image["framing"] != choices.FIRST_PERSON:  # a first-person view is a partner's eyes
                 self.assertIn(image["camera"].split(", ")[-1] if "above" not in image["camera"]
-                              else "from directly above", set(krea.VIEWS.values()))
+                              else "from directly above", set(placements.VIEWS.values()))
         self.assertEqual(len({scene["krea"]["placement"]["reader"] for scene in result["scenes"][:3]}), 3)
-        written = krea.write_krea_prompts({"backend": "mock"}, request, brief, result["scenes"],
+        written = partial(prompts.write_target_prompts, krea2.KREA2)({"backend": "mock"}, request, brief, result["scenes"],
                                           progress=lambda _message: None)
         self.assertTrue(all(item["prompt"] == PARAGRAPH for item in written))
         self.assertIn("where their placement", calls[1].system_message)

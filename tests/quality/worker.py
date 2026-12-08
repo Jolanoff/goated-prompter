@@ -201,12 +201,14 @@ def _dataset_case(case, seed, config, profile, log):
         sized = {}
     else:
         sized = {"sizes": pack_sizes(packs)}
-        try:  # an older code copy has no Krea 2 cast sizes
-            krea_group_sizes = _dataset("krea").krea_group_sizes
-        except (ImportError, AttributeError):
-            pass
-        else:
-            sized["sizes"] = sized["sizes"] or krea_group_sizes(data)
+        try:  # the target registry; an older code copy has Krea 2 in one Dataset module, or no Krea 2 cast sizes
+            from goated_prompter.targets import dataset_group_sizes
+        except ImportError:
+            try:
+                dataset_group_sizes = _dataset("krea").krea_group_sizes
+            except (ImportError, AttributeError):
+                dataset_group_sizes = lambda _data: ()
+        sized["sizes"] = sized["sizes"] or dataset_group_sizes(data)
     brief = confirm(understand(config, understanding, data, progress=log, **sized), data)
     director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
@@ -214,12 +216,20 @@ def _dataset_case(case, seed, config, profile, log):
                         director_preset=brief["settings"]["director"])
     vocabulary = validate_selection(catalog_for(packs), packs)
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
-    try:  # like the app's runner; an older code copy has no Krea path and writes every set with the Builder
-        krea = _dataset("krea")
-    except ImportError:
-        writer = write_prompts
+    try:  # like the app's runner: a set a target dealt is written by it, every other set by the Builder
+        from goated_prompter.targets import dataset_target_of
+    except ImportError:  # an older code copy: Krea 2 in one Dataset module, or no Krea path at all
+        try:
+            krea = _dataset("krea")
+        except ImportError:
+            writer = write_prompts
+        else:
+            writer = krea.write_krea_prompts if krea.krea_written(result["scenes"]) else write_prompts
     else:
-        writer = krea.write_krea_prompts if krea.krea_written(result["scenes"]) else write_prompts
+        target = dataset_target_of(result["scenes"])
+        write_target_prompts = _dataset("prompts").write_target_prompts
+        writer = ((lambda *args, **options: write_target_prompts(target, *args, **options)) if target
+                  else write_prompts)
     prompts = writer(config, director, brief, result["scenes"], progress=log)
     return {"brief": brief, "scenes": result["scenes"], "missing": result["missing"], "slots": result.get("slots", []),
             "prompts": prompts}
