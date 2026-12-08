@@ -46,6 +46,10 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
    `python -m unittest discover -s tests/unit/dataset -t .`.
 7. **Repeat** until the verdict is Better and reading agrees on at least two different ideas on the same code, or the
    owner says stop. Never call a change better without a Better verdict (`AGENTS.md`).
+   **No regressions (owner's rule):** a fix is done only when the earlier ideas it can reach still read right, not
+   just the idea that showed the problem. Keep a regression set of the owner's ideas (a solo idea, a two-person idea,
+   a woman-led three-person idea, a seated or bound idea, a group of four) and run the ones the change touches. Prefer
+   fixing dealt words or adding a code check over adding a rule sentence: rule text reaches every image.
 8. **Record the round** in `lessons.md`: the change, the run folder, the verdict, what reading found.
 
 ## Lessons so far (keep them; details in lessons.md)
