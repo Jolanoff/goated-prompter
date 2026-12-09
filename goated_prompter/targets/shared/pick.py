@@ -251,7 +251,7 @@ FEWEST_NAMED = 3  # placements of the named way a set should have before more of
 # riding a man" itself, a live pick answered that it named none.
 _SAID_WAYS = {"the one entered on top": re.compile(r"\b(?:rid(?:e|es|ing)|astride|straddl\w*|on top)\b"),
               "from behind": re.compile(r"\bfrom behind\b|\bbent over\b"),
-              "face to face": re.compile(r"\bface to face\b|\bon (?:her|his|their) backs?\b")}
+              "face to face": re.compile(r"\bface to face\b")}
 
 
 def said_way(idea):
@@ -259,11 +259,33 @@ def said_way(idea):
     return next((way for way, words in _SAID_WAYS.items() if words.search(str(idea or "").casefold())), None)
 
 
+# Postures an idea's words name plainly, each with the words a placement gives someone in that posture: "bent over"
+# chose placements from behind of which only two in ten had anyone bent over.
+_SAID_POSTURES = ((re.compile(r"\bbent over\b|\bbending over\b"), re.compile(r"\bbent forward\b")),
+                  (re.compile(r"\bon all fours\b"), re.compile(r"\bon all fours\b")),
+                  # Whose back it is decides the way (hers: from the front, his: she is on top), so it is a posture.
+                  (re.compile(r"\bon (?:her|his|their) backs?\b"), re.compile(r"\bon the back\b")),
+                  (re.compile(r"\bkneel\w*|\bon (?:her|his|their) knees\b"), re.compile(r"\bkneel")),
+                  (re.compile(r"\bstand(?:s|ing)?\b"), re.compile(r"\bstands\b")),
+                  (re.compile(r"\bsit(?:s|ting)?\b|\bseated\b"), re.compile(r"\bsits\b")),
+                  (re.compile(r"\blying\b|\blies\b|\blie down\b"), re.compile(r"\blies\b")))
+
+
+def said_postures(idea):
+    """The placement words of each posture the idea's own words name (_SAID_POSTURES)."""
+    idea = str(idea or "").casefold()
+    return [placed for said, placed in _SAID_POSTURES if said.search(idea)]
+
+
 def named_way(value, idea=""):
-    """The test for the way of the act the idea's words name (said_way), else the one the answer says it names, or
-    None."""
-    named = said_way(idea) or (value.get("named") if isinstance(value, dict) else None)
-    return NAMED_WAYS.get(named)
+    """The test for the placements that show what the idea names: the way of the act its words name (said_way), else
+    the one the answer says it names, with someone in each posture its words name; None when it names neither."""
+    way = NAMED_WAYS.get(said_way(idea) or (value.get("named") if isinstance(value, dict) else None))
+    postures = said_postures(idea)
+    if not way and not postures:
+        return None
+    return lambda entry: (not way or way(entry)) and all(
+        any(placed.search(entry[letter]) for letter in LETTERS[:entry["people"]]) for placed in postures)
 
 
 def more_named(session, recovery, brief, labels, offered, total, implied, choices, fits, found, checkpoint):

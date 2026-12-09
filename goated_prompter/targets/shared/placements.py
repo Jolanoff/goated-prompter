@@ -46,10 +46,12 @@ PLACEMENTS = (
                "either side of A's hips; hands on A's knees; head turned toward the camera"),
     _placement("lying-back-other-above", "one lying back, the other lying over them face to face",
                ("side", "three-quarter"),
-               "lies on the back along the bottom of the frame, head on a pillow on the left, knees raised on either "
-               "side of B's hips; arms around B's back; face up toward B",
-               "lies over A between A's knees, propped on both hands on either side of A's shoulders, chest above A's "
-               "chest, entering A from the front; face close above A's face"),
+               # Upper bodies apart and no arms around each other: with chests close and arms around the back, the
+               # images showed an embrace with the act hidden.
+               "lies on the back along the bottom of the frame, head on a pillow on the left, knees raised wide apart "
+               "on either side of B's hips; hands on B's forearms; face up toward B",
+               "lies over A between A's knees, propped high on straightened arms on either side of A's chest, upper "
+               "body raised away from A's, hips against A's hips, entering A from the front; face looking down at A"),
     _placement("all-fours-kneeling-behind", "one on all fours, the other kneeling upright behind", ("side",),
                "is on all fours on the left of the frame, hands and knees on the surface, back level, head toward the "
                "left edge; head turned back toward the camera",
@@ -69,16 +71,18 @@ PLACEMENTS = (
                "on A's hips; face toward the camera"),
     _placement("against-the-wall-behind", "one facing a wall with the hands flat on it, the other close behind",
                ("side", "three-quarter"),
-               "stands facing a wall on the left of the frame, palms flat on the wall at shoulder height, feet apart; "
-               "head turned toward the camera",
-               "stands close behind A, chest against A's back, entering A from behind; hands over A's hands on the "
-               "wall; face beside A's head, toward the camera"),
+               # Hips back and upper bodies apart: chest against back with hands over hands rendered as an embrace.
+               "stands facing a wall on the left of the frame, bent a little forward at the hips with the back arched, "
+               "palms flat on the wall at shoulder height, feet apart; head turned toward the camera",
+               "stands close behind A, hips against A's hips, upper body upright and apart from A's back, entering A "
+               "from behind; both hands on A's hips; face toward the camera"),
     _placement("lying-face-down-other-along-back", "one lying face down, the other lying along their back",
                ("side", "three-quarter"),
                "lies face down along the bottom of the frame, legs together, arms folded under the head; face turned "
                "to the side toward the camera",
-               "lies along A's back, propped on both forearms on either side of A's shoulders, entering A from "
-               "behind; face beside A's head, toward the camera"),
+               # Raised on straight arms: lying flat along the back, the one behind was hidden by the one below.
+               "lies along A's back, propped up on straightened arms on either side of A's shoulders, chest raised "
+               "above A's back, hips low against A's hips, entering A from behind; face toward the camera"),
     _placement("lying-on-sides-one-behind", "both lying on their sides, one close behind the other",
                ("front", "three-quarter"),
                "lies on the side nearer the camera, facing the camera, head on a pillow on the left, top knee drawn "
@@ -96,9 +100,11 @@ PLACEMENTS = (
     _placement("lap-facing-the-camera", "one sitting on the lap of the other, who sits behind them, both facing the "
                "camera", ("front", "three-quarter"),
                "sits on the edge of a bed or a chair, farther from the camera, feet on the floor, leaning back a "
-               "little, entering B from below; hands on B's hips; face beside B's shoulder, toward the camera",
-               "sits on A's lap with the back against A's chest, facing the camera, feet on the floor outside A's "
-               "feet; hands on A's knees; face toward the camera"),
+               "little, entering B from below; hands on B's thighs; face beside B's shoulder, toward the camera",
+               # Knees wide over the other's thighs: with the feet together on the floor, the images showed someone
+               # sitting on a lap and nothing more.
+               "sits on A's lap facing the camera, leaning back against A's chest, knees wide apart with the legs over "
+               "the outside of A's thighs, feet on the floor; hands on A's knees; face toward the camera"),
     _placement("edge-legs-raised-standing", "one lying back at the edge of a raised surface with the legs raised, the "
                "other standing at the edge", ("side", "three-quarter"),
                "lies on the back on a bed or a table on the left of the frame, hips at its edge, legs raised and "

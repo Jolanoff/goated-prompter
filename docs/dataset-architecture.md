@@ -250,7 +250,7 @@ a rule's options deal, when they are acts), says who is who in each and names ea
 the images, mirrored on every second one, with a camera side that shows their contacts and a steady height (from above
 when someone lies), in place of the main person's position; without a usable answer the prompts place the people
 themselves. A way of the act the idea names (its plain words, else the pick's answer) keeps only placements of that
-way; otherwise placements mostly from one side get the other sides asked for. The one every placement enters is the
+way, and a posture its words name (bent over, kneeling, on her back, ...) only placements with someone in it; otherwise placements mostly from one side get the other sides asked for. The one every placement enters is the
 main person, a woman never enters (a placement that has her enter is turned round), an adult pair with no gender at all
 is a woman and a man, and bodies only pressed together are left out when enough placements enter. Code adds a sentence
 after each prompt's opening with the position's name and that the bodies are joined in clear view

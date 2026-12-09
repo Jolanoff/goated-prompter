@@ -761,8 +761,15 @@ class KreaSetTests(unittest.TestCase):
         self.assertNotIn("named", calls[1].json_schema["properties"])
         # A way the idea's words name plainly is read by code, whatever the answer says.
         self.assertEqual([pick.said_way(text) for text in ("a reader riding a guest", "reading from behind",
-                                                          "reading on her back", "a reader reading")],
+                                                          "reading face to face", "a reader reading")],
                          ["the one entered on top", "from behind", "face to face", None])
+        # So is a posture: only placements with someone in it fit, with the way when one is named too.
+        self.assertEqual([entry["id"] for entry in placements.PLACEMENTS if entry["people"] == 2
+                          and pick.named_way({}, "a reader bent over, read from behind")(entry)],
+                         ["bent-forward-standing-behind"])
+        self.assertTrue(all("lies on the back" in entry["A"] + entry["B"] for entry in placements.PLACEMENTS
+                            if entry["people"] == 2 and pick.named_way({}, "a reader on her back")(entry)))
+        self.assertIsNone(pick.named_way({"named": "none"}, "a reader reading"))
         # A named way never gets the other sides asked for.
         answers = iter([json.dumps({"named": "from behind", "placements": [
             {"id": key, "A": "reader", "B": "guest"} for key in ("all-fours-kneeling-behind", "against-the-wall-behind",

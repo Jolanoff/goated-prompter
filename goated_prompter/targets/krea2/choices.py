@@ -23,7 +23,8 @@ CAPTURES = {
                                     "background soft",
     "a cinematic film still on a 50mm lens at f/1.8": "fine film grain, mild halation around the highlights, the face "
                                                       "sharp and the background soft",
-    "a nostalgic instant-film snapshot": "the soft contrast and creamy colour of instant film, a faint vignette, "
+    # Not instant film: its images came with the white border of the print around them.
+    "a nostalgic expired-film snapshot": "the soft contrast and creamy colour of expired film, a faint vignette, "
                                          "gentle overexposure",
     # Held at arm's length: a live set wrote a mirror on an open field, even when told to use one only where the place
     # has one.
