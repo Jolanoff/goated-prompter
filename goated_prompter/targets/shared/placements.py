@@ -89,8 +89,10 @@ PLACEMENTS = (
                ("side", "three-quarter"),
                "sits on the edge of a bed or a chair in the centre of the frame, feet on the floor, entering B from "
                "below; hands on B's hips; face up toward B",
-               "sits astride A's lap facing A, knees on the seat on either side of A's thighs; arms around A's neck; "
-               "face close to A's face"),
+               "sits astride A's lap facing A, knees on the seat on either side of A's thighs, leaning back; hands on "
+               "A's knees behind them; head tipped back"),
+    # Leaning back, not arms around the neck and faces together: rendered that way it was an embrace in three of
+    # three live sets, the joining hidden between the bodies.
     _placement("lap-facing-the-camera", "one sitting on the lap of the other, who sits behind them, both facing the "
                "camera", ("front", "three-quarter"),
                "sits on the edge of a bed or a chair, farther from the camera, feet on the floor, leaning back a "

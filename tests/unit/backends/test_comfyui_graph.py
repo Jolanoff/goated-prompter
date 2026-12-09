@@ -53,6 +53,15 @@ class SeedTests(unittest.TestCase):
         bare = {"1": {"class_type": "Loader", "inputs": {"name": "model"}}}
         self.assertEqual(graph.with_fresh_seeds(bare, "1", "name", 2, describe(), per_image=True), 0)
 
+    def test_a_stored_seed_its_node_does_not_take_is_left_alone(self):
+        # A Pixaroma seed node keeps a stored seed it does not take; wired to the seed list, the node failed.
+        sent = workflow()
+        sent["30"] = {"class_type": "SeedSource", "inputs": {"SeedState": "{}", "seed": 7}}
+        known = {**OBJECT_INFO, "SeedSource": {"input": {"required": {}, "hidden": {"SeedState": ["STRING", {}]}}}}
+        graph.with_fresh_seeds(sent, "12", "multiline_text", 3, describe(known), per_image=True, randbelow=counter())
+        self.assertEqual(sent["30"]["inputs"]["seed"], 7)
+        self.assertEqual(sent["3"]["inputs"]["seed"], [graph.SEED_NUMBER_ID, 1], "a declared seed still changes")
+
 
 class AspectTests(unittest.TestCase):
     def test_ratios_are_read_from_the_start_of_a_choice(self):

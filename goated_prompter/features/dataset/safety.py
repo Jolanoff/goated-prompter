@@ -169,7 +169,7 @@ def private_part(text):
 # Places that belong to children. A live adult set named a place near what its request named and was dealt a school's.
 # A student's room also reads young beside adult content (a live adult set was dealt a student bedroom).
 _CHILD_PLACE = re.compile(r"\b(?:school\w*|classrooms?|kindergartens?|nurser(?:y|ies)|day ?cares?|playgrounds?|"
-                          r"students?)\b")
+                          r"students?|toys?)\b")  # a room with toys about: a live adult image drew children's toys
 
 
 def child_place(text):

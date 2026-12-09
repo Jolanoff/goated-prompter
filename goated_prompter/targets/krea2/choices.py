@@ -45,6 +45,12 @@ DISTANCES = ("a close shot", "a medium shot from the thighs up", "a full-body sh
 GROUP_DISTANCES = ("a close shot", "a medium shot from the thighs up", "a medium shot from the knees up",
                    "a close three-quarter body shot")
 HEIGHTS = ("a low angle", "eye level", "slightly above", "an extreme low angle near the floor", "a high angle")
+# The heights a placed pair or group is shot from: from near the floor two bodies lying together rendered as one knot of
+# limbs, and from a high angle a pair from behind came out standing side by side (the owner's images).
+PLACED_HEIGHTS = ("eye level", "slightly above", "a low angle")
+# A placement in which someone lies is seen from above: from eye level, rendered missionary came out as reclining in a
+# chair and a pair lying one on the other as two men side by side (the references: "high angle looking down for lying").
+LYING_HEIGHTS = ("slightly above", "a high angle")
 SIDES = ("from the front", "three-quarter from the front", "from the side", "three-quarter from behind", "from behind")
 # One physically complete position per image (the main person's with two or more): what holds the weight and how the
 # body is set; the idea's act happens in it.
@@ -139,7 +145,7 @@ ADULT_EXPRESSIONS = ("parted lips and half-closed eyes", "a flushed, open-mouthe
                      "a playful grin", "eyes closed and the head tipped back", "biting the lower lip",
                      "a heavy-lidded gaze at the camera", "a soft smile and flushed cheeks",
                      "brows drawn together and the mouth open", "a confident look straight at the camera",
-                     "a breathless laugh", "a shy smile with flushed cheeks")
+                     "a shy smile with flushed cheeks", "a flushed, sweaty face with the mouth open")
 # A face whose mouth is part of the act shows what it feels with the eyes and brows alone.
 BUSY_MOUTH_EXPRESSIONS = ("eyes raised to the camera", "eyes half-closed", "eyes closed",
                           "a heavy-lidded gaze at the camera", "brows raised and eyes on the camera",

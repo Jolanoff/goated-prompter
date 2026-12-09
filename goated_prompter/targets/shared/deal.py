@@ -73,7 +73,8 @@ def deal_placements(found, total, rng, men=frozenset()):
                        "people": {label: _mirrored(text) if mirror else text for label, text in people.items()},
                        "meetings": meetings,
                        "bare": sorted({cast[letter] for bare, _ in uses for letter in bare}),
-                       "mouths": sorted({cast[letter] for _, mouths in uses for letter in mouths})}
+                       "mouths": sorted({cast[letter] for _, mouths in uses for letter in mouths}),
+                       **({"position": entry["position"]} if entry.get("position") else {})}
     return dealt
 
 

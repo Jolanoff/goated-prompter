@@ -80,6 +80,20 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 
 ## MISTAKES MADE - DO NOT REPEAT
 
+- Judged sets by prompts alone for a whole day: rendering them (ComfyUI, the owner's Krea2Main workflow, script in the
+  session scratchpad pattern: with_prompts + with_aspect, keep the workflow's own seeds, free ComfyUI after) showed
+  embraces where prompts read as sex. Check: render every set that changes poses, read each image against its prompt,
+  log it under renders/ in lessons.md. What the images taught: lying placements need a camera from above; one face
+  to the camera (partners look at the main person); bodies only pressed together, a lap with arms around the neck
+  and faces together render as hugs; the position's everyday name (from the pick, added by code after the opening
+  sentence: krea_finish) and "inside up to its base" make the act show; the one entered is the main person; a woman
+  never enters (pick.turned); places with toys never in adult sets. Man-and-woman renders far better than two men.
+
+- Judged poses by reading prompts only: the owner's images showed bodies knotted from near the floor, a pair from behind
+  standing side by side from a high angle, and first-person views of riders and of someone held against a wall drawn
+  wrong. Check: placed images use PLACED_HEIGHTS, first-person only for meetings from behind or by mouth, and ask the
+  owner for the images (ComfyUI output) when a set is judged on poses.
+
 - Took "the request mentions clothing" as "dress them": Understanding filed the owner's rule "naked" under clothing and
   every image got a garment. Check: words saying nobody is dressed never ask for clothing (asks_clothing), and a fix is
   tested with the owner's exact app settings (rules, triggers, length, capture), not only the bare idea.

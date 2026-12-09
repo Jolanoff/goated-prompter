@@ -68,8 +68,13 @@ class TriggerPlacement(unittest.TestCase):
         self.assertEqual(placed, "ohwx, A dim room. clo21 Mara kneels by the window; Mara smiles. mystyle",
                          "an unpinned trigger without a person ends the prompt")
         self.assertIsNone(prompts.trigger_problem(placed, brief))
-        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, A woman kneels. clo21, mystyle")
-        self.assertEqual(prompts.place_triggers("A woman kneels", brief), "ohwx, A woman kneels, clo21, mystyle")
+        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, A clo21 woman kneels. mystyle",
+                         "no label in the prose: on the words that first name the main person")
+        self.assertEqual(prompts.place_triggers("A room at night", brief), "ohwx, A room at night, clo21, mystyle",
+                         "no person named: at the end")
+        named = {**brief, "input": {**brief["input"], "triggers": [trigger("22 yo blond woman", "character")]}}
+        self.assertEqual(prompts.place_triggers("A photo. A 22 year old woman kneels.", named),
+                         "A photo. A 22 yo blond woman kneels.", "a trigger that names the person takes their words")
         self.assertIsNotNone(prompts.trigger_problem("mystyle, ohwx, clo21 Mara kneels.", brief), "pinned goes first")
 
     def test_a_role_noun_or_numbered_person_gets_the_trigger_at_its_mention(self):

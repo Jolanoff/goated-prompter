@@ -81,8 +81,8 @@ class KreaSetTests(unittest.TestCase):
         from goated_prompter.features.dataset.safety import child_place
         self.assertEqual([child_place(text) for text in ("a school restroom", "an empty classroom", "a playground",
                                                          "a student bedroom", "a hotel bathroom", "a soccer field",
-                                                         "an office")],
-                         [True, True, True, True, False, False, False])
+                                                         "an office", "a cluttered living room with toys on the floor")],
+                         [True, True, True, True, False, False, False, True])
 
     def test_dealt_choices_that_cannot_go_together_are_never_dealt_together(self):
         adult = {**self.brief, "path": "nsfw_character",
@@ -162,7 +162,7 @@ class KreaSetTests(unittest.TestCase):
             self.assertEqual(scene["krea"]["people"]["reader"]["held"], dealing.HELD)
             self.assertNotIn("held", scene["krea"]["people"]["guest"])
             self.assertNotRegex(scene["krea"]["placement"]["reader"], r"\bhands?\b")
-            self.assertRegex(scene["krea"]["placement"]["guest"], r"\barms?\b", "only the bound person's")
+            self.assertRegex(scene["krea"]["placement"]["guest"], r"\bhands?\b", "only the bound person's")
         self.assertIn("hands on B's hips", by_id["lap-face-to-face"]["A"], "the placement itself is unchanged")
 
     def test_whoever_enters_someone_in_the_chosen_placements_is_a_man(self):
@@ -480,7 +480,10 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual(len({scene["krea"]["placement"]["reader"] for scene in result["scenes"][:3]}), 3)
         written = partial(prompts.write_target_prompts, krea2.KREA2)({"backend": "mock"}, request, brief, result["scenes"],
                                           progress=lambda _message: None)
-        self.assertTrue(all(item["prompt"] == PARAGRAPH for item in written))
+        # The written prompt with what code adds after its opening (krea_finish): where the bodies join, in view.
+        self.assertEqual([item["prompt"] for item in written],
+                         [krea.krea_finish(PARAGRAPH, scene) for scene in result["scenes"]])
+        self.assertTrue(all("joined in clear view" in item["prompt"] for item in written))
         self.assertIn("where their placement", calls[1].system_message)
         self.assertIn("meetings", calls[1].system_message)
         self.assertNotIn("the pose is theirs", calls[1].system_message)
@@ -492,6 +495,20 @@ class KreaSetTests(unittest.TestCase):
         enter_context(self, patch.object(backend, "generate", return_value="not json"))
         with backend.generation_session() as session:
             return krea.krea_scenes(session, brief, {}, total, random.Random(seed), progress=lambda _message: None)
+
+    def test_an_adult_pair_with_no_gender_at_all_is_a_woman_and_a_man(self):
+        # A live pick made "a hot couple" two men.
+        brief = self.adult_pair()
+        backend, calls = MockBackend(), []
+        def generate(instruction):
+            calls.append(instruction)
+            return "not json"
+        enter_context(self, patch.object(backend, "generate", side_effect=generate))
+        with backend.generation_session() as session:
+            krea.krea_scenes(session, brief, {}, 2, random.Random(1), progress=lambda _message: None)
+        sent = json.loads(calls[0].user_message)["people"]
+        self.assertEqual([item.get("gender") for item in sent], ["female", "male"])
+        self.assertNotIn("genders", calls[0].json_schema["properties"], "nothing left for the pick to decide")
 
     def test_an_adult_set_is_unclothed_unless_the_request_asks_for_clothing(self):
         brief = self.adult_pair()
@@ -534,6 +551,11 @@ class KreaSetTests(unittest.TestCase):
             self.assertEqual(people["reader"]["age"], "22 years old")
             if "in view" not in people["guest"]:  # a camera person has no age
                 self.assertEqual(people["guest"]["age"], "33 years old", "a stated age whatever the framing")
+        stated = {**self.pair, "characters": [{**self.pair["characters"][0], "appearance": "22 yo"},
+                                              self.pair["characters"][1]]}
+        for scene in krea.krea_scenes(None, stated, {}, 12, random.Random(1)).values():
+            guest = scene["krea"]["people"]["guest"]
+            self.assertNotEqual(guest.get("age"), "22 years old", "a dealt age never matches a stated one")
         solo = {**self.brief, "input": {**self.brief["input"], "request": "A 41 year old reader reading a book"}}
         self.assertEqual({scene["krea"]["age"] for scene in krea.krea_scenes(None, solo, {}, 3, random.Random(1)).values()},
                          {"41 years old"})
@@ -601,8 +623,18 @@ class KreaSetTests(unittest.TestCase):
         for scene in dealt.values():
             image = scene["krea"]
             self.assertNotRegex(" ".join(image["placement"].values()), r"\bframe\b")
+            # A partner looks at the main person: two faces to the camera pulled a rendered pair apart.
+            self.assertNotIn("toward the camera", image["placement"]["guest"])
             if image["framing"] != choices.FIRST_PERSON:
                 self.assertTrue(image["camera"].startswith(choices.GROUP_DISTANCES), image["camera"])
+                # A placed pair from a steady height, from above when someone lies: from near the floor, high above
+                # a standing pair or level with a lying one, the owner's images broke.
+                lying = any(re.match(r"lies\b", text) for text in image["placement"].values())
+                heights = choices.LYING_HEIGHTS if lying else choices.PLACED_HEIGHTS
+                self.assertTrue("directly above" in image["camera"] or any(
+                    f"from {height}," in image["camera"] for height in heights), image["camera"])
+            else:  # seen through the eyes of someone entering from behind, never face to face or from below
+                self.assertFalse(any(re.search(r"from (?:the front|below)$", meeting) for meeting in image["meetings"]))
         solo = krea.krea_scenes(None, self.brief, {}, 8, random.Random(3))
         self.assertTrue(any(scene["krea"]["camera"].startswith("a full-body shot") for scene in solo.values()))
 
@@ -666,6 +698,115 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual(sorted(scene["krea"]["from the rules"] for scene in dealt.values()),
                          ["reading aloud"] * 3 + ["reading quietly"] * 3)
         self.assertTrue(all(scene["krea"]["meetings"] is not None for scene in dealt.values()))
+
+    def test_the_one_entered_leads_a_woman_never_enters_and_the_pick_names_each_position(self):
+        # A live pick cast a woman beneath a man, entering him; the woman being entered was written as the short
+        # partner; and the images read as embraces until the position had its everyday name.
+        brief = understanding.apply_rules(
+            {**self.value, "characters": [person("man", gender="male"), person("woman", gender="female")],
+             "acts": [{"who": ["man"], "act": "reading to a woman", "to": ["woman"]}]},
+            {**self.data, "subject": "A man reading to a woman", "nsfw": True})
+        self.assertEqual([item["gender"] for item in brief["characters"]], ["male", "female"])
+        answer = {"placements": [{"id": "astride-upright", "A": "woman", "B": "man", "position": "rider on top"},
+                                 {"id": "all-fours-kneeling-behind", "A": "woman", "B": "man",
+                                  "position": "low bridge"}]}
+        backend = MockBackend()
+        enter_context(self, patch.object(backend, "generate", return_value=json.dumps(answer)))
+        with backend.generation_session() as session:
+            dealt = krea.krea_scenes(session, brief, {}, 4, random.Random(2), progress=lambda _message: None)
+        for scene in dealt.values():
+            image = scene["krea"]
+            self.assertFalse(any(meeting.startswith("woman entering") for meeting in image["meetings"]))
+            self.assertEqual(list(image["people"])[0], "woman", "the one entered is the main person")
+            self.assertIn(image["position"], {"rider on top", "low bridge"})
+            self.assertNotIn("position", json.loads(krea.krea_instruction(brief, scene, "gemma").user_message)["image"])
+            written = "A photo of a room. The man kneels. Soft light."
+            self.assertEqual(krea.krea_finish(written, scene),
+                             f"A photo of a room. They are in {'an' if image['position'][0] == 'o' else 'a'} "
+                             f"{image['position']} position, their bodies joined in clear view. The man kneels. Soft light.", "named after the opening")
+            self.assertEqual(krea.krea_finish(f"In {image['position']}.", scene), f"In {image['position']}.")
+        # A name that repeats the idea's own words loses them; one that is then only a side is no name.
+        self.assertEqual([krea.position_name(name, "a reader reading to a guest") for name in (
+            "reading kneeling between", "reading from behind", "rider on top", "")],
+            ["kneeling between", "", "rider on top", ""])
+        # A name made only of the placement's own words adds nothing.
+        self.assertEqual([krea.position_name(name, "a reader", "sits upright astride the guest, knees apart")
+                          for name in ("astride", "sitting upright astride", "rider on top")],
+                         ["", "", "rider on top"])
+        instruction = pick.placement_instruction(brief, ["man", "woman"], placements.PLACEMENTS[:3], 4)
+        self.assertIn("position", instruction.json_schema["properties"]["placements"]["items"]["required"])
+
+    def test_a_way_the_idea_names_keeps_only_its_placements_and_asks_for_more_of_them(self):
+        # A live pick for an idea that named one way of the act chose six of ten placements of other ways.
+        first = [{"id": "astride-upright", "A": "guest", "B": "reader"},
+                 {"id": "all-fours-kneeling-behind", "A": "reader", "B": "guest"},
+                 {"id": "lying-back-kneeling-between", "A": "reader", "B": "guest"}]
+        more = [{"id": "astride-facing-away", "A": "guest", "B": "reader"},
+                {"id": "lap-face-to-face", "A": "guest", "B": "reader"},
+                {"id": "all-fours-kneeling-behind", "A": "reader", "B": "guest"}]  # not of the way: never offered
+        backend, calls = MockBackend(), []
+        answers = iter([json.dumps({"named": "the one entered on top", "placements": first}),
+                        json.dumps({"placements": more})])
+        def generate(instruction):
+            calls.append(instruction)
+            return next(answers)
+        enter_context(self, patch.object(backend, "generate", side_effect=generate))
+        with backend.generation_session() as session:
+            found, _ = pick.pick_placements(session, self.adult_pair(), ["reader", "guest"], 6,
+                                            progress=lambda _message: None)
+        self.assertEqual([entry["id"] for entry, _ in found], ["astride-upright", "astride-facing-away",
+                                                                "lap-face-to-face"])
+        self.assertTrue(all("below" in pick.ways(entry) for entry, _ in found))
+        self.assertIn("the way the idea names", calls[1].system_message)
+        self.assertNotIn("named", calls[1].json_schema["properties"])
+        # A way the idea's words name plainly is read by code, whatever the answer says.
+        self.assertEqual([pick.said_way(text) for text in ("a reader riding a guest", "reading from behind",
+                                                          "reading on her back", "a reader reading")],
+                         ["the one entered on top", "from behind", "face to face", None])
+        # A named way never gets the other sides asked for.
+        answers = iter([json.dumps({"named": "from behind", "placements": [
+            {"id": key, "A": "reader", "B": "guest"} for key in ("all-fours-kneeling-behind", "against-the-wall-behind",
+                                                               "lying-on-sides-one-behind")]})])
+        calls.clear()
+        with backend.generation_session() as session:
+            found, _ = pick.pick_placements(session, self.adult_pair(), ["reader", "guest"], 6,
+                                            progress=lambda _message: None)
+        self.assertEqual((len(calls), len(found)), (1, 3))
+
+    def test_a_pick_from_one_side_only_is_asked_once_more_for_the_acts_other_sides(self):
+        # A live pick chose ten placements for one man entered by another, every one from behind.
+        behind = [{"id": key, "A": "reader", "B": "guest"} for key in (
+            "all-fours-kneeling-behind", "against-the-wall-behind", "lying-on-sides-one-behind")]
+        others = [{"id": "astride-upright", "A": "guest", "B": "reader"},
+                  {"id": "lying-back-kneeling-between", "A": "guest", "B": "reader"},  # roles swapped by the pick
+                  {"id": "all-fours-kneeling-behind", "A": "reader", "B": "guest"}]  # not offered again: dropped
+        backend, calls = MockBackend(), []
+        answers = iter([json.dumps({"placements": behind}), json.dumps({"placements": others})])
+        def generate(instruction):
+            calls.append(instruction)
+            return next(answers)
+        enter_context(self, patch.object(backend, "generate", side_effect=generate))
+        brief = self.adult_pair()
+        with backend.generation_session() as session:
+            found, _ = pick.pick_placements(session, brief, ["reader", "guest"], 6, progress=lambda _message: None)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("another side than behind", calls[1].system_message)
+        listed = {item["id"] for item in json.loads(calls[1].user_message)["placements"]}
+        self.assertFalse(any("behind" in pick.ways(entry) for entry in placements.PLACEMENTS if entry["id"] in listed))
+        self.assertEqual(calls[1].json_schema["properties"]["placements"]["minItems"], 0, "the idea may rule all out")
+        self.assertEqual([entry["id"] for entry, _ in found],
+                         [*(item["id"] for item in behind), "astride-upright", "lying-back-kneeling-between"])
+        # The one every first placement has entered stays the one entered: a live second choice swapped them.
+        self.assertEqual({pick.entered(entry, cast) for entry, cast in found}, {frozenset({"reader"})})
+        offered = [entry for entry in placements.PLACEMENTS if entry["people"] == 2]
+        by_id = {entry["id"]: entry for entry in offered}
+        self.assertIsNone(pick.one_side([(by_id["kneeling-close-before-standing"], {}),
+                                         (by_id["sitting-edge-kneeling-between"], {})], offered), "no side to spread")
+        # A second answer that is unusable or empty keeps the first one.
+        answers = iter([json.dumps({"placements": behind}), "not json"])
+        with backend.generation_session() as session:
+            found, _ = pick.pick_placements(session, brief, ["reader", "guest"], 6, progress=lambda _message: None)
+        self.assertEqual([entry["id"] for entry, _ in found], [item["id"] for item in behind])
 
     def test_without_a_usable_pick_an_adult_pair_keeps_the_dealt_pose(self):
         backend = MockBackend()

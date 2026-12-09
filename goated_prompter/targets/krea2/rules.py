@@ -87,7 +87,8 @@ GROUP_PLACED = ("Every person is where their placement (under \"placement\") put
                 "whom (in \"entering ... from below\" the one lying below enters the one above). Each meeting gets "
                 "exactly one sentence of its own, which names the one who acts by their look, never by \"he\" or "
                 "\"his\" alone, and names plainly, by the everyday names the adult rule asks for, which body part "
-                "enters or touches which. Each person does only what their own meetings say; someone with no meeting "
+                "enters or touches which, in plain view where their bodies join, an entering part inside the other "
+                "body up to its base. Each person does only what their own meetings say; someone with no meeting "
                 "takes part only with their hands, where they reach. A placement never takes away what the idea says "
                 "about a person: when the idea binds or holds someone, or gives them a garment or a thing, say it in "
                 "every image, on top of their placement. Say")

@@ -162,8 +162,12 @@ def with_fresh_seeds(workflow, prompt_node, prompt_input, count, info, *, per_im
     """Give every whole-number seed input (seed, noise_seed) a new seed, in place: each image its own when per_image
     (a prompt-list workflow, where ComfyUI runs the sampler once per prompt), else one for the whole job.
     Returns how many different seeds the job uses (0 when it has no seed input)."""
+    # Only an input the node's class takes: a saved workflow can keep a value its node does not declare (a Pixaroma
+    # seed node stores one), which ComfyUI ignores as a number but passes on once it is wired to the seed list, and the
+    # node then fails. A node ComfyUI does not describe keeps every seed input.
+    declared = lambda node, name: (description := info(node["class_type"])) is None or name in _inputs(description)
     targets = [(node_id, name) for node_id, node in workflow.items() for name in SEED_INPUTS
-               if type(node["inputs"].get(name)) is int]
+               if type(node["inputs"].get(name)) is int and declared(node, name)]
     if not targets:
         return 0
     seeds = [randbelow(SEED_LIMIT) for _ in range(count if per_image else 1)]

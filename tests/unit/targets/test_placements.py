@@ -30,7 +30,8 @@ class PlacementTests(unittest.TestCase):
         offered = [entry for entry in placements.PLACEMENTS if entry["people"] == 2]
         instruction = pick.placement_instruction(brief, ["reader", "guest"], offered, 4)
         self.assertIn("Every body part the idea names belongs to someone", instruction.system_message)
-        self.assertEqual(instruction.json_schema["required"][0], "genders", "decided before the placements")
+        self.assertEqual(instruction.json_schema["required"], ["named", "genders", "placements"],
+                         "the named way and the genders are decided before the placements")
 
     def test_every_placement_is_complete_and_worded_neutrally(self):
         ids = [entry["id"] for entry in placements.PLACEMENTS]

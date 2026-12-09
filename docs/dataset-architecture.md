@@ -246,8 +246,15 @@ man (`shared/pick.py`). An adult set of two to four people is placed from
 `PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, which
 Krea 2 drops, what holds their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
 meet): one short call (`dataset:placements`) picks the ones in which these people can do the idea's act (for each act
-a rule's options deal, when they are acts), says who is who in each, and code deals them over the images, mirrored on every second one, with a camera side that shows their
-contacts, in place of the main person's position; without a usable answer the prompts place the people themselves. A
+a rule's options deal, when they are acts), says who is who in each and names each position, and code deals them over
+the images, mirrored on every second one, with a camera side that shows their contacts and a steady height (from above
+when someone lies), in place of the main person's position; without a usable answer the prompts place the people
+themselves. A way of the act the idea names (its plain words, else the pick's answer) keeps only placements of that
+way; otherwise placements mostly from one side get the other sides asked for. The one every placement enters is the
+main person, a woman never enters (a placement that has her enter is turned round), an adult pair with no gender at all
+is a woman and a man, and bodies only pressed together are left out when enough placements enter. Code adds a sentence
+after each prompt's opening with the position's name and that the bodies are joined in clear view
+(`DatasetTarget.finish`). A
 group the idea gives no number for is sized to fit two to four people (`krea_group_sizes`, through
 `understanding.fit_group` as selected Actions & Poses packs size it), so it stays on this path. Each final prompt is
 then written in one call (`dataset:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape
@@ -533,7 +540,8 @@ and choose only what it leaves open, and describe people rather than labels; kno
 The Builder is told what exact-text triggers
 carry (never describe it) and which meanings to write; an exact style trigger turns the Style and Capture settings off. Code places
 every exact text itself (`place_triggers`): pinned ones first in list order, the rest by type in the Anima tag line,
-in prose at its person's first mention (a character trigger) or at the end (any other, so only pinned ones lead), or
+in prose at its person's first mention (a character trigger; for the main person named only by their look, on the
+words that first name them) or at the end (any other, so only pinned ones lead), or
 in an Ideogram element's description, `style_description.aesthetics` or `high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
 
 ### People in the final prompt
