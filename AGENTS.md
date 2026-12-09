@@ -18,6 +18,10 @@ not authorize extra scope, operations or workflow artifacts.
   categories and limits. Retain granted approvals for this task; ask again only
   for an uncovered category, increased limit or changed scope. Implementation
   approval does not imply resource or publication approval.
+- GPU test runs (quality runs, the local model, ComfyUI renders) have no count
+  and need no question: run as many as the task takes until the owner says stop.
+  Ask only when the GPU is busy (the owner is playing a game or another process
+  holds it).
 - For GitHub-delivered repository changes, including policy and documentation
   changes, reuse one matching issue; create one only when none exists and GitHub
   operations are authorized. Investigation, evaluation, proposals and explicitly
