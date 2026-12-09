@@ -228,21 +228,25 @@ path; placements in `targets/shared/`): with Krea 2 as the target, one to four h
 is a known character (things Understanding lists as characters are part of the act), invented scenes and no Actions &
 Poses entry, no scene writer runs. Code deals every image, each choice used once before any repeats: the kind of photo
 with its own finish (how that kind of photo looks and what is sharp or soft; a selfie or a first-person photo fixes the
-camera's height, a flash photo its light), the camera's distance, height and side, a position (the main person's with
-two or more), the light (what it does; the place gives its source), an expression and the part of the place the
-background shows; with two or more people also how the partners are framed (all in full, cut by the frame's edge, a
-first-person view, faces out of frame); and each person an adult age, a build, a natural skin detail and a clothing
-state with a colour (adult and safe lists differ), beside the place and looks the vocabulary plan deals. Partners are
+camera's height, a flash photo its light), the camera's distance (closer for two or more people, who are cut by the
+frame rather than fitted into it whole), height and side, a position (the main person's with two or more), the light (what it does; the place gives its source), an expression and the part of the place the
+background shows; with two or more people also how the partners are framed (every face in frame, a first-person
+view, partners' heads out of frame); each image one option of every user rule that offers several ("random between
+A, B, C", `rule_options`; the user's other rules go to the writer as they are); and each person an adult age (the one
+the request, its rules or a trigger gives wins, `stated_ages`), a build, a natural skin detail and a clothing state
+with a colour (safe sets dressed; adult sets unclothed unless the request asks for clothing), beside the place and
+looks the vocabulary plan deals (a dyed, grey or white hair colour the request does not ask for becomes a natural
+one, `natural_hair`). Partners are
 dealt short: no eye colour, no skin detail, an age only when the framing shows their face. A first-person image is seen
 through a partner who meets the main person (`first_person`), who keeps only what the frame shows of them. Code
 also carries what the idea says that a dealt choice would hide: its kept objects go to every image, a person it binds
 is marked and their placement's resting hands dropped (`shared/deal.bound_people`), several of a body part only one
 gender has give the people it leaves unstated that gender, and anyone who enters someone in the chosen placements is a
 man (`shared/pick.py`). An adult set of two to four people is placed from
-`PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, what holds
-their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
-meet): one short call (`dataset:placements`) picks the ones in which these people can do the idea's act, says who is
-who in each, and code deals them over the images, mirrored on every second one, with a camera side that shows their
+`PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, which
+Krea 2 drops, what holds their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
+meet): one short call (`dataset:placements`) picks the ones in which these people can do the idea's act (for each act
+a rule's options deal, when they are acts), says who is who in each, and code deals them over the images, mirrored on every second one, with a camera side that shows their
 contacts, in place of the main person's position; without a usable answer the prompts place the people themselves. A
 group the idea gives no number for is sized to fit two to four people (`krea_group_sizes`, through
 `understanding.fit_group` as selected Actions & Poses packs size it), so it stays on this path. Each final prompt is
@@ -529,8 +533,8 @@ and choose only what it leaves open, and describe people rather than labels; kno
 The Builder is told what exact-text triggers
 carry (never describe it) and which meanings to write; an exact style trigger turns the Style and Capture settings off. Code places
 every exact text itself (`place_triggers`): pinned ones first in list order, the rest by type in the Anima tag line,
-at its person's first mention in prose, or in an Ideogram element's description, `style_description.aesthetics` or
-`high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
+in prose at its person's first mention (a character trigger) or at the end (any other, so only pinned ones lead), or
+in an Ideogram element's description, `style_description.aesthetics` or `high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
 
 ### People in the final prompt
 

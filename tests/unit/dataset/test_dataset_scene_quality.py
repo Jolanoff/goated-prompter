@@ -391,6 +391,8 @@ class SceneVariety(Harness):
         self.assertEqual(scenes.varied_labels(named), frozenset())
         self.assertEqual(scenes.varied_labels({"characters": [{"label": "man 1", "known": True}, {"label": "man 2", "triggers": [1]},
                                                               {"label": "man 3"}]}), {"man 3"})
+        # A live label that starts with the person's age is no name.
+        self.assertEqual(scenes.varied_labels({"characters": [{"label": "22 yo man"}, {"label": "Mara"}]}), {"22 yo man"})
 
     def test_the_last_round_keeps_a_flawed_scene_rather_than_lose_the_image(self):
         self.brief["input"]["amount"] = 2

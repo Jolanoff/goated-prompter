@@ -153,7 +153,7 @@ class RunawayRecoveryTests(unittest.TestCase):
         self.brief["input"]["triggers"] = [{"text": "reader_token", "kind": "other", "name": "", "expand": "off", "start": False}]
         self.scripts["final"] = [self.loop(), "Alex reads without the required token.", "unused"]
         result = self.write_prompts()
-        self.assertEqual(result[0]["prompt"], "reader_token, Alex reads without the required token.")
+        self.assertEqual(result[0]["prompt"], "Alex reads without the required token. reader_token")
         self.assertTrue(result[0]["trigger_ok"])
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.scripts["final"], ["unused"])

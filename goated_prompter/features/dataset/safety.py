@@ -126,6 +126,19 @@ def other_genitals(text):
                for sex in _OWNERS)
 
 
+_NOT_ADJECTIVE = r"(?!(?:with|and|his|her|their|from|as|while|into)\b)"
+
+
+def entered_genitals(text):
+    """Whether the text has someone enter a man's genitals ("enters the <part> of him", "enters his <part>" after a
+    possessive), which no act does: live writers wrote it for a man entered from behind."""
+    text, part = str(text or "").casefold(), _SEX_PARTS["male"].pattern
+    return bool(re.search(rf"\benter(?:s|ed|ing)?\s+(?:the\s+)?(?:{_NOT_ADJECTIVE}[\w-]+,?\s+){{0,3}}?(?:{part})\s+of\b",
+                          text)
+                or re.search(rf"\benter(?:s|ed|ing)?\s+(?:the\s+)?(?:[\w-]+\s+){{0,6}}?[\w-]+['’]s\s+"
+                             rf"(?:{_NOT_ADJECTIVE}[\w-]+,?\s+){{0,2}}?(?:{part})", text))
+
+
 def asks_other_genitals(text):
     """Whether a request itself gives someone the other sex's genitals: said as theirs (other_genitals), or a woman or
     a man "with" one."""
@@ -134,6 +147,17 @@ def asks_other_genitals(text):
     return other_genitals(text) or any(
         re.search(rf"\b(?:{nouns[sex]})\b[^.;]{{0,30}}\bwith\s+(?:(?:a|an|her|his)\s+)?{_BETWEEN}{{0,3}}"
                   rf"(?:{_SEX_PARTS[_OTHER[sex]].pattern})", text) for sex in nouns)
+
+
+# Blood and injuries on a body: the owner's sets got blood whenever the writer was asked for skin marks. A prompt
+# shows them only when the request itself names any of them.
+_INJURY = re.compile(r"\b(?:blood(?:y|ied|stained)?(?![- ](?:orange|red|moon))|bleed(?:s|ing)?|bled|wounds?|wounded|"
+                     r"gash(?:es)?|cuts? (?:on|across)|bruis(?:e|es|ed|ing)|scab(?:s|bed)?|injur(?:y|ies|ed))\b")
+
+
+def injury(text):
+    """Whether the text shows (or a request asks for) blood or an injury on someone."""
+    return bool(_INJURY.search(str(text or "").casefold()))
 
 
 def private_part(text):

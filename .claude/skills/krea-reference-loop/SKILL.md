@@ -19,6 +19,7 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 | `quality-artifacts/tasks/krea-reference/prompts.md` | no | The owner's references, one block per prompt (`Idea:` optional, `Prompt:`). A block that starts with `SKIP <reason>` is screened out. |
 | `quality-artifacts/tasks/krea-reference/ledger.md` | no | What arrived when, how many, which were screened out and why. |
 | `quality-artifacts/tasks/krea-reference/analysis-solo.md`, `analysis-group.md` | no | What the good references do: shape, order, framing, contacts. |
+| `quality-artifacts/tasks/krea-reference/analysis-official.md` | no | What Krea's official docs and the owner's guide say: no negation, close-up bias, grounded poses. Read it first. |
 | `quality-artifacts/tasks/krea-reference/lessons.md` | no | Every change tried: the run folder, the verdict, what reading the prompts found. Read it before changing anything. |
 | `goated_prompter/targets/krea2/` | yes | The Krea 2 target (owner's rule: one folder per model): `choices.py`, `rules.py`, `dataset.py`. |
 | `goated_prompter/targets/shared/` | yes | Placements, their pick call and dealing, shared by every target. |
@@ -69,10 +70,34 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 - What the idea says that a placement would override is carried by code: the idea's things as an image field, a
   bound person marked and their resting hands dropped from their placement.
 - Partners are short: no eye colour, an age only when the framing shows their face, no face direction when it hides it.
+- Owner's rules (2026-12-09): never blood or injuries, never the other gender's anatomy, never clothes in an adult set,
+  each unless the request asks for it (dealt NOTHING; `prompts.injury_problem`/`anatomy_problem`, then the sentence is
+  dropped). Stated ages and the user's Rules win over dealt choices; a rule's options are dealt one per image.
+- Groups are shot close and never fitted whole into the frame or placed on a side of it: Krea 2 draws distance shots
+  poorly and frame positions made stiff, posed bodies.
 - Owner's rules: a prompt over the word target is fine when it is good; a place the idea names is that place in every
   image (its obvious features repeating is right); acts of four or more people wait for the owner's references of them.
 
 ## MISTAKES MADE - DO NOT REPEAT
+
+- Took "the request mentions clothing" as "dress them": Understanding filed the owner's rule "naked" under clothing and
+  every image got a garment. Check: words saying nobody is dressed never ask for clothing (asks_clothing), and a fix is
+  tested with the owner's exact app settings (rules, triggers, length, capture), not only the bare idea.
+
+- Sent framing texts that named what is outside the picture ("the others' heads out of it", "reaching in from its
+  bottom edge"): the writer copied them, and the owner had said many times a prompt names only what is in the picture.
+  Krea 2 Turbo has no negative prompt (CFG 1): naming a thing, even to say it is absent, puts it in. Check: nothing the
+  writer gets mentions the frame or an absent thing; partners get a positive "seen" list (choices.SEEN). Study
+  analysis-official.md (Krea's own expansion prompt) before changing the writer.
+
+- Asked the writer for "a plain adjective for size, their state, a colour": every prompt said "large, thick, tan".
+  Asked for "one detail", every prompt said "thick". Check: a word the writer must vary is dealt per image
+  (GENITAL_DETAILS), with "no describing word" dealt often.
+- Read a rule's options only through Understanding's acts: it filed them under what varies, and the pick never saw
+  them (a mouth option on placements from behind). Check: the first rule with options goes to the pick when no act
+  names them (act_options).
+- Trusted the label's first character to tell a name: "22 yo man" starts with a digit and got no looks. Check: only a
+  capital marks a name (request.varied_labels).
 
 - Dealt a solo position to the main person of a group and let the writer place the partners: the owner's test got
   impossible bodies (a partner pressed against the back of someone lying on it). Check: every person of a group image

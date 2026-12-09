@@ -269,9 +269,10 @@ def locked_people(brief):
 
 def varied_labels(brief):
     """Labels whose looks change from image to image: not a known character, not a person with a character
-    trigger, not a person the user named (Understanding labels unnamed people with a lowercase role noun), and not a
-    person a locked subject holds (locked_people)."""
+    trigger, not a person the user named (Understanding labels unnamed people with a lowercase role noun, a name
+    starts with a capital; a live "22 yo man" starts with neither and is no name), and not a person a locked subject
+    holds (locked_people)."""
     held = locked_people(brief)
     return frozenset(person["label"] for person in brief["characters"]
-                     if not person.get("known") and not person.get("triggers") and person["label"][:1].islower()
+                     if not person.get("known") and not person.get("triggers") and not person["label"][:1].isupper()
                      and person["label"] not in held)

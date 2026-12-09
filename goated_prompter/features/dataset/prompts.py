@@ -10,7 +10,8 @@ creativity, preservation, Director), which would design the scene again. The run
 
 The user's triggers (triggers.py) are applied by code, never left to the model. Exact-text triggers are placed by
 place_triggers in the user's exact spelling, pinned ones first, the rest where their kind belongs in the target's
-format (an Anima tag line, prose, an Ideogram caption), and the model is told not to write them and not to describe
+format (an Anima tag line; in prose a character's in front of their person, any other at the end; an Ideogram
+caption), and the model is told not to write them and not to describe
 what they carry; a style trigger also turns the Style setting off. Meaning triggers are notes the model writes in its
 own words: code rejects a prompt that copies a note of COPY_WORDS or more words, or that drops or changes a number
 the note gives (meaning_problem). A known character (brief version 12) is named, never described. Code also checks
@@ -18,7 +19,9 @@ that no numbered character label ("man 1", "woman2") is left in the prompt. Afte
 wording is kept; a lost number fails the image.
 
 A set dealt by a target model's own Dataset path (goated_prompter/targets/) is written by write_target_prompts
-instead: one call per image with that target's writing request, the same label check and trigger placement.
+instead: one call per image with that target's writing request, the same label check and trigger placement, and
+checks of what the request never asks for (another gender's genitals, blood or injuries) and of the frame or
+anything not in the picture being mentioned: one retry, then the sentences still showing it are taken out.
 """
 
 from dataclasses import replace
@@ -37,7 +40,7 @@ from ...prompt_library import pick_references
 from ...workflow_output import WorkflowFormatError, ideogram_json, normalize_workflow_output
 from ..vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
-from .safety import adult_text, asks_other_genitals, explicit_text, other_genitals
+from .safety import adult_text, asks_other_genitals, entered_genitals, explicit_text, injury, other_genitals
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
 from .understanding import GENDER_PRONOUNS, is_human, stated_gender
 
@@ -531,19 +534,24 @@ def _lead(texts, text):
 
 def _prose_with_triggers(prompt, triggers, owners):
     """Prose: a character trigger goes in front of its person's first mention ("the clo21 woman kneels"); pinned
-    triggers lead the prompt, then every other trigger. A trigger already standing as its own list item is moved."""
+    triggers lead the prompt and every other trigger ends it. A trigger already standing as its own list item is moved.
+    Led by every trigger, the owner's prompts began with an unpinned one before the first sentence."""
     for trigger in triggers:
         prompt = _without(prompt, trigger_text(trigger))
     pinned, others = _ordered(triggers)
-    lead = []
+    trail = []
     for trigger in others:
         text = trigger_text(trigger)
         position = _mention(prompt, owners.get(id(trigger))) if trigger["kind"] == "character" else -1
         if position >= 0 and text.casefold() not in prompt.casefold():
             prompt = prompt[:position] + text + " " + prompt[position:]
         elif text.casefold() not in prompt.casefold() or trigger["kind"] != "character":
-            lead.append(text)
-    return _lead([*map(trigger_text, pinned), *lead], prompt)
+            trail.append(text)
+    prompt = _lead(list(map(trigger_text, pinned)), prompt)
+    if not trail:
+        return prompt
+    prompt = prompt.rstrip()
+    return prompt + (" " if not prompt or prompt[-1] in ".!?" else ", ") + ", ".join(trail)
 
 
 def _caption_with_triggers(prompt, triggers, owners):
@@ -629,14 +637,62 @@ def trigger_problem(prompt, brief):
 _UNIT = r"(?!\s*(?:m|cm|mm|km|ft|in|meters?|metres?|feet|foot|inch(?:es)?|yards?|steps?|%)\b)"
 
 
+def _asked(brief):
+    """What the user asked for in words: the request and its rules."""
+    return "\n".join([brief["input"]["request"], *(brief["input"].get("rules") or ())])
+
+
 def anatomy_problem(prompt, brief):
     """A prompt that gives someone the genitals of the other gender when the request asked for nothing like it
-    (safety.other_genitals): a live writer surrounded by one gender's parts gave a woman them. One retry; the prompt is
-    kept after it, as for a leftover label."""
-    if other_genitals(prompt) and not asks_other_genitals(brief["input"]["request"]):
+    (safety.other_genitals): a live writer surrounded by one gender's parts gave a woman them. One retry; what is still
+    there after it is taken out (without_unasked). Also a prompt in which someone enters a man's genitals
+    (safety.entered_genitals), which live writers wrote for a man entered from behind."""
+    if other_genitals(prompt) and not asks_other_genitals(_asked(brief)):
         return ("The prompt gives a person genitals of the other gender. Every person's genitals are those of their own "
                 "gender, named by their everyday word.")
+    if entered_genitals(prompt):
+        return ("The prompt has someone enter a man's genitals. A man is entered at his backside or his mouth, as the "
+                "meeting says.")
     return None
+
+
+def injury_problem(prompt, brief):
+    """A prompt that shows blood or an injury the request never asks for (safety.injury): the owner's sets got blood
+    where the writer was asked for skin marks. One retry, then without_unasked."""
+    if injury(prompt) and not injury(_asked(brief)):
+        return "The prompt shows blood or an injury the idea never asks for: write it again without them."
+    return None
+
+
+# A prompt names only what is in the picture: the frame and what is not in it are never mentioned. Turbo image models
+# run without a negative prompt, so a thing named as absent ("his head out of the frame", "no jewelry") is drawn, and
+# the owner's sets showed framing words copied into prompts.
+_UNSEEN = re.compile(r"\b(?:out of|outside|beyond|into|in|from|at|along|toward|towards|across|near) the frame\b|"
+                     r"\bthe frame's (?:edges?|bottom|top|sides?|left|right|centre|center|corners?)\b|"
+                     r"\b(?:edges?|corners?|sides?|bottom|top|centre|center|middle) of the (?:frame|picture|image|photo)\b|"
+                     r"\bfrom the (?:bottom|top|left|right) edge\b|\b(?:not|never|isn't|aren't) (?:visible|seen|shown)\b|"
+                     r"\b(?:out of|outside) (?:view|the shot|the picture|the image)\b|"
+                     r"\bno (?:visible )?(?:tattoos?|jewel(?:le)?ry|piercings?|make-?up|accessories)\b|\bbare of any\b",
+                     re.IGNORECASE)
+
+
+def unseen_problem(prompt, brief):
+    """A prompt that mentions the frame or something that is not in the picture (_UNSEEN). One retry, then
+    without_unasked. brief is unused: no request asks for it."""
+    if _UNSEEN.search(prompt):
+        return ("The prompt mentions the frame or something that is not in the picture. Name only what is in the "
+                "picture.")
+    return None
+
+
+def without_unasked(prompt, brief):
+    """The prompt without the sentences that still give someone the other gender's genitals, show blood or an injury
+    the request never asks for (the owner's rule: never, unless asked) or mention the frame or something not in the
+    picture, after the writer's retry."""
+    sentences = re.split(r"(?<=[.!?])\s+", prompt.strip())
+    kept = [sentence for sentence in sentences if not anatomy_problem(sentence, brief)
+            and not injury_problem(sentence, brief) and not unseen_problem(sentence, brief)]
+    return " ".join(kept) if kept and len(kept) < len(sentences) else prompt
 
 
 def label_problem(prompt, brief):
@@ -791,10 +847,11 @@ def write_target_prompts(target, config, request, brief, scenes, *, checkpoint=l
                 except WorkflowFormatError as error:
                     prompt, problem = "", str(error)
                     continue
-                problem = label_problem(prompt, brief) or anatomy_problem(prompt, brief)
+                problem = (label_problem(prompt, brief) or anatomy_problem(prompt, brief)
+                           or injury_problem(prompt, brief) or unseen_problem(prompt, brief))
                 if not problem:
                     break
-            prompt = place_triggers(prompt, brief) if prompt else ""
+            prompt = place_triggers(without_unasked(prompt, brief), brief) if prompt else ""
             failure = None if prompt else (problem or "no prompt was written")
             failure = failure or trigger_problem(prompt, brief)
             recovery.finish("failed" if failure else "succeeded")

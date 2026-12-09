@@ -69,6 +69,15 @@ class PlacementTests(unittest.TestCase):
                          ["reader entering guest's mouth"])
         self.assertEqual(deal("astride-upright", cast)["meetings"], ["reader entering guest from below"],
                          "the one beneath acts")
+        # A live writer named the wrong body part of a man entered "from the front".
+        self.assertEqual(deal("astride-upright", cast, {"reader", "guest"})["meetings"],
+                         ["reader entering guest's backside from below"])
+        self.assertEqual(deal("lying-back-kneeling-between", cast, {"reader"})["meetings"],
+                         ["guest entering reader's backside from the front"])
+        self.assertEqual(deal("all-fours-kneeling-behind", cast, {"reader"})["meetings"],
+                         ["guest entering reader's backside from behind"])
+        self.assertEqual(deal("all-fours-kneeling-behind", cast)["meetings"], ["guest entering reader from behind"],
+                         "a woman's meeting is unchanged")
         trio = {"A": "reader", "B": "guest", "C": "host"}
         self.assertEqual(deal("kneeling-between-two-standing", trio, {"guest", "host"})["meetings"],
                          ["guest entering reader's mouth", "reader's hand wrapped around host's genitals"])

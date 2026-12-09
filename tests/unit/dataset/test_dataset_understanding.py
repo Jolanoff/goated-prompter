@@ -159,6 +159,12 @@ class Understanding(unittest.TestCase):
         self.assertEqual([row["gender"] for row in doctor], ["female", ""], "a word before the character describes it")
         owned = self.cast("the man's dog barks", ("dog", "animal", "male", "the man's", "he", "dog"))
         self.assertEqual(owned[0]["gender"], "", "a possessive is another character's")
+        # A live answer left the sex out of two men the request names; their label is the request's own word for them.
+        left_out = self.cast("a 22 yo man reading to a 33 yo man", ("man", "human", "", "", "", ""),
+                             ("man", "human", "", "", "", ""))
+        self.assertEqual([(row["label"], row["gender"]) for row in left_out], [("man 1", "male"), ("man 2", "male")])
+        unsaid = self.cast("2 people kissing", ("man", "human", "", "", "", ""), ("woman", "human", "", "", "", ""))
+        self.assertEqual([row["gender"] for row in unsaid], ["", ""], "a label the request never says gives no sex")
 
     def test_a_known_character_keeps_its_established_sex_and_the_request_comes_first(self):
         # A live answer marked Kirito as known but left his sex out: gender says only what the request states.

@@ -615,6 +615,12 @@ def stated(item, cast, triggers, data, others=()):
     if sex and any(_evidence(quote, _own(item), sex, cast, data, others)
                    for quote in (str(item.get("gender_words") or ""), item["label"])):
         return sex  # the request's own words come first: "a female Kirito" is female
+    # An answer that left the sex out of a label the request itself gives that sex ("man" in "a 22 yo man"): a live
+    # answer did, and both men of the request were dealt looks of either sex.
+    named = _gendered(content_words(item["label"]))
+    if not sex and len(named) == 1 and _evidence(item["label"], _own(item), (said := next(iter(named))), cast, data,
+                                                 others):
+        return said
     if owner := _possessor(_own(item), others, cast, data):
         return owner
     if known_character(item, triggers):

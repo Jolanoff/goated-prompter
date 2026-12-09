@@ -9,6 +9,7 @@ from .placements import MEETING
 _LETTER = re.compile(r"\b([A-D])\b")
 _SIDE = re.compile(r"\b(left|right)\b")
 _LEGS = re.compile(r"^(mouth|one hand) between ([A-D])'s legs$")
+_FACING = re.compile(r"^entering ([A-D]) from (the front|below|behind)$")
 MIRROR = {"left": "right", "right": "left"}
 
 
@@ -29,6 +30,12 @@ def _meeting(letter, clause, men):
         return f"{letter}'s hand wrapped around {other[2]}'s genitals"
     if other:
         return f"{letter}'s {clause.removeprefix('one ')}"
+    # A man entered is entered at his backside, from any side: said as "entering him from the front" or "from behind",
+    # live writers named the wrong body part of his (from behind, 6 of 10 first answers in one set, and one image lost
+    # its act after the retry). Writers copy "backside" as it is; prompts.anatomy_problem still catches a slip.
+    facing = _FACING.search(clause)
+    if facing and facing[1] in men:
+        return f"{letter} entering {facing[1]}'s backside from {facing[2]}"
     return f"{letter} {clause}"
 
 

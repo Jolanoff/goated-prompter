@@ -65,9 +65,11 @@ class TriggerPlacement(unittest.TestCase):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("ohwx", start=True)]
         brief = brief_for("Krea 2", triggers=triggers, cast=mara(1))
         placed = prompts.place_triggers("A dim room. Mara kneels by the window; Mara smiles.", brief)
-        self.assertEqual(placed, "ohwx, mystyle, A dim room. clo21 Mara kneels by the window; Mara smiles.")
+        self.assertEqual(placed, "ohwx, A dim room. clo21 Mara kneels by the window; Mara smiles. mystyle",
+                         "an unpinned trigger without a person ends the prompt")
         self.assertIsNone(prompts.trigger_problem(placed, brief))
-        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, clo21, mystyle, A woman kneels.")
+        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, A woman kneels. clo21, mystyle")
+        self.assertEqual(prompts.place_triggers("A woman kneels", brief), "ohwx, A woman kneels, clo21, mystyle")
         self.assertIsNotNone(prompts.trigger_problem("mystyle, ohwx, clo21 Mara kneels.", brief), "pinned goes first")
 
     def test_a_role_noun_or_numbered_person_gets_the_trigger_at_its_mention(self):
