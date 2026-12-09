@@ -224,6 +224,17 @@ def explicit_text(text):
     return bool(_EXPLICIT_PARTS.search(str(text or "").casefold())) or sexual_text(text)
 
 
+# A request asking for an act by mouth in its own words (a pattern of the request's words): a live pick placed such an
+# idea in a position from behind.
+ORAL_REQUEST = re.compile(r"\b(?:blow\s?jobs?|suck(?:s|ed|ing)?|deep\s?throat\w*|giving head|gives head|oral|fellatio)\b")
+
+
+def names_genitals(text):
+    """Whether a text names someone's genitals by their own word, anatomical or everyday (_EXPLICIT_PARTS), not by
+    the general word "genitals"."""
+    return bool(_EXPLICIT_PARTS.search(re.sub(r"\bgenitals?\b", "", str(text or "").casefold())))
+
+
 def adult_text(text):
     """Whether a text shows adult content of any kind (nudity, anatomy, suggestive styling) in the words the request
     detection knows: an image it describes is never safe."""

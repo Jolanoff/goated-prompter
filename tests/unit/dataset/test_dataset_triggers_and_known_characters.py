@@ -90,6 +90,26 @@ class TriggerPlacement(unittest.TestCase):
         self.assertEqual(prompts.place_triggers("The first man kneels behind the second man.", brief),
                          "The clo21 first man kneels behind the second man.")
 
+    def test_a_person_named_by_a_role_gets_the_trigger_on_the_noun_of_that_role(self):
+        # A live Krea 2 set named two men by role ("the man behind"): the main person's trigger went on the first man
+        # named, the other one, in ten of ten, and took the words before him ("from the front, the man behind").
+        men = [{"label": "reader", "gender": "male", "custom": "", "pronoun": "he", "count": 1, "triggers": [1]},
+               {"label": "guest", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        brief = brief_for("Krea 2", triggers=[trigger("22 yo blond man", "character")], cast=men,
+                          subject="a guest reads to a reader")
+        names = {"reader": ["the man on the sofa"], "guest": ["the man behind"]}
+        written = "A photo from the front, the man behind reads to the man on the sofa. The man on the sofa smiles."
+        self.assertEqual(prompts.place_triggers(written, brief, names),
+                         "A photo from the front, the man behind reads to the 22 yo blond man on the sofa. The man on "
+                         "the sofa smiles.")
+        self.assertEqual(prompts.place_triggers("The kneeling man reads.", brief, {"reader": ["the kneeling man"]}),
+                         "The kneeling 22 yo blond man reads.", "the role's own words stay")
+        self.assertEqual(prompts.place_triggers("A photo from the front, the man reads.", brief),
+                         "A photo from the front, the 22 yo blond man reads.", "never across another article")
+        other = {**brief, "input": {**brief["input"], "triggers": [trigger("clo21", "character")]}}
+        self.assertEqual(prompts.place_triggers("The man behind reads to the man on the sofa.", other, names),
+                         "The man behind reads to the clo21 man on the sofa.")
+
     def test_ideogram_puts_each_trigger_where_it_belongs(self):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("ohwx", start=True)]
         caption = {"high_level_description": "A woman kneels.",

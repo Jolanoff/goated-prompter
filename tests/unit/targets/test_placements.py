@@ -63,25 +63,61 @@ class PlacementTests(unittest.TestCase):
 
     def test_a_meeting_says_what_a_man_does_and_who_acts_from_below(self):
         by_id = {entry["id"]: entry for entry in placements.PLACEMENTS}
-        deal = lambda key, cast, men=frozenset(): dealing.deal_placements([(by_id[key], cast)], 1, random.Random(0), men)[1]
+        deal = lambda key, cast, genders=None: dealing.deal_placements([(by_id[key], cast)], 1, random.Random(0),
+                                                                       genders)[1]
         cast = {"A": "reader", "B": "guest"}
-        self.assertEqual(deal("kneeling-close-before-standing", cast)["meetings"], ["guest's mouth between reader's legs"])
-        self.assertEqual(deal("kneeling-close-before-standing", cast, {"reader"})["meetings"],
-                         ["reader entering guest's mouth"])
         self.assertEqual(deal("astride-upright", cast)["meetings"], ["reader entering guest from below"],
                          "the one beneath acts")
-        # A live writer named the wrong body part of a man entered "from the front".
-        self.assertEqual(deal("astride-upright", cast, {"reader", "guest"})["meetings"],
-                         ["reader entering guest's backside from below"])
-        self.assertEqual(deal("lying-back-kneeling-between", cast, {"reader"})["meetings"],
-                         ["guest entering reader's backside from the front"])
-        self.assertEqual(deal("all-fours-kneeling-behind", cast, {"reader"})["meetings"],
-                         ["guest entering reader's backside from behind"])
-        self.assertEqual(deal("all-fours-kneeling-behind", cast)["meetings"], ["guest entering reader from behind"],
-                         "a woman's meeting is unchanged")
+        # One form for every gender: said as a whole act ("B entering A's mouth", "entering A's backside") meetings
+        # were copied word for word, and the renders showed a kiss and no act; the writer names each part.
+        for genders in ({}, {"reader": "male"}, {"reader": "male", "guest": "male"}, {"reader": "female"}):
+            self.assertEqual(deal("kneeling-close-before-standing", cast, genders)["meetings"],
+                             ["guest's mouth between reader's legs"], genders)
+            self.assertEqual(deal("lying-back-kneeling-between", cast, genders)["meetings"],
+                             ["guest entering reader from the front"], genders)
+            self.assertEqual(deal("all-fours-kneeling-behind", cast, genders)["meetings"],
+                             ["guest entering reader from behind"], genders)
+        # A man's genitals are held, not reached between his legs: that came back as a hand resting on him.
         trio = {"A": "reader", "B": "guest", "C": "host"}
-        self.assertEqual(deal("kneeling-between-two-standing", trio, {"guest", "host"})["meetings"],
-                         ["guest entering reader's mouth", "reader's hand wrapped around host's genitals"])
+        self.assertEqual(deal("kneeling-between-two-standing", trio, {"guest": "male", "host": "male"})["meetings"],
+                         ["reader's mouth between guest's legs", "reader's hand wrapped around host's genitals"])
+
+    def test_gender_only_fills_the_words_of_a_placement(self):
+        by_id = {entry["id"]: entry for entry in placements.PLACEMENTS}
+        deal = lambda key, genders: dealing.deal_placements([(by_id[key], {"A": "reader", "B": "guest"})], 1,
+                                                            random.Random(0), genders)[1]
+        her = deal("all-fours-kneeling-behind", {"reader": "female", "guest": "male"})
+        him = deal("all-fours-kneeling-behind", {"reader": "male", "guest": "male"})
+        self.assertEqual(her["roles"], {"reader": "the woman on all fours", "guest": "the man behind"})
+        self.assertEqual(him["roles"], {"reader": "the man on all fours", "guest": "the man behind"})
+        self.assertEqual((her["people"], her["meetings"]), (him["people"], him["meetings"]))
+        self.assertEqual(him["entered"], ["reader"])
+        # Where an entered man's own genitals are is dealt for him only (left to the writer, a man sitting up had none
+        # in the render).
+        self.assertEqual(him["own"], {"reader": "hard, hanging down between his thighs, below where their bodies join"})
+        self.assertEqual(her["own"], {})
+        self.assertTrue(all(set(entry.get("own", {})) <= placements.receivers(entry) for entry in placements.PLACEMENTS))
+        self.assertTrue(all(entry.get("own") for entry in placements.PLACEMENTS
+                            if "male" in entry.get("entered", ()) and pick.entered(entry, {"A": "A", "B": "B"})))
+        # The cameras proven with a man receiving are his; she is seen from the sides proven with a woman.
+        self.assertEqual(her["cameras"], [])
+        self.assertTrue(him["cameras"])
+        pov = next(camera for camera in him["cameras"] if camera.get("pov"))
+        self.assertEqual((pov["camera"], pov["pov"]), ("looking down from the man behind", "guest"))
+        self.assertIn("over his shoulder", pov["people"]["reader"])
+        lap = deal("lap-facing-the-camera", {"reader": "male", "guest": "female"})
+        self.assertIn("hands on her own knees", lap["people"]["guest"])
+        self.assertEqual(lap["roles"], {"guest": "the woman in front", "reader": "the man behind"})
+        # Proven only with a woman receiving, or only with a man.
+        woman, man = {"A": "reader", "B": "guest"}, {"A": "guest", "B": "reader"}
+        genders = {"reader": "female", "guest": "male"}
+        self.assertTrue(placements.fits(by_id["lying-back-kneeling-between"], woman, genders))
+        self.assertFalse(placements.fits(by_id["lying-back-kneeling-between"], man, genders))
+        self.assertTrue(placements.fits(by_id["prone-side-perpendicular"], man, genders))
+        self.assertFalse(placements.fits(by_id["prone-side-perpendicular"], woman, genders))
+        self.assertTrue(placements.fits(by_id["lying-back-kneeling-between"], man, {}), "genders not known yet")
+        self.assertFalse(placements.could_fit(by_id["lying-back-kneeling-between"], ["reader", "guest"],
+                                              {"reader": "male", "guest": "male"}))
 
     def test_a_dealt_placement_says_whose_body_below_the_waist_and_whose_mouth_the_act_uses(self):
         # A live set kept "underwear on" on someone being entered and gave a busy mouth a grin.

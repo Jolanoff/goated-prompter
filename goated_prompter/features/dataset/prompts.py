@@ -537,15 +537,20 @@ def _lead(texts, text):
 _NAMING = {"male": "man|guy", "female": "woman|lady|girl", "": "man|woman|guy|lady|girl|person"}
 
 
-def _named(prompt, text, sex):
+def _named(prompt, text, sex, role=False):
     """prompt with a character trigger's text on the first words that name its person: in their place when the text
     ends with such a word itself ("a 22 year old man" -> "a 22 yo blond man"), else right before the word ("a 22 year
-    old clo21 man"); None when no such words are in the prompt."""
-    found = re.search(rf"\b(a|an|the)\s+((?:[\w'-]+,?\s+){{0,5}}?)({_NAMING[sex]})\b", prompt, re.IGNORECASE)
+    old clo21 man"); None when no such words are in the prompt. The words never hold another article: "from the
+    front, the man behind" lost "front, the". role: the prompt starts with the person's role, whose words are kept
+    ("the kneeling man" -> "the kneeling 22 yo blond man")."""
+    pattern = rf"\b(a|an|the)\s+((?:(?!(?:a|an|the)\b)[\w'-]+,?\s+){{0,5}}?)({_NAMING[sex]})\b"
+    found = (re.match if role else re.search)(pattern, prompt, re.IGNORECASE)
     if not found:
         return None
     det, words, noun = found.groups()
-    if re.search(rf"\b(?:{_NAMING[sex]})$", text, re.IGNORECASE):
+    if role and words and re.search(rf"\b(?:{_NAMING[sex]})$", text, re.IGNORECASE):
+        named = f"{det} {words}{text}"
+    elif re.search(rf"\b(?:{_NAMING[sex]})$", text, re.IGNORECASE):
         if det.casefold() in ("a", "an"):  # the article the trigger's own first word takes
             article = "an" if re.match(r"(?:[aeiou]|8|1[18]\b)", text, re.IGNORECASE) else "a"
             det = article.capitalize() if det[0].isupper() else article
@@ -555,12 +560,13 @@ def _named(prompt, text, sex):
     return prompt[:found.start()] + named + prompt[found.end():]
 
 
-def _prose_with_triggers(prompt, triggers, owners, naming=None):
-    """Prose: a character trigger goes in front of its person's first mention ("the clo21 woman kneels"), else, for the
-    main person (naming: {id(trigger): their sex}), on the first words that name them (_named); pinned triggers lead
-    the prompt and every other trigger ends it. A trigger already standing as its own list item is moved. Led by
-    every trigger, the owner's prompts began with an unpinned one before the first sentence; ending them, a character
-    trigger stood apart from its person."""
+def _prose_with_triggers(prompt, triggers, owners, naming=None, roles=None):
+    """Prose: a character trigger goes in front of its person's first mention ("the clo21 woman kneels") or on the
+    noun of their role when that comes first (roles: {id(trigger): ([their roles], their sex)}, "the 22 yo blond man
+    behind"), else, for the main person (naming: {id(trigger): their sex}), on the first words that name them
+    (_named); pinned triggers lead the prompt and every other trigger ends it. A trigger already standing as its own
+    list item is moved. Led by every trigger, the owner's prompts began with an unpinned one before the first
+    sentence; ending them, a character trigger stood apart from its person."""
     for trigger in triggers:
         prompt = _without(prompt, trigger_text(trigger))
     pinned, others = _ordered(triggers)
@@ -568,7 +574,12 @@ def _prose_with_triggers(prompt, triggers, owners, naming=None):
     for trigger in others:
         text = trigger_text(trigger)
         position = _mention(prompt, owners.get(id(trigger))) if trigger["kind"] == "character" else -1
-        if position >= 0 and text.casefold() not in prompt.casefold():
+        role = (roles or {}).get(id(trigger)) if trigger["kind"] == "character" else None
+        at = _mention(prompt, role[0]) if role else -1
+        if (at >= 0 and (position < 0 or at < position) and text.casefold() not in prompt.casefold()
+                and (changed := _named(prompt[at:], text, role[1], role=True))):
+            prompt = prompt[:at] + changed
+        elif position >= 0 and text.casefold() not in prompt.casefold():
             prompt = prompt[:position] + text + " " + prompt[position:]
         elif (trigger["kind"] == "character" and text.casefold() not in prompt.casefold()
               and id(trigger) in (naming or {}) and (changed := _named(prompt, text, naming[id(trigger)]))):
@@ -612,8 +623,9 @@ def _caption_with_triggers(prompt, triggers, owners):
                           **{key: value for key, value in caption.items() if key != "high_level_description"}})
 
 
-def place_triggers(prompt, brief):
-    """The final prompt with the exact text of every exact-text trigger in it, placed for the target's format."""
+def place_triggers(prompt, brief, names=None):
+    """The final prompt with the exact text of every exact-text trigger in it, placed for the target's format. names:
+    {label: [roles]}, the words a target's writer names those people by instead of their label ("the man behind")."""
     every = brief_triggers(brief)
     triggers = placed(every)
     if not triggers or not prompt.strip():
@@ -626,12 +638,20 @@ def place_triggers(prompt, brief):
     naming = {id(trigger): stated_gender(humans[0]) for number, trigger in enumerate(every, 1)
               if humans and (owner(brief, number) == humans[0]["label"] or (len(humans) == 1
                                                                             and not owner(brief, number)))}
+    # A person named by a role is found by it first: the first words naming a man were most often the other man's
+    # role ("the man behind enters the man on all fours"), and the main person's trigger went on him.
+    people = {person["label"]: person for person in humans}
+    roles = {}
+    for number, trigger in enumerate(every, 1):
+        label = owner(brief, number) or (humans[0]["label"] if id(trigger) in naming else None)
+        if label in people and (names or {}).get(label):
+            roles[id(trigger)] = (names[label], stated_gender(people[label]))
     target = canonical_target(brief["settings"]["target"])
     if target == "Ideogram4":
         return _caption_with_triggers(prompt, triggers, owners)
     if target == "Anima":
         return _anima_with_triggers(prompt, triggers)
-    return _prose_with_triggers(prompt, triggers, owners, naming)
+    return _prose_with_triggers(prompt, triggers, owners, naming, roles)
 
 
 def _strings(value):
@@ -881,10 +901,13 @@ def write_target_prompts(target, config, request, brief, scenes, *, checkpoint=l
                     prompt, problem = "", str(error)
                     continue
                 problem = (label_problem(prompt, brief) or anatomy_problem(prompt, brief)
-                           or injury_problem(prompt, brief) or unseen_problem(prompt, brief))
+                           or injury_problem(prompt, brief) or unseen_problem(prompt, brief)
+                           or target.problem(prompt, scene, brief))
                 if not problem:
                     break
-            prompt = place_triggers(target.finish(without_unasked(prompt, brief), scene), brief) if prompt else ""
+            # Triggers before the target's own finish: a code-built opening (Krea 2) is never rewritten by them.
+            prompt = (target.finish(place_triggers(without_unasked(prompt, brief), brief, target.names(scene)), scene)
+                      if prompt else "")
             failure = None if prompt else (problem or "no prompt was written")
             failure = failure or trigger_problem(prompt, brief)
             recovery.finish("failed" if failure else "succeeded")

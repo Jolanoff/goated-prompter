@@ -14,10 +14,11 @@ can. The pose is the body's position: the idea's act happens in it. When the ide
 it sits, lies or is held, or what it is bound to), that is the position and the pose is left out.
 Write one paragraph of plain sentences, in this order:
 1. The first sentence: it opens with the image's kind of photo in its own words, then the camera's distance, height
-and side on the person, and the place with its light.
+and side on the person, then, in an image with "meetings", the act itself as the rule for meetings says, and the place
+with its light.
 2. The person: their age as a number of years, then skin (its colour and its skin detail), hair (length, texture,
-style and colour), face (the shape and colour of the brows, eyes and lips, and makeup when they wear any), build and
-the body parts this image shows.
+style and colour), face (the shape and colour of the brows, eyes and lips, and makeup when they wear any) and build,
+in a few words of how the body looks, never a list of the parts in view.
 3. The pose as one physical moment: what holds the weight, how the body bends, where each hand is and what it does
 (for someone whose "held" says they are bound, what binds them and where), and where the eyes look, with the
 expression. When the person's back is turned to the camera, they look back over
@@ -56,7 +57,8 @@ KREA_ONE = ("The image shows exactly one person and nobody else: every body part
 KREA_GROUP = ("The image shows exactly {count} people, the ones under \"people\" in the message, and nobody else. One "
               "is the main person, the one the idea is about (the one receiving the act when that is unclear): "
               "describe them in full as in 2 to 4{pose}. Describe each of the others in one short sentence of their "
-              "own with only the parts their \"describe\" lists: their age when the message gives one, skin and hair "
+              "own, naming only parts their \"describe\" lists and never listing them as what is visible: their age "
+              "when the message gives one, skin and hair "
               "when their face is one of them, their build, where they are and what holds their weight, and "
               "their clothing. Someone under \"people\" without a gender gets one in this image that fits the idea and what "
               "they do in it (whoever enters someone is a man), and every part of their body matches it. Every "
@@ -84,14 +86,34 @@ GROUP_PLACED = ("Every person is where their placement (under \"placement\") put
                 "person's weight and which way they face as their placement gives them, in your own words, and "
                 "change none of them; the main person's placement is their pose. The idea's act "
                 "happens at the meetings under \"meetings\" and nowhere else, each exactly as it says who does what to "
-                "whom (in \"entering ... from below\" the one lying below enters the one above). Each meeting gets "
-                "exactly one sentence of its own, which names the one who acts by their look, never by \"he\" or "
-                "\"his\" alone, and names plainly, by the everyday names the adult rule asks for, which body part "
-                "enters or touches which, in plain view where their bodies join, an entering part inside the other "
-                "body up to its base. Each person does only what their own meetings say; someone with no meeting "
+                "whom (in \"entering ... from below\" the one lying below enters the one above). The first meeting "
+                "is said in the first sentence, right after the camera: the main person and the one they are with, "
+                "doing the act in this position by its everyday name, then the body part that enters or touches, deep "
+                "inside or on the body part it meets, each named by its everyday word, clearly visible where the "
+                "meeting says, with the genitals it gives the one entered named by their everyday word and state; it is "
+                "never said again. Each other meeting gets exactly one sentence of its own later, which names the one who "
+                "acts by their look, never by \"he\" or \"his\" alone, and names plainly, by the everyday names the "
+                "adult rule asks for, which body part enters or touches which. Each person does only what their own "
+                "meetings say; someone with no meeting "
                 "takes part only with their hands, where they reach. A placement never takes away what the idea says "
                 "about a person: when the idea binds or holds someone, or gives them a garment or a thing, say it in "
                 "every image, on top of their placement. Say")
+# A pair placed with roles (dataset.krea_scenes), any genders: guidance only, in neutral words; the writer names every
+# part, by the body it belongs to. Given neutral stand-ins for the parts, live writers copied them and the images showed
+# a woman's anatomy on a man, kisses and no act. The references name the act first, each person by where they are,
+# and the part entered by its own word.
+KREA_ROLES = ("Each person is named by their \"role\" word for word, wherever they are named. The first sentence names "
+              "the act and its position by their everyday names; where one enters the other, the entering part by its "
+              "everyday word and its state, deep inside the part entered, named by its own word for the body of the "
+              "one entered, clearly visible where their bodies join. Where a mouth is between someone's legs, it "
+              "takes their genitals into it, named by their everyday word, the lips around them, as deep as the "
+              "image's \"depth\" says.")
+# Added when the one entered is a man: every reference of a man entered names the part by its anatomical word and his
+# own genitals. Told where they hang or rest by position, live writers said "beneath him" for a man sitting up, and
+# the render drew none of his own: where they are and their state are dealt per placement (his "own").
+KREA_MAN_ENTERED = ("The one entered is a man: the part of him that is entered is named by its plain anatomical word, "
+                    "never his genitals and never a soft word, and his own genitals are named too, by their everyday "
+                    "word, exactly where and as his \"own\" says, never at or coming from the part that is entered.")
 KREA_WORDS = {"Short": "70 to 110", "Medium": "100 to 150", "Detailed": "140 to 210", "Maximum Detail": "200 to 300"}
 KREA_GROUP_WORDS = {"Short": "90 to 140", "Medium": "130 to 190", "Detailed": "170 to 250",
                     "Maximum Detail": "230 to 340"}

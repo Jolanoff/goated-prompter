@@ -37,7 +37,7 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 3. **Measure:** `python -m tests.eval.krea_references quality-artifacts/tasks/krea-reference/prompts.md <run folders>`.
    It shows shape only (length, opening, age, light, realism tail, owned body parts); the prompts decide.
 4. **Run one owner idea** (their words, in the git-ignored `quality.json`): one seed, 10 images, Krea 2, the owner's
-   NSFW setting. GPU runs need the owner's approval for this task (`AGENTS.md`); `python -m tests.quality --no-open`
+   NSFW setting. GPU runs have no count and need no question unless the GPU is busy (`AGENTS.md`); `python -m tests.quality --no-open`
    with `QUALITY_NO_PAUSE=1`.
 5. **Read every prompt** of both sides against the references, then give the owner a short status: what is better,
    what is worse, the next fix.
@@ -79,6 +79,26 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
   image (its obvious features repeating is right); acts of four or more people wait for the owner's references of them.
 
 ## MISTAKES MADE - DO NOT REPEAT
+
+- Judged rendered sets by pose and called them good while no image showed the act itself (owner, 2026-12-09: not one
+  of ~200 renders showed it). Same-seed A/B renders showed why: the act said mid-prompt in soft words and riders seen
+  from the side never show it; said in the opening sentence with the
+  entering part deep inside and clearly visible, and seen from the side that faces the joining (a rider from behind
+  and low, a rider facing away or on a lap facing the camera from the front and low, a pair from behind from the side
+  or three-quarter behind at hip height), it showed in nearly every image. Check: read every image for the joining
+  itself, not the pose; every placed opening names the act (dataset.opening_problem retries); a placement's views
+  face its joining (placements.VIEWS, OWN_HEIGHT); test a new placement with a same-seed render before dealing it.
+- Judged images from the contact sheet: the owner found the entering part lying outside the body or entering at the
+  wrong place, a man drawn with a woman's anatomy, an extra leg and a third man in a pair, all of which I had passed.
+  Also the entered man's own genitals missing or hanging from the front of a thigh (owner's crops, 2026-12-10). Check: crop
+  every image around where the bodies join and read it at full size; a man entered must show his own genitals in the
+  right place (name them in the prompt), the entering part must be attached to its owner's body and inside the right
+  opening, and the image must have exactly the dealt number of people and limbs.
+- Kept study renders only under quality-artifacts and let the app keep none: the owner never saw them, and the owner's
+  workflow ends in a preview node that lists its frames under its own key, which the app did not read. Check: every
+  render goes through comfyui_renders.keep_images into ComfyUI's output/goated-prompter with its prompt beside it.
+- Tried "a nostalgic expired-film snapshot" after instant film drew a print border: it drew a rounded border three
+  times. Check: no capture that names film stock aging, prints or vignettes; render a new capture before dealing it.
 
 - Judged sets by prompts alone for a whole day: rendering them (ComfyUI, the owner's Krea2Main workflow, script in the
   session scratchpad pattern: with_prompts + with_aspect, keep the workflow's own seeds, free ComfyUI after) showed
@@ -148,3 +168,24 @@ reference prompts. Read `AGENTS.md` and the project workflow skill first; their 
 - Dealt clothing and expressions without the act: "underwear on" on someone being entered, a calm gaze mid-act, a grin
   on a busy mouth. Check: deal_placements says whose body below the waist and whose mouth the act uses; clothing and
   expression are dealt from it.
+- Dealt neutral stand-ins for a man's parts ("entering his backside", "his own genitals", "entering his mouth"): the
+  writer copied them, and Krea drew kisses, a woman's anatomy on a man and no act (m/m 3/10, by mouth ~1/10). For a
+  woman "entering" reads as her genitals; a man's body has no default, and every m/m reference names the part entered
+  by its anatomical word. Check: prove the exact act wording per act and position with hand renders on 3 seeds first
+  (analysis-male.md has the references' wording), then guide the writer to it with neutral rules (rules.KREA_ROLES,
+  KREA_MAN_ENTERED) and neutral dealt data (roles, cameras); read a written set before rendering it.
+- Changed wording the owner had approved because of a hedged remark ("maybe problem is image not goated prompter"):
+  both new versions looked worse to the owner. Check: approved wording changes only on a clear request; when a remark
+  is hedged, show the options side by side and let the owner pick before testing replacements.
+- Put proven explicit act wording into code twice (acts.py, then the placements) after the owner had allowed it once:
+  the owner's rule is "never hard code explicit language; only guide the LLM". Check: code, rules, comments and tests
+  hold neutral words only (a test scans every target file with safety.names_genitals); dealt data is neutral (roles,
+  cameras); the writer writes every explicit word, guided by neutral rules such as KREA_ROLES.
+- Built a separate path for two men (a "men" block per placement with its own roles, pose lines and cameras, a men-only
+  rule, men-only code) instead of one placement set; owner: "hardcoding af ... make it scalable". Check: a new body or
+  gender case is data on the shared placement: gender slots ({noun}, {his}, {A:his}) filled by placements.worded, an
+  "entered" list per placement and per camera for who it is proven for (placements.fits), one meeting form and one
+  rule with at most one added line per body. Never a parallel block, rule or code path per gender.
+- Named people by role without checking where character triggers go: the trigger went on the other man in 10/10
+  (prompts._named took the first "the ... man", with roles the partner; now DatasetTarget.names gives the roles).
+  Check: whenever how people are named changes, read where every trigger landed in a written set first.

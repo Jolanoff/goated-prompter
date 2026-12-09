@@ -15,7 +15,11 @@ class DatasetTarget:
     deal         (session, brief, plan, total, rng, *, checkpoint, progress) -> {slot: scene}
     dealt        (scenes) -> whether these scenes were dealt by this target
     instruction  (brief, scene, family, problem=None, seed=None) -> one image's PromptInstruction
-    finish       (prompt, scene) -> the written prompt with what the target adds by code, before the triggers
+    finish       (prompt, scene) -> the written prompt, its triggers placed, with what the target adds by code
+    problem      (prompt, scene, brief) -> what a written prompt breaks of the target's own rules, said to the writer
+                 for its one retry, or None
+    names        (scene) -> {label: [roles]}: the words the image's prompt names people by instead of their labels,
+                 where their character triggers go
     """
     name: str
     stage: str
@@ -25,3 +29,5 @@ class DatasetTarget:
     dealt: Callable
     instruction: Callable
     finish: Callable = lambda prompt, scene: prompt
+    problem: Callable = lambda prompt, scene, brief: None
+    names: Callable = lambda scene: {}

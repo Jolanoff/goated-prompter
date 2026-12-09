@@ -7,7 +7,7 @@ import re
 
 from ...backends.recovery import GenerationRecovery, RunawayRecoveryError
 from ...contracts import PromptInstruction
-from ...features.dataset.safety import several_parts_sex
+from ...features.dataset.safety import ORAL_REQUEST, several_parts_sex
 from ...features.dataset.understanding import is_human, stated_gender
 from ...prompting.creativity import creativity_temperature
 from .placements import LETTERS, MEETING, PLACEMENTS
@@ -251,7 +251,8 @@ FEWEST_NAMED = 3  # placements of the named way a set should have before more of
 # riding a man" itself, a live pick answered that it named none.
 _SAID_WAYS = {"the one entered on top": re.compile(r"\b(?:rid(?:e|es|ing)|astride|straddl\w*|on top)\b"),
               "from behind": re.compile(r"\bfrom behind\b|\bbent over\b"),
-              "face to face": re.compile(r"\bface to face\b")}
+              "face to face": re.compile(r"\bface to face\b"),
+              "by mouth": ORAL_REQUEST}
 
 
 def said_way(idea):
@@ -334,15 +335,17 @@ def same_roles(found, added):
             and entered(entry, cast) != who else (entry, cast) for entry, cast in added]
 
 
-def pick_placements(session, brief, labels, total, implied=None, *, choices=(), checkpoint=lambda: None,
-                    progress=print):
+def pick_placements(session, brief, labels, total, implied=None, *, choices=(), usable=lambda entry: True,
+                    checkpoint=lambda: None, progress=print):
     """([(placement, {letter: label})] chosen for the idea's act (for each of choices, the acts the user's rules deal
     one per image, when there are any), {label: gender} for the people the idea gives no gender and implied
     (implied_genders) does not cover),
     or ([], {}) when the call gives nothing usable (the prompts then place the people themselves). One retry with the
-    problem named; cancellation and provider errors still end the run."""
+    problem named; cancellation and provider errors still end the run. usable: which placements the target can draw for
+    these people (all of them by default)."""
     implied = implied or {}
     offered = [entry for entry in PLACEMENTS if entry["people"] == len(labels)]
+    offered = [entry for entry in offered if usable(entry)] or offered
     recovery, errors = GenerationRecovery("dataset:placements", progress=progress), []
     progress("Choosing how the people are placed...")
     people = {person["label"]: person for person in humans(brief)}

@@ -30,7 +30,7 @@ import re
 
 from ...features.dataset.aspect import brief_aspect
 from ...features.dataset.prompts import name_people, trigger_rule
-from ...features.dataset.safety import asks_other_genitals
+from ...features.dataset.safety import asks_other_genitals, names_genitals
 from ...features.dataset.triggers import brief_triggers, owner, run_style
 from ...features.dataset.understanding import is_human, stated_gender
 from ...features.vocabulary.retrieval import content_words, entry_parts, word_stem
@@ -39,13 +39,14 @@ from ...options.targets import canonical_target
 from ...prompting.creativity import creativity_temperature
 from ..shared.deal import HELD, bound_people, deal_placements
 from ..shared.pick import entered, enterers, humans, implied_genders, pick_placements, placed_set, turned
-from ..shared.placements import MOST_PEOPLE, VIEWS
+from ..shared.placements import MOST_PEOPLE, MOUTH_DEPTHS, OWN_HEIGHT, VIEWS, could_fit, fits
 from .choices import (ADULT_CLOTHING, ADULT_EXPRESSIONS, AGES, BACK_RESTING, BACKGROUNDS, BARE_BELOW, BUILDS,
                       BUSY_MOUTH_EXPRESSIONS, CAMERA_PERSON, CAMERA_SEEN, CAPTURE_FIXES, CAPTURES, COLOURS, DISTANCES, EXPRESSIONS,
                       FACES_OUT, FACES_SEEN, FIRST_PERSON, FOR_MEN, FRAMINGS, FRONT_OF, GENITAL_DETAILS,
                       GROUP_DISTANCES, HAIR_COLOURS, LYING_HEIGHTS, PLACED_HEIGHTS,
                       HEIGHTS, LIGHTS, NOTHING, ONE_PERSON_CAPTURES, POSES, SAFE_CLOTHING, SEEN, SIDES, SKIN_DETAILS)
 from .rules import (GROUP_FIRST_PERSON, GROUP_FREE, GROUP_PLACED, GROUP_POSE, GROUP_THIRD_PERSON, KREA_ADULT,
+                    KREA_MAN_ENTERED, KREA_ROLES,
                     KREA_GROUP, KREA_GROUP_WORDS, KREA_ONE, KREA_RULES, KREA_SAFE, KREA_TOKENS, KREA_WORDS, NO_DETAIL,
                     ONE_DETAIL)
 
@@ -155,8 +156,9 @@ def stated_ages(brief, labels):
 
 # Hair colours no photographed adult is born with (dyed ones) and, for anyone younger than OLD, grey or white: the
 # built-in looks hold both, and the owner's photo sets showed neon and pastel hair on people in their twenties.
+# "Blue-black" too: Krea 2 drew it blue.
 _DYED = re.compile(r"\b(?:(?:neon|pastel|electric|rose|mint|icy|hot|baby|bright|light|dark|deep)[\s-]+)?(?:pink|"
-                   r"blue(?!-black)|green|purple|violet|lilac|lavender|teal|turquoise|cyan|magenta|gold|rainbow)\b"
+                   r"blue(?:-black)?|green|purple|violet|lilac|lavender|teal|turquoise|cyan|magenta|gold|rainbow)\b"
                    r"(?:-dyed)?", re.IGNORECASE)
 _GREY = re.compile(r"\bsalt-and-pepper\b|\b(?:(?:silver|steel|snow|light|dark)[\s-]+)?(?:grey|gray|white|silver)\b",
                    re.IGNORECASE)
@@ -225,22 +227,24 @@ def act_options(brief):
                 offered[0] if offered else [])
 
 
-def first_person(labels, people, shot, placing=None):
-    """Make one image a first-person view: the eyes of a partner who meets the main person (labels[0]), else the first
-    partner, are the camera. That person keeps only what is seen of them (build, skin colour, clothing; CAMERA_SEEN),
-    their placement loses where their face turns, and the camera is their view. Returns the camera."""
+def first_person(labels, people, shot, placing=None, seer=None, view=None):
+    """Make one image a first-person view: the eyes of seer, else of a partner who meets the main person (labels[0]),
+    else of the first partner, are the camera. That person keeps only what is seen of them (build, skin colour,
+    clothing; CAMERA_SEEN), their placement loses where their face turns, and the camera is their view (view: which
+    way it looks, from a proven setup). Returns the camera."""
     main, partners = labels[0], labels[1:]
     meetings = (placing or {}).get("meetings") or ()
-    seer = next((partner for meeting in meetings if _says(meeting, main) for partner in partners
-                 if _says(meeting, partner)), partners[0])
+    seer = seer or next((partner for meeting in meetings if _says(meeting, main) for partner in partners
+                         if _says(meeting, partner)), partners[0])
     skin = _look(people[seer].get("look") or "").get("skin")
     people[seer] = {**{key: value for key, value in people[seer].items()
                        if key not in ("look", "age", "skin detail")},
                     **({"skin": f"{skin} skin"} if skin else {}), "in view": CAMERA_PERSON, "describe": CAMERA_SEEN}
-    if placing:  # where their face turns and where they are in the frame are the camera's now
+    if placing and seer in shot.get("placement", {}):  # where their face turns and where they are are the camera's now
         kept = [clause for clause in shot["placement"][seer].split("; ") if not _FACE.match(clause)]
         shot["placement"] = {**shot["placement"], seer: _IN_FRAME.sub("", "; ".join(kept))}
-    shot["camera"] = "a first-person point of view"  # live writers copied any longer camera text word for word
+    # Live writers copied any longer camera text word for word; a proven setup's view is meant to be copied.
+    shot["camera"] = f"a first-person point of view, {view}" if view else "a first-person point of view"
     return shot["camera"]
 
 
@@ -269,18 +273,37 @@ def _a(words):
     return f"{'an' if re.match(r'[aeiou]', words, re.IGNORECASE) else 'a'} {words}"
 
 
-def _placed_by_act(found, dealt_acts, total, rng, men):
-    """The chosen placements dealt over the set (deal_placements); with an act dealt to every image from the user's
-    rules (dealt_acts), each image gets one of the placements the pick chose for its act, else any of them."""
+def _placed_by_act(found, dealt_acts, total, rng, genders):
+    """The chosen placements dealt over the set (deal_placements, genders: {label: gender}); with an act dealt to every
+    image from the user's rules (dealt_acts), each image gets one of the placements the pick chose for its act, else
+    any of them."""
     if not dealt_acts:
-        return deal_placements(found, total, rng, men)
+        return deal_placements(found, total, rng, genders)
     placed = {}
     for act in dict.fromkeys(dealt_acts):
         slots = [slot for slot, dealt in enumerate(dealt_acts, 1) if dealt == act]
         fitting = [item for item in found if item[0].get("choice") == act] or found
-        for index, placing in deal_placements(fitting, len(slots), rng, men).items():
+        for index, placing in deal_placements(fitting, len(slots), rng, genders).items():
             placed[slots[index - 1]] = placing
     return placed
+
+
+BEHIND_VIEWS = frozenset({"behind", "behind-low"})
+# A from-behind camera on the main person: "face toward the camera" turned a rider seen from behind round, rendered
+# from the front in four of four images.
+LOOK_BACK = "head turned back over the shoulder toward the camera"
+
+
+def proven_camera(shot, people, camera, placing, labels):
+    """A placed image seen through one of its placement's proven cameras (deal_placements: those proven for whoever
+    receives the act): the camera's words, the placement texts it changes, and for a first-person one the eyes of that
+    person (first_person). The writer names every body part and the act (rules.KREA_ROLES). Returns the camera."""
+    shot["placement"] = {**shot["placement"], **camera["people"]}
+    if camera.get("pov"):
+        shot["framing"] = FIRST_PERSON
+        return first_person(labels, people, shot, placing, seer=camera["pov"], view=camera["camera"])
+    shot["camera"] = camera["camera"]
+    return shot["camera"]
 
 
 def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, progress=print):
@@ -296,7 +319,11 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
             stated_gender(person) for person in humans(brief)):
         implied = {labels[0]: "female", labels[1]: "male"}
     acts = act_options(brief)
-    found, picked = pick_placements(session, brief, labels, total, implied, choices=acts, checkpoint=checkpoint,
+    # Only the placements proven for the bodies of these people (placements.fits): two men are offered only those
+    # proven with a man receiving the act.
+    known = {**{person["label"]: stated_gender(person) for person in humans(brief)}, **implied}
+    found, picked = pick_placements(session, brief, labels, total, implied, choices=acts,
+                                    usable=lambda entry: could_fit(entry, labels, known), checkpoint=checkpoint,
                                     progress=progress) if placed_set(brief, labels) else ([], {})
     picked = {**implied, **picked, **{label: "male" for label in enterers(found) if label in picked}}
     genders = {**{person["label"]: stated_gender(person) for person in humans(brief)}, **picked}
@@ -304,6 +331,9 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
     bound = bound_people(brief, labels)  # by the idea's own order, before the main person can change
     if not asks_other_genitals(brief["input"]["request"]):  # a woman entering someone is turned round (pick.turned)
         found = turned(found, {label for label, gender in genders.items() if gender == "female"})
+    # As cast, with every gender known: a placement whose act is received by a body it was not proven for rendered
+    # wrong (a woman's anatomy on a man, two bodies side by side).
+    found = [(entry, cast) for entry, cast in found if fits(entry, cast, genders)]
     # Bodies only pressed together (no meeting enters or uses a mouth or hand) render as an embrace: with enough
     # placements that enter, they are left out (live images of "standing face to face" were hugs).
     entering = [(entry, cast) for entry, cast in found if entered(entry, cast)]
@@ -319,7 +349,7 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
     offered = rule_options(brief["input"].get("rules"))
     ruled = [_cycle(choices, total, rng) for _, choices in offered]
     dealt_acts = next((values for values, (_, choices) in zip(ruled, offered) if choices == acts), []) if acts else []
-    placed = _placed_by_act(found, dealt_acts, total, rng, men) if found else {}
+    placed = _placed_by_act(found, dealt_acts, total, rng, genders) if found else {}
     adult = brief["path"] == "nsfw_character"
     # The owner's rule, NSFW only: an adult set is unclothed unless the request asks for clothing (the idea's own
     # garments still win over the dealt state). A safe set is always dressed.
@@ -346,6 +376,10 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
         ("skin detail", SKIN_DETAILS), ("hair colour", HAIR_COLOURS))}
     details = _cycle(GENITAL_DETAILS, total, rng) if adult else []
     steady, above = _cycle(PLACED_HEIGHTS, total, rng), _cycle(LYING_HEIGHTS, total, rng)
+    # How deep a mouth goes, one per image of a pair with roles; each placement's proven cameras in turn, from a
+    # seeded start.
+    depths = _cycle(MOUTH_DEPTHS, total, rng) if adult and len(labels) == 2 else []
+    starts, turns = {}, {}
     scenes = {}
     for number in range(1, total + 1):
         pick = {name: values[number - 1] for name, values in picks.items()}
@@ -353,6 +387,9 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
             pick["side"] = FRONT_OF.get(pick["side"], pick["side"])
         pick.update(CAPTURE_FIXES.get(pick["capture"], {}))
         placing = placed.get(number)
+        proven = bool(placing and placing["cameras"])
+        if proven:  # the placement's proven cameras decide the view; the framing never rewrites a person
+            pick["framing"] = FACES_SEEN
         if placing and labels[0] in placing["mouths"]:  # the main person's mouth is in the act: their eyes show it
             pick["expression"] = pick["busy mouth"]
         if placing:
@@ -426,7 +463,7 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
             # The position's everyday name (from the pick; code holds no such words) in the camera words the
             # opening copies, as the references open ("a medium shot of ... in the ... position"): given apart or on
             # a meeting, the writer left it out of nine prompts in ten.
-            camera = (f"{pick['distance']} from directly above" if view == "above"
+            camera = (f"{pick['distance']} {VIEWS[view]}" if view in OWN_HEIGHT
                       else f"{pick['distance']} from {pick['height']}, {VIEWS[view]}")
             # Its everyday name, from the pick (code holds no such words), for krea_finish.
             placed_text = " ".join([*placing["people"].values(), *placing["meetings"]])
@@ -436,17 +473,35 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
             # A bound person's hands rest nowhere; a partner whose face is out of the frame turns it nowhere.
             dropped = lambda label: ((_HANDS,) if label in bound else ()) + (
                 (_FACE,) if label != labels[0] and pick["framing"] == FACES_OUT else ())
+            def worded(label, clause):
+                if label != labels[0]:
+                    return _AT_CAMERA.sub(f"toward {labels[0]}", clause)
+                return LOOK_BACK if view in BEHIND_VIEWS and _FACE.match(clause) else clause
             shot.update(camera=camera, meetings=placing["meetings"], placement={
-                label: "; ".join(clause if label == labels[0] else _AT_CAMERA.sub(f"toward {labels[0]}", clause)
-                                 for clause in _FRAME_SIDE.sub("", text).split("; ")
+                label: "; ".join(worded(label, clause) for clause in _FRAME_SIDE.sub("", text).split("; ")
                                  if not any(pattern.match(clause) for pattern in dropped(label)))
                 for label, text in placing["people"].items()})
             position = placing["people"]
+            # Each person by their role (rules.KREA_ROLES), how deep a mouth goes, and whether a man is entered (his
+            # own line of the rule): the same for every pair, gender only fills the words.
+            for label, role in placing["roles"].items():
+                people[label]["role"] = role
+            if placing["roles"] and placing["mouths"] and depths:
+                shot["depth"] = depths[number - 1]
+            if any(genders.get(label) == "male" for label in placing["entered"]):
+                shot["man entered"] = True
+            for label, where in placing["own"].items():  # a man entered: where his own genitals are, in his position
+                people[label]["own"] = where
             # The record names what everyone does: the meetings, and hands for anyone without one.
             idle = [f"{label} with their hands" for label in labels
                     if not any(meeting.startswith(label) or f" {label}" in meeting for meeting in placing["meetings"])]
             actions = "; ".join([actions, *placing["meetings"], *idle])
-        if len(labels) > 1 and pick["framing"] == FIRST_PERSON:
+        if proven:
+            cameras = placing["cameras"]
+            start = starts.setdefault(placing["id"], rng.randrange(len(cameras)))
+            turn = turns[placing["id"]] = turns.get(placing["id"], -1) + 1
+            camera = proven_camera(shot, people, cameras[(start + turn) % len(cameras)], placing, labels)
+        elif len(labels) > 1 and pick["framing"] == FIRST_PERSON:
             camera = first_person(labels, people, shot, placing)
         scenes[number] = {"slot": number, "subjects": subjects, "position": position,
                           "actions": actions, "space": place, "camera": camera,
@@ -470,13 +525,72 @@ def position_name(name, idea, own=""):
     return "" if own and {word_stem(word) for word in content_words(left)} <= placed else left
 
 
+_GENITAL_MEETING = re.compile(r"\bentering\b|\bmouth\b|\bhand\b")  # a meeting whose act uses someone's genitals
+
+
+def _opening(prompt):
+    return re.split(r"(?<=[.!?])\s+", prompt.strip(), maxsplit=1)[0]
+
+
+def opening_problem(prompt, scene, brief):
+    """An adult image whose first sentence leaves the act out (no genitals named by their own word, safety.names_genitals)
+    though its meetings use them (KREA_GROUP's placed rule). Rendered in the owner's workflow, prompts that said the act
+    in the middle, in soft words, showed it in none of fifteen images; said first, with the
+    entering part deep inside and clearly visible, in nearly all. People named by role where one enters the other: the
+    opening also says it is clearly visible (rules.KREA_ROLES), which a live set left out in three of ten. One retry.
+    brief is unused."""
+    image = scene.get("krea") or {}
+    meetings = image.get("meetings") or ()
+    if not any(_GENITAL_MEETING.search(meeting) for meeting in meetings):
+        return None
+    opening = _opening(prompt)
+    if names_genitals(opening):
+        if (any(person.get("role") for person in (image.get("people") or {}).values()) and any(re.search(r"\bentering\b", meeting) for meeting in meetings)
+                and "clearly visible" not in opening.casefold()):
+            return ("The first sentence leaves out that the act is clearly visible. Say in the first sentence that the "
+                    "entering part is deep inside, clearly visible where their bodies join.")
+        return None
+    return ("The first sentence leaves out the act. Say the first meeting in the first sentence, right after the camera: "
+            "the main person and the one they are with in this position, then the body part that enters or touches, "
+            "deep inside or on the body part it meets, each named by its everyday word, clearly visible where their "
+            "bodies join.")
+
+
+# Neutral words that stand in for a body part: dealt to live writers, they were copied as they were and the images
+# showed no act. The writer names each part by its own word.
+_STAND_IN = re.compile(r"\b(?:genitals|backside)\b", re.IGNORECASE)
+
+
+def stand_in_problem(prompt, scene, brief):
+    """A placed image whose prompt still says a body part by a neutral stand-in the request itself never uses."""
+    if not (scene.get("krea") or {}).get("meetings") or not _STAND_IN.search(prompt):
+        return None
+    if _STAND_IN.search(" ".join([brief["input"]["request"], *(brief["input"].get("rules") or ())])):
+        return None
+    return ("The prompt names a body part by a general word. Name each body part by its own everyday word, the one "
+            "the adult rule asks for.")
+
+
+def krea_problem(prompt, scene, brief):
+    """What a written Krea 2 prompt breaks of the target's own rules, for its one retry (DatasetTarget.problem)."""
+    return opening_problem(prompt, scene, brief) or stand_in_problem(prompt, scene, brief)
+
+
+def krea_names(scene):
+    """{label: [role]} for the people of an image named by their role (krea_scenes), where their character triggers go
+    (DatasetTarget.names): placed on the first man named, a live set's trigger went on the other man in ten of ten."""
+    people = (scene.get("krea") or {}).get("people") or {}
+    return {label: [person["role"]] for label, person in people.items() if person.get("role")}
+
+
 def krea_finish(prompt, scene):
-    """The written prompt with a sentence after the opening one: the position's everyday name, as the references name
-    the position, and that the bodies are joined in clear view. Given the name as a field, on a meeting or in the
-    camera words, the writer left it out of nine prompts in ten, and the images then often read as embraces."""
+    """The written prompt as it is when its opening says the act (opening_problem); else with a sentence after the
+    opening one: the position's everyday name, as the references name the position, and that the bodies are joined in
+    clear view."""
     image = scene.get("krea") or {}
     position = (image.get("position") or "").strip()
-    if not image.get("meetings") or (position and position.casefold() in prompt.casefold()):
+    if (not image.get("meetings") or (position and position.casefold() in prompt.casefold())
+            or names_genitals(_opening(prompt))):
         return prompt
     sentences = re.split(r"(?<=[.!?])\s+", prompt.strip(), maxsplit=1)
     # Where they join said to be seen, with or without a name: images often showed the bodies together with the act
@@ -486,6 +600,15 @@ def krea_finish(prompt, scene):
     return " ".join([sentences[0], said, *sentences[1:]])
 
 
+def _by_role(text, roles):
+    """text with each label of roles ({label: role}) said as that person's role, in one pass, longest label first (a
+    role holds words a shorter label may be: "man" in "the man behind")."""
+    if not roles:
+        return text
+    labels = "|".join(re.escape(label) for label in sorted(roles, key=len, reverse=True))
+    return re.sub(rf"(?<![\w'])(?:{labels})(?!\w)", lambda found: roles[found[0]], text)
+
+
 def krea_instruction(brief, scene, family, problem=None, seed=None):
     """One image's writing request: the idea, what Understanding kept and the image's dealt choices."""
     settings = brief.get("settings") or {}
@@ -493,6 +616,7 @@ def krea_instruction(brief, scene, family, problem=None, seed=None):
     image = dict(scene["krea"])
     detail = image.pop("detail", "")
     image.pop("position", None)  # added by code (krea_finish): given to the writer, it was left out of every prompt
+    man_entered = image.pop("man entered", False)  # the rule's own line for a man entered (KREA_MAN_ENTERED)
     framing = image.pop("framing", None)  # told as each partner's "describe": a framing text was copied into prompts
     if capture != "Auto":  # the user's capture decides the photo's look
         image["capture"] = f"{capture} ({image['capture']})"
@@ -505,8 +629,12 @@ def krea_instruction(brief, scene, family, problem=None, seed=None):
         given = {label: person.get("gender") for label, person in (image.get("people") or {}).items()}
         named = {**brief, "characters": [{**person, "gender": given.get(person["label"]) or person.get("gender")}
                                          for person in brief["characters"]]}
-        image["placement"] = {label: name_people(text, named, scene) for label, text in image["placement"].items()}
-        image["meetings"] = [name_people(text, named, scene) for text in image.get("meetings") or ()]
+        # Each person by their role where the placement gives roles, as the references name them ("the man behind"):
+        # two people of one gender were told apart by look alone otherwise, and the trigger went on the wrong one.
+        roles = {label: person["role"] for label, person in (image.get("people") or {}).items() if person.get("role")}
+        said = (lambda text: _by_role(text, roles)) if roles else (lambda text: name_people(text, named, scene))
+        image["placement"] = {label: said(text) for label, text in image["placement"].items()}
+        image["meetings"] = [said(text) for text in image.get("meetings") or ()]
     people = humans(brief)
     group = len(people) > 1
     # The user's rules hold like the idea; one that offers options gives this image its "from the rules" instead, and
@@ -541,6 +669,8 @@ def krea_instruction(brief, scene, family, problem=None, seed=None):
                                         placing=GROUP_PLACED if placed else GROUP_FREE) if group else KREA_ONE)
     if group:
         system += " " + (GROUP_FIRST_PERSON if framing == FIRST_PERSON else GROUP_THIRD_PERSON)
+    if any(person.get("role") for person in (image.get("people") or {}).values()):
+        system += "\n" + KREA_ROLES + (" " + KREA_MAN_ENTERED if man_entered else "")
     if (triggers := trigger_rule(brief)):
         system += "\n" + triggers
     if problem:

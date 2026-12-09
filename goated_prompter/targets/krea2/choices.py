@@ -23,9 +23,8 @@ CAPTURES = {
                                     "background soft",
     "a cinematic film still on a 50mm lens at f/1.8": "fine film grain, mild halation around the highlights, the face "
                                                       "sharp and the background soft",
-    # Not instant film: its images came with the white border of the print around them.
-    "a nostalgic expired-film snapshot": "the soft contrast and creamy colour of expired film, a faint vignette, "
-                                         "gentle overexposure",
+    # No instant or expired film: instant film came with the white border of the print around it, and "a nostalgic
+    # expired-film snapshot" drew a rounded print border in three rendered sets.
     # Held at arm's length: a live set wrote a mirror on an open field, even when told to use one only where the place
     # has one.
     "a smartphone selfie held at arm's length": "real phone photo quality, the slight stretch of a wide phone lens, "
@@ -119,8 +118,8 @@ LIGHTS = ("bright, even daylight", "harsh direct on-camera phone flash", "warm, 
 # it behind all ten images. Only where, never what: a copy must read as the prompt's own words (a live writer copied
 # "in the far side of the place"), and listed examples were written as things of the place (a ceiling and branches in
 # a bathroom, a doorway on an open field), and "above them" was copied as it was (a tub "seen above them").
-BACKGROUNDS = ("close behind them", "at the far end, small in the distance", "on the ground around them",
-               "off to one side", "beside them")
+# "On the ground around them" was copied for a headboard and lamps, "small in the distance" for a whole room.
+BACKGROUNDS = ("close behind them", "farther back", "off to one side", "beside them")
 # Which one thing an adult image says of the genitals it shows (rules.KREA_ADULT): asked for one detail each time, the
 # writer gave every image the same word, and asked for size, state and colour, the same three ("large, thick, tan").
 # "" names them with no describing word: given their size or shape, the writer said "thick" in half the images, or a
@@ -148,7 +147,7 @@ ADULT_EXPRESSIONS = ("parted lips and half-closed eyes", "a flushed, open-mouthe
                      "brows drawn together and the mouth open", "a confident look straight at the camera",
                      "a shy smile with flushed cheeks", "a flushed, sweaty face with the mouth open")
 # A face whose mouth is part of the act shows what it feels with the eyes and brows alone.
+# No raised brows or wide eyes: with a hand on the head they read as startled in a rendered set.
 BUSY_MOUTH_EXPRESSIONS = ("eyes raised to the camera", "eyes half-closed", "eyes closed",
-                          "a heavy-lidded gaze at the camera", "brows raised and eyes on the camera",
-                          "eyes glancing up, brows drawn together", "flushed cheeks and half-closed eyes",
-                          "wide eyes looking up")
+                          "a heavy-lidded gaze at the camera", "eyes glancing up, brows drawn together",
+                          "flushed cheeks and half-closed eyes")
