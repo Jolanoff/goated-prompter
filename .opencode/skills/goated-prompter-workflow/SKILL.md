@@ -95,9 +95,8 @@ the code alone.
 - For Dataset runs you may add or edit vocabulary packs in `data/vocabulary/`
   (the only part of `data/` an agent may touch); keep entries general, never
   tailored to one test request.
-- With owner GPU approval, run `python -m tests.quality --no-open` (set
-  `QUALITY_NO_PAUSE=1`), or ask the owner to run `quality.bat`. Each request
-  and seed runs once per side: count them against the approved GPU maximum.
+- Run `python -m tests.quality --no-open` (set `QUALITY_NO_PAUSE=1`), or ask
+  the owner to run `quality.bat`. GPU runs have no count (`AGENTS.md`).
 - The verdict decides: **Worse** blocks completion; claim an improvement only
   for **Better**. Report the verdict, its reasons and the run folder name.
   Without a run, say the change is unverified; never call it better or fixed.
@@ -123,8 +122,9 @@ the code alone.
 
 ## 5. GPU execution and process cleanup
 
-- Request a Dataset GPU maximum only if none was explicitly approved: ask
-  "How many GPU tests do you want me to run?" Treat it as a ceiling, not a quota.
+- Never ask how many GPU tests to run: run as many as the task takes until the
+  owner says stop. Ask only when the GPU is busy (the owner is gaming or another
+  process holds it); check it first (`nvidia-smi`).
 - Use a maintained prebuilt example and synthetic temporary test storage. Run
   sequentially: test, inspect, diagnose, repair if authorized, verify. Never batch
   all iterations first; stop once sufficient evidence exists.
