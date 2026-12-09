@@ -19,6 +19,7 @@ from ..options.gallery import REJECT_REASONS
 OUTPUT_SUBFOLDER = "goated-prompter"
 REJECTED_SUBFOLDER = f"{OUTPUT_SUBFOLDER}/rejected"
 _RUN_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4,16}")
+IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 MAX_DETAIL_FIELDS = 40
 MAX_DETAIL_CHARS = 4000
 
@@ -37,13 +38,19 @@ def save_prefix(run_id):
     return f"{OUTPUT_SUBFOLDER}/{run_id}"
 
 
+def _is_image(item):
+    return (isinstance(item, dict) and isinstance(item.get("filename"), str)
+            and PurePath(item["filename"]).suffix.lower() in IMAGE_SUFFIXES and item.get("type") in ("output", "temp"))
+
+
 def _images_by_node(entry):
-    """The job's images per node, in the order ComfyUI made them."""
+    """The job's images per node, in the order ComfyUI made them. A node may list them under a name of its own
+    instead of "images" (a preview node that keeps its frames apart from ComfyUI's own), so every list it reports
+    counts."""
     nodes = {}
     for node_id, output in (entry.get("outputs") or {}).items():
-        images = [image for image in ((output or {}).get("images") or []) if isinstance(image, dict)
-                  and isinstance(image.get("filename"), str) and image["filename"]
-                  and image.get("type") in ("output", "temp")]
+        lists = [value for value in (output or {}).values() if isinstance(value, list)] if isinstance(output, dict) else []
+        images = [item for value in lists for item in value if _is_image(item)]
         if images:
             nodes[str(node_id)] = images
     return nodes
