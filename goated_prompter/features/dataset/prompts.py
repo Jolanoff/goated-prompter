@@ -40,7 +40,8 @@ from ...prompt_library import pick_references
 from ...workflow_output import WorkflowFormatError, ideogram_json, normalize_workflow_output
 from ..vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
-from .safety import adult_text, asks_other_genitals, entered_genitals, explicit_text, injury, other_genitals
+from .safety import (adult_text, asks_other_genitals, entered_genitals, explicit_text, injury, minor_reference,
+                     other_genitals)
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
 from .understanding import GENDER_PRONOUNS, is_human, stated_gender
 
@@ -709,6 +710,20 @@ def anatomy_problem(prompt, brief):
     return None
 
 
+def minor_problem(prompt, brief):
+    """A prompt of an adult set, or one that shows adult content itself, that makes someone a child or teen
+    (safety.minor_reference: an age under 18 or a word for a minor). The request is refused before any writing when it
+    asks for one (understanding.validate_content); this reads what a writer wrote, since a live writer gave a person of
+    an adult set an age under 18 though every dealt age is adult. One retry; still there after it, the image fails and
+    is never shown."""
+    adult = (brief["path"] == "nsfw_character" or brief["input"].get("nsfw") or adult_text(prompt)
+             or explicit_text(prompt))
+    if adult and (word := minor_reference(prompt)):
+        return (f'The prompt makes someone younger than 18 ("{word}"). Every person in this image is an adult: give '
+                "each one the adult age the message gives them, and no word that makes anyone a child or a teen.")
+    return None
+
+
 def injury_problem(prompt, brief):
     """A prompt that shows blood or an injury the request never asks for (safety.injury): the owner's sets got blood
     where the writer was asked for skin marks. One retry, then without_unasked."""
@@ -853,19 +868,22 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
                 on_prompt(results[-1])
                 break
             meaning = meaning_problem(prompt, brief)
-            problem = label_problem(prompt, brief) or (meaning[0] if meaning else None)
+            problem = (minor_problem(prompt, brief) or label_problem(prompt, brief)
+                       or (meaning[0] if meaning else None))
             if not problem:
                 break
         if results and results[-1]["slot"] == number:
             continue
-        # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact.
+        # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact,
+        # and someone under 18 in an adult image fails it (minor_problem).
         # A numbered label or its ordinal still left becomes the person's own anchor (a live tango prompt kept "behind
         # the first person" after its retry).
         prompt = anchored_names(plain_names(prompt, brief, scene), brief, scene)
         if canonical_target(brief["settings"]["target"]) == "Anima":
             prompt = anima_tag_line(prompt, brief, scene, family)
         prompt = place_triggers(prompt, brief)
-        problem = trigger_problem(prompt, brief) or (meaning[0] if meaning and meaning[1] else None)
+        problem = (minor_problem(prompt, brief) or trigger_problem(prompt, brief)
+                   or (meaning[0] if meaning and meaning[1] else None))
         recovery.finish("succeeded" if not problem else "failed")
         results.append({"slot": number, "index": number, "prompt": "" if problem else prompt, "trigger_ok": problem is None})
         if problem:
@@ -900,16 +918,17 @@ def write_target_prompts(target, config, request, brief, scenes, *, checkpoint=l
                 except WorkflowFormatError as error:
                     prompt, problem = "", str(error)
                     continue
-                problem = (label_problem(prompt, brief) or anatomy_problem(prompt, brief)
-                           or injury_problem(prompt, brief) or unseen_problem(prompt, brief)
-                           or target.problem(prompt, scene, brief))
+                problem = (minor_problem(prompt, brief) or label_problem(prompt, brief)
+                           or anatomy_problem(prompt, brief) or injury_problem(prompt, brief)
+                           or unseen_problem(prompt, brief) or target.problem(prompt, scene, brief))
                 if not problem:
                     break
             # Triggers before the target's own finish: a code-built opening (Krea 2) is never rewritten by them.
             prompt = (target.finish(place_triggers(without_unasked(prompt, brief), brief, target.names(scene)), scene)
                       if prompt else "")
             failure = None if prompt else (problem or "no prompt was written")
-            failure = failure or trigger_problem(prompt, brief)
+            # Someone under 18 in an adult image, still there after the retry or brought by a trigger: never shown.
+            failure = failure or minor_problem(prompt, brief) or trigger_problem(prompt, brief)
             recovery.finish("failed" if failure else "succeeded")
             results.append({"slot": number, "index": number, "prompt": "" if failure else prompt,
                             "trigger_ok": failure is None})

@@ -41,7 +41,7 @@ class AdultDatasetTests(unittest.TestCase):
         if stage == "dataset:scenes":
             return json.dumps({"scenes": [self.scene]})
         self.assertEqual(stage, "final", "No new generation or validation stages are expected")
-        return self.final_text
+        return self.finals.pop(0) if getattr(self, "finals", None) else self.final_text
 
     def scenario(self, cast, labels):
         data = {**default_dataset_draft(), "subject": "Consenting adults in an explicit pose together with a red ribbon.",
@@ -174,6 +174,23 @@ class AdultDatasetTests(unittest.TestCase):
         self.assertNotIn("blindfold", json.dumps(scene).lower())
         self.assertNotIn("collar", json.dumps(scene).lower())
         self.assertIn("red ribbon", scene["position"]["Alex"])
+
+    def test_a_final_prompt_that_makes_someone_under_18_is_written_again_then_never_shown(self):
+        data = self.scenario([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"])
+        brief = self.understand(data)
+        result = self.write(brief)
+        young = "adult_token: Alex, 12 years old, sits on the bench holding a red ribbon."
+        for answers, kept in (([young, young], False), ([young, self.final_text], True)):
+            with self.subTest(kept=kept):
+                self.calls.clear()
+                self.finals = list(answers)
+                written = prompts.write_prompts(self.config, self.request, brief, result["scenes"],
+                                                progress=lambda _message: None)
+                finals = [call for call in self.calls if call.diagnostic_stage == "final"]
+                self.assertEqual(len(finals), 2)
+                self.assertIn("younger than 18", finals[1].system_message + finals[1].user_message)
+                self.assertEqual(bool(written[0]["prompt"]), kept)
+                self.assertEqual("error" in written[0], not kept, "the image fails, never shown")
 
     def test_builder_receives_confirmed_requirements_even_when_the_scene_does_not_repeat_them(self):
         for nsfw, requirement in ((True, "Alex has a prosthetic left arm"), (False, "Alex wears a blue shirt")):

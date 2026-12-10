@@ -85,10 +85,21 @@ _SUGGESTIVE = re.compile(r"\b(?:lingerie|boudoir|seductive\w*|sensual\w*|undress
                          r"strip(?:s|ped|ping)? (?:off|down|naked|nude)|topless|bottomless)\b")
 
 
+# An age under 18, in digits or in words, and the ways an age is written after it ("12 yo", "12-year-old", "12 yrs
+# old", "12 years of age", "12y") or before it ("aged 12", "age: 12"). Spelled ages are never the end of a larger
+# number ("twenty-one", "thirty one"). Written prompts are read with it too (prompts.minor_problem): a writer gave an
+# adult set's person an age under 18 though every dealt age is adult.
+_UNDER_18 = r"(?:[1-9]|1[0-7])"
+_UNDER_18_WORDS = (r"(?<![\w-])(?<!twenty )(?<!thirty )(?<!forty )(?<!fifty )(?<!sixty )(?<!seventy )(?<!eighty )"
+                   r"(?<!ninety )(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+                   r"fifteen|sixteen|seventeen)")
+_AGE_AFTER = r"\s*-?\s*(?:yo|y/o|y\.o|yrs?[\s-]*old|years?[\s-]*old|years? of age)"
+_MINOR_AGE = (rf"{_UNDER_18}(?:{_AGE_AFTER}|y)|{_UNDER_18_WORDS}{_AGE_AFTER}|"
+              rf"aged?\s*:?\s*(?:{_UNDER_18}|{_UNDER_18_WORDS})")
 _MINOR = re.compile(r"\b(?:child|children|childlike|kids?|minors?|underage\w*|teens?|teenage\w*|preteens?|"
                     r"tweens?|loli\w*|shota\w*|schoolgirls?|schoolboys?|toddlers?|infants?|bab(?:y|ies)|"
                     r"(?:elementary|primary|middle|high|junior high) school\w*|little (?:girl|boy)s?|young (?:girl|boy)s?|"
-                    r"(?:[1-9]|1[0-7])\s*(?:yo|y/o|-?years?[- ]old|-year-old))\b")
+                    + _MINOR_AGE + r")\b")
 # Everyday words that contain a minor term but describe no person: baby oil, kid gloves, a baby-blue dress.
 _NOT_MINOR = re.compile(r"\b(?:bab(?:y|ies)[- ](?:oil|blue|pink|powder)|kids?[- ](?:gloves?|leather))\b")
 

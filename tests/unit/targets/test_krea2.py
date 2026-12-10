@@ -377,6 +377,32 @@ class KreaSetTests(unittest.TestCase):
         self.assertIsNone(prompts.injury_problem(hurt, asked))
         self.assertEqual(prompts.without_unasked(hurt, asked), hurt)
 
+    def test_a_prompt_that_makes_someone_under_18_in_an_adult_set_is_written_again_then_never_shown(self):
+        # Every dealt age is adult, but a live writer still gave a person of an adult set an age under 18.
+        self.assertTrue(all(age >= 18 for age in choices.AGES))
+        young = "A casual smartphone photo of a reader, 12 years old, sitting by the window. Soft light."
+        adult = {**self.brief, "path": "nsfw_character"}
+        scene = krea.krea_scenes(None, adult, {}, 1, random.Random(1))[1]
+        request = GoatedPrompterRequest(idea="reader", planning_mode="Direct")
+        for answers, written_prompt in (([young, young], ""), ([young, PARAGRAPH], PARAGRAPH)):
+            with self.subTest(written=written_prompt):
+                backend, calls = MockBackend(), []
+                replies = iter(answers)
+                def generate(instruction):
+                    calls.append(instruction)
+                    return next(replies)
+                with patch.object(backend, "generate", side_effect=generate), \
+                        patch.object(prompts, "create_backend", return_value=backend):
+                    written = prompts.write_target_prompts(krea2.KREA2, {"backend": "mock"}, request, adult, [scene],
+                                                           progress=lambda _message: None)
+                self.assertEqual(len(calls), 2)
+                self.assertIn("younger than 18", calls[1].system_message)
+                self.assertEqual(written[0]["prompt"], written_prompt)
+                self.assertEqual("error" in written[0], not written_prompt, "the image fails, never shown")
+        # A safe set may show a child; a prompt that is adult itself never may, whatever the set.
+        self.assertIsNone(prompts.minor_problem(young, self.brief))
+        self.assertIsNotNone(prompts.minor_problem(f"{young} The reader is {choices.NOTHING}.", self.brief))
+
     def test_a_prompt_naming_the_frame_or_what_is_not_in_the_picture_is_written_again_then_taken_out(self):
         # The owner's rule: a prompt names what is in the picture, never the frame or what is outside it.
         self.assertEqual([bool(prompts.unseen_problem(text, self.brief)) for text in (

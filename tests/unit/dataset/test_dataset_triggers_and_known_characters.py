@@ -390,6 +390,18 @@ class EverydayWords(unittest.TestCase):
         self.assertIsNone(self.check("A dog on a leash in the park", trigger_type="Animal"))
         self.assertIsNone(minor_reference("baby oil and kid gloves on the table"))
 
+    def test_every_way_of_writing_an_age_under_18_is_a_minor_and_adult_ages_are_not(self):
+        for text in ("a 12 year old", "a 12-year-old", "12yo", "12 y/o", "12 y.o.", "12 yrs old", "12 years of age",
+                     "12y", "aged 12", "age: 12", "age 9", "a twelve-year-old", "seventeen years old", "aged fifteen",
+                     "1.5 years old"):
+            with self.subTest(text=text):
+                self.assertIsNotNone(minor_reference(text))
+        for text in ("a 22 year old", "22yo", "aged 18", "age: 25", "twenty-one years old", "thirty one years old",
+                     "eighteen years old", "together for 12 years", "a 50mm lens at f/1.8", "12 yards away",
+                     "aged 125 days", "a seventy year old"):
+            with self.subTest(text=text):
+                self.assertIsNone(minor_reference(text))
+
     def test_sexual_requests_with_a_minor_or_an_animal_are_still_refused(self):
         for subject in ("A collared submissive teen", "A teen on a leash", "Explicit sex with a schoolgirl",
                         "A 16 year old in lingerie", "A leather-collared teen kneeling"):
