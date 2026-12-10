@@ -592,6 +592,30 @@ class KreaSetTests(unittest.TestCase):
         self.assertEqual({scene["krea"]["age"] for scene in krea.krea_scenes(None, noted, {}, 3, random.Random(1)).values()},
                          {"29 years old"})
 
+    def test_an_age_goes_to_the_person_it_is_said_of(self):
+        self.assertEqual([krea.stated_age(text) for text in ("age: 25", "22 yrs old", "22y", "30 years of age",
+                                                             "a 22 y.o. reader", "22 yrs")], [25, 22, 22, 30, 22, 22])
+        man, woman = person("reader", gender="male"), person("guest", gender="female")
+        brief = {**self.pair, "characters": [man, woman]}
+        genders = {"reader": "male", "guest": "female"}
+        labels = ["guest", "reader"]  # the one entered was made the main person
+        # A man's trigger linked to nobody: its age is his, not the main person's.
+        unlinked = {**brief, "input": {**brief["input"], "triggers": [
+            {"text": "ohwx, 22 yo blond man", "kind": "other", "expand": "off", "start": False}]}}
+        self.assertEqual(krea.stated_ages(unlinked, labels, genders), {"reader": 22})
+        # A trigger that names no gender: the first person Understanding lists.
+        plain = {**brief, "input": {**brief["input"], "triggers": [
+            {"text": "ohwx, 22 yo", "kind": "other", "expand": "off", "start": False}]}}
+        self.assertEqual(krea.stated_ages(plain, labels, genders), {"reader": 22})
+        # Ages in the idea of a pair: each to the one person of the gender it is said of.
+        idea = {**brief, "input": {**brief["input"], "request": "a 22 yo man reading to a 33-year-old blond woman"}}
+        self.assertEqual(krea.stated_ages(idea, labels, genders), {"reader": 22, "guest": 33})
+        after = {**brief, "input": {**brief["input"], "request": "a man aged 41 reading to a woman"}}
+        self.assertEqual(krea.stated_ages(after, labels, genders), {"reader": 41})
+        two_men = {**brief, "input": {**brief["input"], "request": "a 22 yo man reading to a man"}}
+        self.assertEqual(krea.stated_ages(two_men, labels, {"reader": "male", "guest": "male"}), {},
+                         "a gender two people share says nobody")
+
     def test_a_dealt_look_keeps_a_natural_hair_colour_unless_the_request_asks_for_another(self):
         look = "long pastel pink hair with green eyes and fair skin"
         self.assertEqual(krea.natural_hair(look, "auburn", ""), "long auburn hair with green eyes and fair skin")

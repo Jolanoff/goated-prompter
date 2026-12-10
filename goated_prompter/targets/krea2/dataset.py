@@ -30,9 +30,9 @@ import re
 
 from ...features.dataset.aspect import brief_aspect
 from ...features.dataset.prompts import name_people, trigger_rule
-from ...features.dataset.safety import asks_other_genitals, names_genitals
+from ...features.dataset.safety import AGE_AFTER, asks_other_genitals, names_genitals
 from ...features.dataset.triggers import brief_triggers, owner, run_style
-from ...features.dataset.understanding import is_human, stated_gender
+from ...features.dataset.understanding import GENDER_NOUNS, is_human, stated_gender
 from ...features.vocabulary.retrieval import content_words, entry_parts, word_stem
 from ...contracts import PromptInstruction
 from ...options.targets import canonical_target
@@ -126,31 +126,64 @@ _FRAME_SIDE = re.compile(r",? (?:on|along|at|in) the (?:left|right|bottom|top|ce
                          r"frame|,? and the (?:left|right) of the frame|,? (?:head )?toward the (?:left|right) edge|"
                          r",? on the (?:left|right)(?=\s*(?:[,;]|$))")
 
-# An age a text gives in years ("22 yo", "a 33-year-old", "aged 25").
-_AGE = re.compile(r"\b(\d{2})\s*-?\s*(?:years?[\s-]*old\b|yrs?\b|y/?o\b|y\.o\.?)|\baged?\s+(\d{2})\b", re.IGNORECASE)
+# An age a text gives in years ("22 yo", "a 33-year-old", "22 yrs", "22y", "aged 25", "age: 25"), written as every
+# reader of ages reads it (safety.AGE_AFTER).
+_AGE = re.compile(rf"\b(\d{{2}})(?:{AGE_AFTER}|\s*-?\s*yrs?|y)\b|\baged?\s*:?\s*(\d{{2}})\b", re.IGNORECASE)
+
+
+def _ages(text):
+    """The adult ages text gives in years, each with its match."""
+    return [(age, match) for match in _AGE.finditer(str(text or "")) if 18 <= (age := int(match[1] or match[2])) <= 99]
 
 
 def stated_age(text):
     """The first adult age text gives in years, or None."""
-    for match in _AGE.finditer(str(text or "")):
-        if 18 <= (age := int(match[1] or match[2])) <= 99:
-            return age
-    return None
+    return next((age for age, _ in _ages(text)), None)
 
 
-def stated_ages(brief, labels):
+def _gender_named(words):
+    """The one gender words name by a noun ("man", "woman": understanding.GENDER_NOUNS), or ""."""
+    words = set(re.findall(r"[a-z]+", " ".join(words).casefold()))
+    named = [sex for sex, nouns in GENDER_NOUNS.items() if words & nouns]
+    return named[0] if len(named) == 1 else ""
+
+
+def _age_gender(text, match):
+    """The gender of the person an age is said of, by the nearest noun within its clause: after an age said after its
+    number ("22 yo blond man"), before one said with "aged" ("a man aged 22"), else on the other side."""
+    after = re.match(r"[^,;.]*", text[match.end():])[0].split()[:4]
+    before = list(reversed(re.split(r"[,;.]", text[:match.start()])[-1].split()[-3:]))
+    words = [*before, *after] if match[2] else [*after, *before]
+    return next((sex for word in words if (sex := _gender_named([word]))), "")
+
+
+def stated_ages(brief, labels, genders=None):
     """{label: age} for the people whose age the request gives: in their own words (Understanding's appearance), in a
-    trigger (its person's, else the main person's), or, for one person, anywhere in the idea or its rules. The dealt
-    age replaced them in the owner's sets: a "22 yo" man was written 27 years old."""
+    trigger (its person's; a trigger linked to nobody, the one person of the gender its words name, else the first
+    person Understanding lists), or in the idea or its rules (for one person anywhere, for several the one person of the
+    gender the age is said of). genders: {label: gender} of the set. The dealt age replaced them in the owner's sets: a
+    "22 yo" man was written 27 years old, and a man's trigger age went to the woman he was with."""
+    genders = genders or {}
     people = {person["label"]: person for person in humans(brief)}
     ages = {label: age for label in labels if (age := stated_age(people[label].get("appearance")))}
+    first = next((label for label in people if label in labels), labels[0])
+    def one_of(sex):
+        same = [label for label in labels if sex and genders.get(label) == sex]
+        return same[0] if len(same) == 1 else None
     for number, trigger in enumerate(brief_triggers(brief), 1):
         if (age := stated_age(trigger["text"])):
             whose = owner(brief, number)
-            ages.setdefault(whose if whose in labels else labels[0], age)
+            if whose not in labels:
+                whose = one_of(_gender_named([trigger["text"]])) or first
+            ages.setdefault(whose, age)
     said = " ".join([brief["input"]["request"], *(brief["input"].get("rules") or ())])
-    if len(labels) == 1 and labels[0] not in ages and (age := stated_age(said)):
-        ages[labels[0]] = age
+    if len(labels) == 1:
+        if labels[0] not in ages and (age := stated_age(said)):
+            ages[labels[0]] = age
+        return ages
+    for age, match in _ages(said):
+        if (whose := one_of(_age_gender(said, match))):
+            ages.setdefault(whose, age)
     return ages
 
 
@@ -359,7 +392,7 @@ def krea_scenes(session, brief, plan, total, rng, *, checkpoint=lambda: None, pr
         clothing = ADULT_CLOTHING if dressed else (NOTHING,)
     else:
         clothing = SAFE_CLOTHING
-    ages = stated_ages(brief, labels)
+    ages = stated_ages(brief, labels, genders)
     said = " ".join([brief["input"]["request"], *(brief["input"].get("rules") or ()),
                      *(person.get("appearance") or "" for person in humans(brief))]).casefold()
     # With partners, the framing decides a first-person view; a mirror selfie or a first-person capture beside it

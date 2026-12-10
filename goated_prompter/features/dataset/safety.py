@@ -93,8 +93,9 @@ _UNDER_18 = r"(?:[1-9]|1[0-7])"
 _UNDER_18_WORDS = (r"(?<![\w-])(?<!twenty )(?<!thirty )(?<!forty )(?<!fifty )(?<!sixty )(?<!seventy )(?<!eighty )"
                    r"(?<!ninety )(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
                    r"fifteen|sixteen|seventeen)")
-_AGE_AFTER = r"\s*-?\s*(?:yo|y/o|y\.o|yrs?[\s-]*old|years?[\s-]*old|years? of age)"
-_MINOR_AGE = (rf"{_UNDER_18}(?:{_AGE_AFTER}|y)|{_UNDER_18_WORDS}{_AGE_AFTER}|"
+# The ways an age is written after its number, for every reader of ages (targets/krea2 stated_age too).
+AGE_AFTER = r"\s*-?\s*(?:yo|y/o|y\.o|yrs?[\s-]*old|years?[\s-]*old|years? of age)"
+_MINOR_AGE = (rf"{_UNDER_18}(?:{AGE_AFTER}|y)|{_UNDER_18_WORDS}{AGE_AFTER}|"
               rf"aged?\s*:?\s*(?:{_UNDER_18}|{_UNDER_18_WORDS})")
 _MINOR = re.compile(r"\b(?:child|children|childlike|kids?|minors?|underage\w*|teens?|teenage\w*|preteens?|"
                     r"tweens?|loli\w*|shota\w*|schoolgirls?|schoolboys?|toddlers?|infants?|bab(?:y|ies)|"
