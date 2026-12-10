@@ -7,7 +7,7 @@ import re
 
 from ...backends.recovery import GenerationRecovery, RunawayRecoveryError
 from ...contracts import PromptInstruction
-from ...features.dataset.safety import ORAL_REQUEST, several_parts_sex
+from ...features.dataset.safety import ORAL_REQUEST, asked_acts, several_parts_sex
 from ...features.dataset.understanding import is_human, stated_gender
 from ...prompting.creativity import creativity_temperature
 from .placements import LETTERS, MEETING, PLACEMENTS
@@ -124,6 +124,30 @@ def turned(found, women):
     return kept
 
 
+# The kind of act a placement's meeting does, by its words (MEETING): a hand or bodies pressed together are neither.
+_MEETING_ACTS = {"entering": re.compile(r"entering\b"), "by mouth": re.compile(r"mouth between\b")}
+
+
+def placement_acts(entry):
+    """The kinds of act a placement's meetings do ("entering", "by mouth")."""
+    return {act for letter in LETTERS[:entry["people"]] for meeting in MEETING.finditer(entry[letter])
+            for act, words in _MEETING_ACTS.items() if words.match(meeting[1])}
+
+
+def idea_acts(brief):
+    """The kinds of act the idea's own words and its rules ask for (safety.asked_acts), else those Understanding's acts
+    name."""
+    said = asked_acts("\n".join([brief["input"]["request"], *(brief["input"].get("rules") or ())]))
+    return said or asked_acts("\n".join(str(act.get("act") or "") for act in brief.get("acts") or ()))
+
+
+def shows(entry, acts):
+    """Whether a placement shows one of the kinds of act in acts; every placement when acts is empty. Offered for an
+    idea that asked only for entering, placements by mouth were picked for three images in ten and dealt like the
+    others."""
+    return not acts or bool(placement_acts(entry) & set(acts))
+
+
 def placed_set(brief, labels):
     """Whether the people of this set are placed from PLACEMENTS: an adult set of two to four people."""
     return brief["path"] == "nsfw_character" and any(entry["people"] == len(labels) > 1 for entry in PLACEMENTS)
@@ -200,13 +224,14 @@ def placement_instruction(brief, labels, offered, total, errors=(), implied=None
 def chosen_placements(value, offered, labels, choices=()):
     """The usable choices of an answer, as [(placement, {letter: label})]: an offered id not chosen before, with every
     letter a different person of the set. With choices (the acts the rules deal), each placement is a copy that also
-    says its "choice", one of them, and an id comes again only for another choice. Raises ValueError when none is
-    usable."""
+    says its "choice", one of them, that shows the kind of act its choice asks for (shows), and an id comes again only
+    for another choice. Raises ValueError when none is usable."""
     by_id, kept = {entry["id"]: entry for entry in offered}, []
     items = value.get("placements") if isinstance(value, dict) else None
     for item in items if isinstance(items, list) else []:
         entry = by_id.get(item.get("id")) if isinstance(item, dict) else None
-        if entry is None or (choices and item.get("choice") not in choices):
+        if entry is None or (choices and (item.get("choice") not in choices
+                                          or not shows(entry, asked_acts(item["choice"])))):
             continue
         if choices:
             entry = {**entry, "choice": item["choice"]}
@@ -235,9 +260,7 @@ def genders_of(value, labels):
 NAMED_WAYS = {"from behind": lambda entry: "behind" in ways(entry),
               "face to face": lambda entry: "the front" in ways(entry),
               "the one entered on top": lambda entry: "below" in ways(entry),
-              "by mouth": lambda entry: any(re.match(r"mouth between", meeting[1])
-                                            for letter in LETTERS[:entry["people"]]
-                                            for meeting in MEETING.finditer(entry[letter]))}
+              "by mouth": lambda entry: "by mouth" in placement_acts(entry)}
 NAMED_RULE = """
 First return "named": the way of the act the idea's own words name, one of "from behind", "face to face", "the one
 entered on top" or "by mouth"; "none" when its words name none of them. Choose only placements that show it."""
@@ -342,10 +365,13 @@ def pick_placements(session, brief, labels, total, implied=None, *, choices=(), 
     (implied_genders) does not cover),
     or ([], {}) when the call gives nothing usable (the prompts then place the people themselves). One retry with the
     problem named; cancellation and provider errors still end the run. usable: which placements the target can draw for
-    these people (all of them by default)."""
+    these people (all of them by default). Only placements that show a kind of act the idea asks for are offered
+    (idea_acts), all of them when it asks for none the code reads."""
     implied = implied or {}
     offered = [entry for entry in PLACEMENTS if entry["people"] == len(labels)]
     offered = [entry for entry in offered if usable(entry)] or offered
+    # Only placements that show an act the idea asks for: the pick never gets to add one (shows).
+    offered = [entry for entry in offered if shows(entry, idea_acts(brief))] or offered
     recovery, errors = GenerationRecovery("dataset:placements", progress=progress), []
     progress("Choosing how the people are placed...")
     people = {person["label"]: person for person in humans(brief)}

@@ -237,7 +237,24 @@ def explicit_text(text):
 
 # A request asking for an act by mouth in its own words (a pattern of the request's words): a live pick placed such an
 # idea in a position from behind.
-ORAL_REQUEST = re.compile(r"\b(?:blow\s?jobs?|suck(?:s|ed|ing)?|deep\s?throat\w*|giving head|gives head|oral|fellatio)\b")
+ORAL_REQUEST = re.compile(r"\b(?:blow\s?jobs?|suck(?:s|ed|ing)?|deep\s?throat\w*|giving head|gives head|"
+                          r"oral(?:\s+sex)?|fellatio|cunnilingus|sixty-nine|69|(?:face|mouth|throat)[- ]?fuck\w*|"
+                          r"fuck\w*\s+(?:(?:his|her|their|the|my|your)\s+)?(?:mouth|face|throat))\b")
+# A request asking for an act that enters someone, in its own words, read once its acts by mouth are taken out ("fucking
+# his mouth" is by mouth): a live pick for an idea that asked only for this chose placements by mouth for three images
+# in ten, dealt like the others.
+ENTERING_REQUEST = re.compile(r"\b(?:fuck\w*|screw(?:ed|ing)|bang(?:ed|ing)|gang\s?bang\w*|penetrat\w*|intercourse|"
+                              r"anal(?![- ](?:beads?|plugs?|toys?)\b)|vaginal|sex(?![- ]?toys?\b)|mak(?:e|es|ing) love|"
+                              r"rid(?:e|es|ing)|astride|straddl\w*|cowgirl|missionary|doggy\w*|from behind|"
+                              r"inside (?:her|him|them)|breed(?:s|ing)?|pound(?:ed|ing)|thrust(?:s|ing)?|creampie\w*)\b")
+
+
+def asked_acts(text):
+    """The kinds of act a request's own words ask for, in clauses that do not forbid them (_asked): "by mouth"
+    (ORAL_REQUEST) and "entering" (ENTERING_REQUEST, read without the acts by mouth)."""
+    text = str(text or "").casefold()
+    return ({"by mouth"} if _asked(text, ORAL_REQUEST) else set()) | (
+        {"entering"} if _asked(ORAL_REQUEST.sub(" ", text), ENTERING_REQUEST) else set())
 
 
 def names_genitals(text):

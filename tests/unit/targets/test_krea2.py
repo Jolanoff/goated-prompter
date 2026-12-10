@@ -978,6 +978,54 @@ class KreaSetTests(unittest.TestCase):
                                             progress=lambda _message: None)
         self.assertEqual((len(calls), len(found)), (1, 3))
 
+    def test_only_placements_that_show_the_act_the_idea_asks_for_are_offered(self):
+        # A live pick for an idea that asked only for entering chose placements by mouth for three images in ten.
+        # Neutral words stand in for the request's own words for each kind of act.
+        from goated_prompter.features.dataset import safety
+        enter_context(self, patch.object(safety, "ORAL_REQUEST", re.compile(r"\bwhisper\w*")))
+        enter_context(self, patch.object(safety, "ENTERING_REQUEST", re.compile(r"\bread\w* aloud\b")))
+        self.assertEqual([safety.asked_acts(text) for text in (
+            "a reader reading aloud to a guest", "a reader whispering", "reading aloud, then whispering",
+            "reading aloud, no whispering", "a reader resting")],
+            [{"entering"}, {"by mouth"}, {"entering", "by mouth"}, {"entering"}, set()])
+        two = [entry for entry in placements.PLACEMENTS if entry["people"] == 2]
+        self.assertEqual({act for entry in two for act in pick.placement_acts(entry)}, {"entering", "by mouth"})
+        self.assertEqual(pick.placement_acts(next(entry for entry in two if entry["id"] == "standing-face-to-face")),
+                         set(), "bodies pressed together are neither")
+        backend, calls = MockBackend(), []
+        answer = {"placements": [{"id": "all-fours-kneeling-behind", "A": "reader", "B": "guest"}]}
+        def generate(instruction):
+            calls.append(instruction)
+            return json.dumps(answer)
+        enter_context(self, patch.object(backend, "generate", side_effect=generate))
+        def offered(request, rules=(), acts=()):
+            brief = self.adult_pair()
+            brief = {**brief, "input": {**brief["input"], "request": request, "rules": list(rules)},
+                     **({"acts": [{"who": ["guest"], "act": act, "to": ["reader"]} for act in acts]} if acts else {})}
+            calls.clear()
+            with backend.generation_session() as session:
+                pick.pick_placements(session, brief, ["reader", "guest"], 6, progress=lambda _message: None)
+            listed = {item["id"] for item in json.loads(calls[0].user_message)["placements"]}
+            return [pick.placement_acts(entry) for entry in two if entry["id"] in listed]
+        entering = offered("a guest reading aloud to a reader")
+        self.assertTrue(entering and all("entering" in acts for acts in entering), "no placement by mouth alone")
+        self.assertTrue(all("by mouth" in acts for acts in offered("a guest whispering to a reader")))
+        self.assertEqual(len(offered("a guest with a reader")), len(two), "an idea that asks for no act: all")
+        self.assertTrue(all("entering" in acts for acts in offered("a guest with a reader", acts=["reads aloud"])),
+                        "Understanding's acts when the idea's own words ask for none")
+        self.assertEqual(len(offered("a guest reading aloud to a reader", rules=["no whispering"])), len(entering))
+        both = offered("a guest with a reader", rules=["random between reading aloud, whispering"])
+        self.assertTrue({"entering"} in both and {"by mouth"} in both, "every option of the rules")
+        # A placement chosen for an option of the rules shows that option's act.
+        aloud, mouth = (next(entry["id"] for entry in two if pick.placement_acts(entry) == {act})
+                        for act in ("entering", "by mouth"))
+        chosen = {"placements": [{"id": aloud, "A": "reader", "B": "guest", "choice": "whispering"},
+                                 {"id": mouth, "A": "reader", "B": "guest", "choice": "whispering"},
+                                 {"id": aloud, "A": "reader", "B": "guest", "choice": "resting"}]}
+        found = pick.chosen_placements(chosen, two, ["reader", "guest"], ["reading aloud", "whispering", "resting"])
+        self.assertEqual([(entry["id"], entry["choice"]) for entry, _ in found],
+                         [(mouth, "whispering"), (aloud, "resting")])
+
     def test_a_pick_from_one_side_only_is_asked_once_more_for_the_acts_other_sides(self):
         # A live pick chose ten placements for one man entered by another, every one from behind.
         behind = [{"id": key, "A": "reader", "B": "guest"} for key in (
