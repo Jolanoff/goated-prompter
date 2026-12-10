@@ -3,12 +3,12 @@
 import json
 import re
 
-from .....contracts import PromptInstruction
-from .....options.targets import canonical_target
-from .....presets import get_director_preset
-from .....options.styles import OFF_STYLE, without_color
-from .....prompting.base import SHOW_DONT_TELL
-from .....prompting.creativity import creativity_adapter, creativity_temperature
+from ....contracts import PromptInstruction
+from ....options.targets import canonical_target
+from ....presets import get_director_preset
+from ....options.styles import OFF_STYLE, without_color
+from ....prompting.base import SHOW_DONT_TELL
+from ....prompting.creativity import creativity_adapter, creativity_temperature
 from ..aspect import brief_aspect, shape_rule
 from ..understanding import is_human
 from ..assignments import dataset_assignments
@@ -246,7 +246,7 @@ def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", ent
                                                     placed and any(OBJECTS in image.get("needed", {}) for image in images),
                                                     any("staging" in image for image in images)),
                              user_message=compose_message(brief, images, earlier, vocabulary, entries_used),
-                             model_family=brief["_family"], diagnostic_stage="dataset_v2:scenes",
+                             model_family=brief["_family"], diagnostic_stage="dataset:scenes",
                              max_tokens=per_image * count, hard_max_tokens=per_image * count,
                              stream_character_limit=per_image * 4 * count,
                              repetition_protected_terms=tuple([*labels, *FIELDS, *SUBJECT_FIELDS, *ADULT_SUBJECT_FIELDS]),
@@ -269,9 +269,10 @@ def locked_people(brief):
 
 def varied_labels(brief):
     """Labels whose looks change from image to image: not a known character, not a person with a character
-    trigger, not a person the user named (Understanding labels unnamed people with a lowercase role noun), and not a
-    person a locked subject holds (locked_people)."""
+    trigger, not a person the user named (Understanding labels unnamed people with a lowercase role noun, a name
+    starts with a capital; a live "22 yo man" starts with neither and is no name), and not a person a locked subject
+    holds (locked_people)."""
     held = locked_people(brief)
     return frozenset(person["label"] for person in brief["characters"]
-                     if not person.get("known") and not person.get("triggers") and person["label"][:1].islower()
+                     if not person.get("known") and not person.get("triggers") and not person["label"][:1].isupper()
                      and person["label"] not in held)

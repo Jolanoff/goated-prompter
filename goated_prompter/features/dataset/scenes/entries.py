@@ -4,8 +4,8 @@ and dealing suggestions and frames."""
 import math
 import re
 
-from ....vocabulary.retrieval import base_word, content_words, groups_of, said_entries, word_stem
-from ....vocabulary.selection import deal_spread
+from ...vocabulary.retrieval import base_word, content_words, groups_of, said_entries, word_stem
+from ...vocabulary.selection import deal_spread
 
 from ..consistency import kept_words
 from .checks import _words, named_frame

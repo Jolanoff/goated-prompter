@@ -10,7 +10,7 @@ writer reads the named pack among the selected vocabulary and takes a fitting en
 Entries with no slot are untouched: packs without brackets work as before.
 """
 
-from ....vocabulary.catalog import SLOT, has_slot, slot_key
+from ...vocabulary.catalog import SLOT, has_slot, slot_key
 from .checks import _words
 
 

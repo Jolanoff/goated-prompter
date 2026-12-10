@@ -78,21 +78,21 @@ function hasPrivateDiagnostics(job) {
 }
 
 const understandingKind = "dataset_understanding";
-const v2Kind = "dataset_v2_scenes";
-const v2ResultFields = ["stage", "complete", "requested", "written", "missing", "slots", "scenes", "prompts"];
+const generationKind = "dataset_generation";
+const generationFields = ["stage", "complete", "requested", "written", "missing", "slots", "scenes", "prompts"];
 
-/** A V2 run (Confirm -> scenes -> prompts): its status, slots, scenes and prompts, and the vocabulary packs it used
+/** A generation run (Confirm -> scenes -> prompts): its status, slots, scenes and prompts, and the vocabulary packs it used
  * (the ids selected at Confirm and what the run recorded of them). The vocabulary block is renamed so the generic
  * "vocabulary" redaction never strips it. */
-function v2RunSnapshot(run, job) {
-  const result = run?.result || (job?.kind === v2Kind ? job.result : null);
+function generationSnapshot(run, job) {
+  const result = run?.result || (job?.kind === generationKind ? job.result : null);
   if (!run && !result) return null;
   return {
     job_id: run?.jobId || job?.id || null,
     status: run?.status || job?.status || null,
     error: run?.error || job?.error || "",
     brief: run?.brief || null,
-    ...pick(result, v2ResultFields),
+    ...pick(result, generationFields),
     vocabulary_selection: run?.vocabulary ?? null,
     vocabulary_used: result?.vocabulary || null,
   };
@@ -100,12 +100,12 @@ function v2RunSnapshot(run, job) {
 
 /** A click-time projection of current state, never a write or a checkpoint release. */
 export function datasetGenerationLog({ draft, review, job, record, state, run } = {}, exportedAt = new Date()) {
-  const datasetJob = [understandingKind, v2Kind].includes(job?.kind) ? job : null;
-  // A V2 job's result is exported once, under v2_run, never through the job projection.
-  const v2 = datasetJob?.kind === v2Kind;
-  const jobSnapshot = v2 ? pick(datasetJob, jobFields.filter((field) => field !== "result"))
+  const datasetJob = [understandingKind, generationKind].includes(job?.kind) ? job : null;
+  // A generation job's result is exported once, under generation, never through the job projection.
+  const generating = datasetJob?.kind === generationKind;
+  const jobSnapshot = generating ? pick(datasetJob, jobFields.filter((field) => field !== "result"))
     : datasetJob ? pick(datasetJob, jobFields) : null;
-  const v2Run = v2RunSnapshot(run, datasetJob);
+  const generation = generationSnapshot(run, datasetJob);
   const snapshot = {
     schema_version: 1,
     exported_at: exportedAt.toISOString(),
@@ -114,14 +114,14 @@ export function datasetGenerationLog({ draft, review, job, record, state, run } 
     understanding: review ? { ...pick(review, ["operation", "options", "status", "jobId", "brief", "routing", "error", "notice"]),
       input: pick(review.input, settingFields) } : null,
     job: jobSnapshot,
-    v2_run: v2Run,
+    generation,
     state: pick(state, ["active", "error", "settings_status", "settings_error", "settings_conflict"]),
     metadata: pick(record, ["revision"]),
   };
   // Also remove credentials repeated in free-form errors or transport messages.
-  // V2 results are searched through their export projection: their vocabulary block holds diagnostics, not
+  // Generation results are searched through their export projection: their vocabulary block holds diagnostics, not
   // private values to treat as secrets.
-  const secrets = [...new Set(secretValues({ draft, review, job: v2 ? jobSnapshot : datasetJob, record,
-    run: run && { ...run, result: undefined }, v2_run: v2Run }))].sort((a, b) => b.length - a.length);
+  const secrets = [...new Set(secretValues({ draft, review, job: generating ? jobSnapshot : datasetJob, record,
+    run: run && { ...run, result: undefined }, generation }))].sort((a, b) => b.length - a.length);
   return JSON.stringify(sanitize(snapshot, secrets, "", hasPrivateDiagnostics(datasetJob)), null, 2);
 }

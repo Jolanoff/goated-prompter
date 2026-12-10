@@ -44,9 +44,9 @@ The cast's size is settled before this: a group the request gives no number for 
 
 import re
 
-from ....vocabulary.catalog import catalog_for
-from ....vocabulary.retrieval import content_words, fit_scores, for_cast, match, without_said, word_stem, zscores
-from ....vocabulary.selection import deal_spread
+from ...vocabulary.catalog import catalog_for
+from ...vocabulary.retrieval import content_words, fit_scores, for_cast, match, without_said, word_stem, zscores
+from ...vocabulary.selection import deal_spread
 from ..consistency import kept_words
 from ..understanding import is_human
 from .settings import ACTIONS_CATEGORY

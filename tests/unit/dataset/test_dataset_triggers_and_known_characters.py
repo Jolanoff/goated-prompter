@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-from goated_prompter.features.dataset.v2.safety import adult_text, adults_only_error, minor_reference, sexual_text
+from goated_prompter.features.dataset import prompts, scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
+from goated_prompter.features.dataset.safety import adult_text, adults_only_error, minor_reference, sexual_text
 from goated_prompter.workflow_output import ideogram_json
 from tests.helpers import enter_context
 from tests.support.backends import ScriptedBackend
@@ -65,9 +65,16 @@ class TriggerPlacement(unittest.TestCase):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("ohwx", start=True)]
         brief = brief_for("Krea 2", triggers=triggers, cast=mara(1))
         placed = prompts.place_triggers("A dim room. Mara kneels by the window; Mara smiles.", brief)
-        self.assertEqual(placed, "ohwx, mystyle, A dim room. clo21 Mara kneels by the window; Mara smiles.")
+        self.assertEqual(placed, "ohwx, A dim room. clo21 Mara kneels by the window; Mara smiles. mystyle",
+                         "an unpinned trigger without a person ends the prompt")
         self.assertIsNone(prompts.trigger_problem(placed, brief))
-        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, clo21, mystyle, A woman kneels.")
+        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, A clo21 woman kneels. mystyle",
+                         "no label in the prose: on the words that first name the main person")
+        self.assertEqual(prompts.place_triggers("A room at night", brief), "ohwx, A room at night, clo21, mystyle",
+                         "no person named: at the end")
+        named = {**brief, "input": {**brief["input"], "triggers": [trigger("22 yo blond woman", "character")]}}
+        self.assertEqual(prompts.place_triggers("A photo. A 22 year old woman kneels.", named),
+                         "A photo. A 22 yo blond woman kneels.", "a trigger that names the person takes their words")
         self.assertIsNotNone(prompts.trigger_problem("mystyle, ohwx, clo21 Mara kneels.", brief), "pinned goes first")
 
     def test_a_role_noun_or_numbered_person_gets_the_trigger_at_its_mention(self):
@@ -82,6 +89,26 @@ class TriggerPlacement(unittest.TestCase):
         self.assertEqual(brief["characters"][0]["label"], "man 1")
         self.assertEqual(prompts.place_triggers("The first man kneels behind the second man.", brief),
                          "The clo21 first man kneels behind the second man.")
+
+    def test_a_person_named_by_a_role_gets_the_trigger_on_the_noun_of_that_role(self):
+        # A live Krea 2 set named two men by role ("the man behind"): the main person's trigger went on the first man
+        # named, the other one, in ten of ten, and took the words before him ("from the front, the man behind").
+        men = [{"label": "reader", "gender": "male", "custom": "", "pronoun": "he", "count": 1, "triggers": [1]},
+               {"label": "guest", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        brief = brief_for("Krea 2", triggers=[trigger("22 yo blond man", "character")], cast=men,
+                          subject="a guest reads to a reader")
+        names = {"reader": ["the man on the sofa"], "guest": ["the man behind"]}
+        written = "A photo from the front, the man behind reads to the man on the sofa. The man on the sofa smiles."
+        self.assertEqual(prompts.place_triggers(written, brief, names),
+                         "A photo from the front, the man behind reads to the 22 yo blond man on the sofa. The man on "
+                         "the sofa smiles.")
+        self.assertEqual(prompts.place_triggers("The kneeling man reads.", brief, {"reader": ["the kneeling man"]}),
+                         "The kneeling 22 yo blond man reads.", "the role's own words stay")
+        self.assertEqual(prompts.place_triggers("A photo from the front, the man reads.", brief),
+                         "A photo from the front, the 22 yo blond man reads.", "never across another article")
+        other = {**brief, "input": {**brief["input"], "triggers": [trigger("clo21", "character")]}}
+        self.assertEqual(prompts.place_triggers("The man behind reads to the man on the sofa.", other, names),
+                         "The man behind reads to the clo21 man on the sofa.")
 
     def test_ideogram_puts_each_trigger_where_it_belongs(self):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("ohwx", start=True)]
@@ -100,7 +127,7 @@ class TriggerPlacement(unittest.TestCase):
         brief = brief_for("Krea 2", triggers=[trigger("chibi style", "style", expand="on")], cast=mara())
         self.assertEqual(prompts.place_triggers("Mara kneels.", brief), "Mara kneels.")
         self.assertIsNone(prompts.trigger_problem("Mara kneels.", brief))
-        rule = prompts._trigger_rule(brief)
+        rule = prompts.trigger_rule(brief)
         self.assertIn("never copy their wording, but keep every number they give.\n- the visual style of every image: chibi style", rule)
         self.assertNotIn("the app adds", rule)
 
@@ -119,7 +146,7 @@ class TriggerPlacement(unittest.TestCase):
     def test_rules_say_what_exact_triggers_carry(self):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("dress_tok", "outfit"),
                     trigger("chibi style", "style", expand="both")]
-        rule = prompts._trigger_rule(brief_for("Krea 2", triggers=triggers, cast=mara(1, 3)))
+        rule = prompts.trigger_rule(brief_for("Krea 2", triggers=triggers, cast=mara(1, 3)))
         self.assertIn('do not write them or a variant of them: "clo21"; "mystyle"; "dress_tok"; "chibi style".', rule)
         self.assertIn("Their texts already carry Mara's face, hair, eyes, skin and body; the visual style, medium and "
                       "rendering; Mara's outfit. Never describe these.", rule)
@@ -260,7 +287,7 @@ class KnownCharacterScenes(unittest.TestCase):
 
     def generate(self, instruction):
         self.calls.append(instruction)
-        if instruction.diagnostic_stage == "dataset_v2:scenes":
+        if instruction.diagnostic_stage == "dataset:scenes":
             rows = composer_user(instruction.user_message)["images"]
             return json.dumps({"scenes": [self.scene(row["image"]) for row in rows]})
         return "masterpiece, safe, 1boy, 1girl, street\n\nNaruto talks with a woman."
@@ -362,6 +389,18 @@ class EverydayWords(unittest.TestCase):
                 self.assertIsNone(self.check(subject))
         self.assertIsNone(self.check("A dog on a leash in the park", trigger_type="Animal"))
         self.assertIsNone(minor_reference("baby oil and kid gloves on the table"))
+
+    def test_every_way_of_writing_an_age_under_18_is_a_minor_and_adult_ages_are_not(self):
+        for text in ("a 12 year old", "a 12-year-old", "12yo", "12 y/o", "12 y.o.", "12 yrs old", "12 years of age",
+                     "12y", "aged 12", "age: 12", "age 9", "a twelve-year-old", "seventeen years old", "aged fifteen",
+                     "1.5 years old"):
+            with self.subTest(text=text):
+                self.assertIsNotNone(minor_reference(text))
+        for text in ("a 22 year old", "22yo", "aged 18", "age: 25", "twenty-one years old", "thirty one years old",
+                     "eighteen years old", "together for 12 years", "a 50mm lens at f/1.8", "12 yards away",
+                     "aged 125 days", "a seventy year old"):
+            with self.subTest(text=text):
+                self.assertIsNone(minor_reference(text))
 
     def test_sexual_requests_with_a_minor_or_an_animal_are_still_refused(self):
         for subject in ("A collared submissive teen", "A teen on a leash", "Explicit sex with a schoolgirl",

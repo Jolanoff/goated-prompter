@@ -81,7 +81,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
     return () => clearInterval(timer);
   }, [workflowActive, job?.id, job?.progress_at]);
 
-  const runActive = active && job?.kind === "dataset_v2_scenes";
+  const runActive = active && job?.kind === "dataset_generation";
   const generationUnit = `prompt${draft?.amount === 1 ? "" : "s"}`;
 
   // Rebuild (issue 106): once the run starts, show Scenes while scenes are written, then Dataset once prompts arrive.

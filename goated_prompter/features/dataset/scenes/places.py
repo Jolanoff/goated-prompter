@@ -53,11 +53,12 @@ locked place is one for every image. The places are then paired with the dealt A
 
 import re
 
-from ....vocabulary.embeddings import dot
-from ....vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name, exact_search, group_vectors, in_world,
+from ...vocabulary.embeddings import dot
+from ...vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name, exact_search, group_vectors, in_world,
                                       match, related, word_sequence, word_stem, zscores)
-from ....vocabulary.selection import diverse_order
+from ...vocabulary.selection import diverse_order
 from ..consistency import kept_words, levels
+from ..safety import child_place
 
 SPACES = "Spaces"
 # An entry this many deviations farther from every idea than the pool's entries are is no place for the request, nor
@@ -245,6 +246,9 @@ def place_plan(brief, groups, embeddings=None):
     """(groups to deal from in order, setting): the places this run deals, by the rules above, only those that suit what
     the request does there (fitting); ([], "") for none."""
     found, setting = _place_plan(brief, groups, embeddings)
+    if brief.get("path") == "nsfw_character":  # an adult set never takes place where children belong (safety.child_place)
+        found = [kept for group in found
+                 if (kept := {**group, "entries": [entry for entry in group["entries"] if not child_place(entry)]})["entries"]]
     return fitting(found, brief, embeddings), setting
 
 

@@ -1,12 +1,12 @@
-"""Cameras dealt to every image (v2/scenes/camera.py): whole cameras that suit the image's body positions and shape,
+"""Cameras dealt to every image (scenes/camera.py): whole cameras that suit the image's body positions and shape,
 show what the request asks to show, keep the request's own camera words and give known characters their frame.
 Scripted models only."""
 
 import random
 import unittest
 
-from goated_prompter.features.dataset.v2.scenes import camera
-from goated_prompter.features.dataset.v2.scenes.settings import AT_LEAST_HIPS, SHOWS
+from goated_prompter.features.dataset.scenes import camera
+from goated_prompter.features.dataset.scenes.settings import AT_LEAST_HIPS, SHOWS
 from goated_prompter.features.vocabulary.catalog import load_catalog
 from goated_prompter.features.vocabulary.retrieval import content_words, entry_parts
 from tests.support.dataset_scenes import composer_user
@@ -185,7 +185,7 @@ class DealtCameras(Harness):
         self.brief["input"]["amount"] = 2
 
     def write(self, vocabulary=None):
-        from goated_prompter.features.dataset.v2 import scenes
+        from goated_prompter.features.dataset import scenes
         return scenes.write_scenes({"backend": "mock"}, self.request, self.brief, progress=lambda _: None,
                                    vocabulary=vocabulary)
 

@@ -18,6 +18,10 @@ not authorize extra scope, operations or workflow artifacts.
   categories and limits. Retain granted approvals for this task; ask again only
   for an uncovered category, increased limit or changed scope. Implementation
   approval does not imply resource or publication approval.
+- GPU test runs (quality runs, the local model, ComfyUI renders) have no count
+  and need no question: run as many as the task takes until the owner says stop.
+  Ask only when the GPU is busy (the owner is playing a game or another process
+  holds it).
 - For GitHub-delivered repository changes, including policy and documentation
   changes, reuse one matching issue; create one only when none exists and GitHub
   operations are authorized. Investigation, evaluation, proposals and explicitly
@@ -76,8 +80,11 @@ Put code where its owner lives. Find the owner here before editing or adding a f
 | Location | Owns |
 | --- | --- |
 | `goated_prompter/features/<tab>/` | One package per app tab: `builder`, `refine`, `minimax`, `dataset`, `saved_prompts`, `presets`, `settings`. Its service, routes, runner, contracts/validation and tab-only prompt text. |
+| `goated_prompter/targets/<model>/` | One folder per target model (`krea2`, later `qwen`, `minimax`, ...): its own settings (what code deals for it), its writing rules and its path for each tab that writes for it (`dataset.py`). |
+| `goated_prompter/targets/shared/` | What several target models use (the whole-body placements for two or more people, their pick call and dealing). |
+| `goated_prompter/targets/base.py`, `targets/__init__.py` | The interfaces a tab calls on a target (`DatasetTarget`) and the registry that finds the target for a request. |
 | `goated_prompter/options/` | Every user-selectable option name, alias map and limit, defined once. Prompt text for an option stays with its owner. |
-| `goated_prompter/prompting/` | Prompt text and target adapters shared by several tabs. |
+| `goated_prompter/prompting/` | Prompt text and target adapters shared by several tabs (the Builder's per-target text, until that target's folder takes it over). |
 | `goated_prompter/contracts.py`, `backends/`, `planning/`, `api/common.py`, jobs and stores | Shared infrastructure. |
 | `local_app.py`, `workflow_runners.py` | App wiring, state, job admission and static assets; dispatch to each tab's runner. No workflow logic. |
 | `frontend/src/features/<tab>/` | A tab's components, hooks, utilities, `options.js` and colocated `*.test.js`. |
@@ -87,7 +94,8 @@ Put code where its owner lives. Find the owner here before editing or adding a f
 
 Dependency direction:
 
-- `contracts`, `options`, `prompting`, `backends` and `api/common` never import from `features/`.
+- `contracts`, `options`, `prompting`, `backends` and `api/common` never import from `features/` or `targets/`.
+- A tab uses targets only through `targets/__init__.py` and `targets/base.py`. `targets/base.py` and `targets/shared/` never import a target's folder; a target never imports another target. Code in `targets/` that works on a tab's data (a target's `dataset.py`, `shared/pick.py`, `shared/deal.py`) may use that tab's public helpers.
 - A tab may use another tab only through that tab's public behaviour (Dataset delegates final enhancement to Builder). Never import another module's `_private` names.
 - Fix an import cycle by moving the shared piece to its owner, not with a function-level import.
 

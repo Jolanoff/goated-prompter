@@ -27,14 +27,14 @@ Brief (validated by validate_brief before it can be confirmed):
   version, path, summary, fixed (what stays the same), randomized (what may and should vary)
   kept        the parts of the image that do not vary freely (KEPT_PARTS): no later step reads them as a repeat. Words
               quoted for two parts stay with who appears or what happens (_own_words).
-  consistency {part: locked|themed|free} for every part (v2/consistency.py): the draft's own choices, then the
+  consistency {part: locked|themed|free} for every part (consistency.py): the draft's own choices, then the
               request (a mentioned part it asks to differ is free, to be identical locked, else at least themed), then
               the dataset type's defaults
   kept_words  {part: the user's words} for every part the request mentions, checked against what the user wrote
-  acts        [{who, act, to}]: every separate act of the request (v2/scenes/actions.py): who does it and who it is
+  acts        [{who, act, to}]: every separate act of the request (scenes/actions.py): who does it and who it is
               done to or for in another part than theirs (labels of characters), act in the user's words, checked
               like kept_words; [] when the request names none
-  places      {setting, world, ideas} for the places dealt to the images (v2/scenes/places.py): setting is the user's
+  places      {setting, world, ideas} for the places dealt to the images (scenes/places.py): setting is the user's
               words for what surrounds the place ("in space"), checked like kept_words, "" when none; world is the
               world of the surroundings (options.dataset.WORLDS); ideas are places the request can happen in (kinds of
               the named place when it names one, used when its words name no catalog place)
@@ -43,14 +43,14 @@ Brief (validated by validate_brief before it can be confirmed):
               appearance}], one per person; "" means unspecified, characters is empty on non_character. appearance:
               the request's own words about how that person looks (an age, hair, eyes, skin, a beard, tattoos, a
               piercing), checked against what the user wrote (_appearance); every scene keeps them, whatever the
-              vocabulary (v2/scenes/looks.py). triggers: the numbers of
+              vocabulary (scenes/looks.py). triggers: the numbers of
               the character and outfit triggers that belong to this person (the model links them; each belongs to
               exactly one person, a character trigger is one person in every image). known: its looks come from
               its name or a trigger, so no step invents them: an established character, or one with an exact-text
               character trigger.
   must        what the user requires, in short phrases of the user's meaning ("toys in every image")
   avoid       what the user rules out ("no oral")
-  input       request, triggers (v2/triggers.py; before version 13 one trigger and trigger_at_start), rules,
+  input       request, triggers (triggers.py; before version 13 one trigger and trigger_at_start), rules,
               amount, nsfw, source_mode, guided_inputs, seed, seed_mode — copied by code
   settings    style, target, director, length, creativity — copied by code
   Version 17 briefs have exactly these fields. Saved runs keep their version 9 to 16 briefs (10 also has an
@@ -62,15 +62,15 @@ Brief (validated by validate_brief before it can be confirmed):
 import json
 import re
 
-from ....backends.factory import create_backend
-from ....backends.recovery import GenerationRecovery
-from ....contracts import PromptInstruction, effective_model_family
-from ....director_profiles import resolve_director_config
-from ....options.dataset import CONSISTENCY_LEVELS, CONSISTENCY_PARTS, FACINGS, FRAMINGS, KINDS, WORLDS
-from ...vocabulary.retrieval import base_word, content_words
+from ...backends.factory import create_backend
+from ...backends.recovery import GenerationRecovery
+from ...contracts import PromptInstruction, effective_model_family
+from ...director_profiles import resolve_director_config
+from ...options.dataset import CONSISTENCY_LEVELS, CONSISTENCY_PARTS, FACINGS, FRAMINGS, KINDS, WORLDS
+from ..vocabulary.retrieval import base_word, content_words
 from .aspect import aspect_shape
 from .consistency import asks_same, resolve
-from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference
+from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference, private_part
 from .triggers import all_text, brief_triggers, data_triggers, personal_numbers
 
 VERSION = 21
@@ -137,8 +137,10 @@ summary: one sentence saying what every image shows.
 characters: everyone who appears in the images, in the user's order: each person, animal, creature, robot or named
   character the request names, even when the request is mostly about what they do, what they hold or where they are.
   [] only when no one appears (an object, a product, a place, a style, a logo or text on its own: objects on display
-  are no characters, however many). One entry per character, or one entry with count for several identical unnamed
-  ones (for an unnumbered group, your best guess of the count).
+  are no characters, however many). A body part is never a character: it belongs to a character and is part of what
+  they do, to a character the request names when they have it (and have that many of it), otherwise to people the
+  request implies, who are characters too, with that body part in their appearance. One entry per character, or one
+  entry with count for several identical unnamed ones (for an unnumbered group, your best guess of the count).
   label: the character's name when the user names one, otherwise a short singular lowercase role noun.
   kind: what the character is: "human" (a person), "animal", "creature" (a dragon, an elf, a monster, any fantasy
     being), "robot" (a robot, an android, a machine with a will) or "object" (a thing that acts as a character: it
@@ -334,7 +336,7 @@ def instruction(data, family="qwen", errors=()):
         user["guided_inputs"] = copied_input(data)["guided_inputs"]
         system += "\nGuided inputs are ordered scene ideas. Preserve their actions; do not make one input's details global."
     return PromptInstruction(system_message=system, user_message=json.dumps(user, ensure_ascii=False),
-                             model_family=family, diagnostic_stage="dataset_v2:understanding",
+                             model_family=family, diagnostic_stage="dataset:understanding",
                              max_tokens=1536, hard_max_tokens=1536, temperature=.15, top_p=.85,
                              json_output=True, json_schema=_schema(), seed=data.get("seed"))
 
@@ -613,6 +615,12 @@ def stated(item, cast, triggers, data, others=()):
     if sex and any(_evidence(quote, _own(item), sex, cast, data, others)
                    for quote in (str(item.get("gender_words") or ""), item["label"])):
         return sex  # the request's own words come first: "a female Kirito" is female
+    # An answer that left the sex out of a label the request itself gives that sex ("man" in "a 22 yo man"): a live
+    # answer did, and both men of the request were dealt looks of either sex.
+    named = _gendered(content_words(item["label"]))
+    if not sex and len(named) == 1 and _evidence(item["label"], _own(item), (said := next(iter(named))), cast, data,
+                                                 others):
+        return said
     if owner := _possessor(_own(item), others, cast, data):
         return owner
     if known_character(item, triggers):
@@ -624,6 +632,32 @@ def stated(item, cast, triggers, data, others=()):
 def _kind(item):
     """A character's kind; an answer without one (older prompts) is a human unless its gender was "custom"."""
     return item.get("kind") if item.get("kind") in KINDS else "creature" if item.get("gender") == "custom" else "human"
+
+
+BODY_PART_WORDS = frozenset(("head face hair eye ear nose mouth lip tongue neck shoulder arm elbow hand finger wrist "
+                             "chest back belly stomach waist hip thigh knee leg calf ankle foot feet toe sole heel "
+                             "nail").split())
+
+
+def _a_body_part(item):
+    """Whether an answer's character is only a body part ("foot"): it belongs to a person and is part of what they
+    do, never a character (a live answer listed one man and two feet, and every scene posed the feet like people)."""
+    words = [_singular(word.casefold()) for word in re.findall(r"[A-Za-z]+", str(item.get("label") or ""))]
+    return _kind(item) != "human" and bool(words) and all(word in BODY_PART_WORDS for word in words)
+
+
+def _parts_of_others(item):
+    """Whether an answer's character is several of a body part each person has only one of (safety.private_part):
+    more than one person's, so they belong to people the request implies (a live answer listed one man and several
+    such parts as things, and every image showed parts that belonged to nobody)."""
+    return _kind(item) != "human" and item["count"] > 1 and private_part(item["label"])
+
+
+def _owners(item):
+    """The people several body parts belong to, one unnamed person each: their sex is left to the request, and their
+    look says which of the request's body parts are theirs, so what decides it later can see that."""
+    return {**item, "label": "person", "kind": "human", "gender_words": "", "custom": "",
+            "appearance": f"the {item['label'].strip()} the request names are theirs"}
 
 
 def _neutral(label):
@@ -645,7 +679,8 @@ def _count_said(count, data):
 
 def fit_group(items, sizes, data):
     """The answer's characters with a guessed group resized to a cast the selected Actions & Poses entries are made
-    for (sizes: their people counts, scenes/actions.pack_sizes; () for none). A group the request gives no number for
+    for (sizes: their people counts, scenes/actions.pack_sizes, or in a Krea 2 set without them the casts its
+    placements hold, krea.krea_group_sizes; () for none). A group the request gives no number for
     is the model's guess; the selected packs say how many people their entries place, so they decide it. Only one
     guessed group of humans is resized (with two, nothing says which one to change), to the size nearest the guessed
     cast, the smaller on a tie, keeping everyone else; a cast that already fits, a number the request gives, or no
@@ -781,7 +816,8 @@ def act_facts(acts, items, characters, data):
 def apply_rules(value, data, sizes=()):
     """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group)."""
     nsfw = data.get("nsfw") is True
-    items = fit_group(value["characters"], sizes, data)
+    items = fit_group([_owners(item) if _parts_of_others(item) else item for item in value["characters"]
+                       if not _a_body_part(item)], sizes, data)
     characters = expand_characters(items, data_triggers(data), data)
     path = "non_character" if not characters else "nsfw_character" if nsfw else "sfw_character"
     summary = value["summary"].strip() or " ".join(str(data.get("subject") or "").split())
@@ -931,7 +967,7 @@ def validate_content(brief, data=None):
 def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, progress=print):
     """Run Understanding and return the brief. sizes: the casts the run's selected Actions & Poses packs place
     (fit_group)."""
-    recovery = GenerationRecovery("dataset_v2:understanding", progress=progress)
+    recovery = GenerationRecovery("dataset:understanding", progress=progress)
     try:
         if not str(data.get("subject") or "").strip():
             raise ValueError("Write a request first.")

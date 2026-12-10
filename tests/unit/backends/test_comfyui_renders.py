@@ -66,6 +66,16 @@ class KeepImagesTests(unittest.TestCase):
         self.assertEqual([item["filename"] for item in kept], [f"{RUN}_00001_.png", f"{RUN}_00002_.png"])
         self.assertEqual((self.folder / f"{RUN}_00001_.png").read_bytes(), b"bytes of mine_00001_.png")
 
+    def test_previews_listed_under_a_node_s_own_name_are_copied_in_with_their_prompts(self):
+        frames = [image("frame_a.png", "temp", ""), image("frame_b.png", "temp", "")]
+        job = {"status": {"status_str": "success", "completed": True},
+               "outputs": {"12": {"preview_frames": frames, "clips": [image("clip.mp4", "temp", "")]}}}
+        kept = self.keep(job)
+        self.assertEqual(self.fetched, ["frame_a.png", "frame_b.png"], "only image files are kept")
+        self.assertEqual([(item["filename"], item["prompt"]) for item in kept],
+                         [(f"{RUN}_00001_.png", LINES[0]), (f"{RUN}_00002_.png", LINES[1])])
+        self.assertEqual((self.folder / f"{RUN}_00002_.txt").read_text(encoding="utf-8"), LINES[1])
+
     def test_a_node_with_several_images_per_prompt_pairs_them_in_order_and_an_uneven_one_gets_no_prompt(self):
         kept = self.keep(entry(**{"9": self.saved(*(f"{RUN}_0000{number}_.png" for number in range(1, 5))),
                                   "11": self.saved(*(f"{RUN}_0001{number}_.png" for number in range(1, 4)))}))

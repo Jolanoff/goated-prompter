@@ -1,4 +1,4 @@
-"""Reading the Dataset scene writer's user message back in scripted tests (v2/scenes/request.py compose_message)."""
+"""Reading the Dataset scene writer's user message back in scripted tests (scenes/request.py compose_message)."""
 
 import json
 from unittest.mock import patch
@@ -7,22 +7,22 @@ from tests.helpers import enter_context
 
 
 def without_places(test):
-    """For scripted tests that are not about places: no place is dealt (v2/scenes/places.py), so the writer chooses
+    """For scripted tests that are not about places: no place is dealt (scenes/places.py), so the writer chooses
     the place as before. tests/unit/dataset/test_dataset_places.py tests the deal."""
-    enter_context(test, patch("goated_prompter.features.dataset.v2.scenes.policies.place_plan", return_value=([], "")))
+    enter_context(test, patch("goated_prompter.features.dataset.scenes.policies.place_plan", return_value=([], "")))
 
 
 def without_looks(test):
-    """For scripted tests that are not about looks: no look is dealt (v2/scenes/looks.py), so the writer chooses
+    """For scripted tests that are not about looks: no look is dealt (scenes/looks.py), so the writer chooses
     looks as before. tests/unit/dataset/test_dataset_looks.py tests the deal."""
-    enter_context(test, patch("goated_prompter.features.dataset.v2.scenes.policies.deal_looks", return_value={}))
+    enter_context(test, patch("goated_prompter.features.dataset.scenes.policies.deal_looks", return_value={}))
 
 
 def without_staging(test):
-    """For scripted tests that are not about staging: no arrangement is planned (v2/scenes/staging.py), so the writer
+    """For scripted tests that are not about staging: no arrangement is planned (scenes/staging.py), so the writer
     places the people as before and no extra model call is scripted. tests/unit/dataset/test_dataset_staging.py tests
     the plan."""
-    enter_context(test, patch("goated_prompter.features.dataset.v2.scenes.staging_applies", return_value=False))
+    enter_context(test, patch("goated_prompter.features.dataset.scenes.staging_applies", return_value=False))
 
 
 def composer_user(message):

@@ -1,5 +1,5 @@
 // Vocabulary packs tagged in the Dataset request: "[Pack name]" uses the whole pack for the run, and each image is dealt
-// its own entry from it. The server reads tags the same way (goated_prompter/features/dataset/v2/pack_tags.py).
+// its own entry from it. The server reads tags the same way (goated_prompter/features/dataset/pack_tags.py).
 
 const tagPattern = /\[([^[\]\n]{1,120})\]/g;
 

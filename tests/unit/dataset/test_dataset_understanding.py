@@ -9,9 +9,9 @@ from unittest.mock import Mock, patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import prompts, understanding
-from goated_prompter.features.dataset.v2.scenes import looks
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
+from goated_prompter.features.dataset import prompts, understanding
+from goated_prompter.features.dataset.scenes import looks
+from goated_prompter.features.dataset.draft import default_dataset_draft
 from goated_prompter.prompt_library import copied_reference
 from goated_prompter.features.vocabulary.catalog import load_catalog
 
@@ -51,6 +51,35 @@ class Understanding(unittest.TestCase):
                          [("man 1", "male", "he"), ("man 2", "male", "he")])
         self.assertIn("explicit scene", result["summary"])
         self.assertEqual(result["input"]["request"], "2 adult men in an explicit scene", "the request itself is kept word for word")
+
+    def test_a_body_part_is_never_a_character(self):
+        # A live answer listed one man and two hands as characters, and every scene posed the hands like people.
+        answer = {"path": "character", "summary": "A reader with his hands", "fixed": "", "randomized": "", "must": [],
+                  "avoid": [], "characters": [
+                      {"label": "reader", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
+                      {"label": "hand", "kind": "object", "gender": "", "custom": "", "pronoun": "it", "count": 2}],
+                  "acts": [{"who": ["reader"], "act": "warming hands", "to": ["hand"]}]}
+        result, _ = self.understand([json.dumps(answer)], subject="a man reading and warming hands")
+        self.assertEqual([person["label"] for person in result["characters"]], ["reader"])
+        self.assertEqual(result["acts"], [{"who": ["reader"], "act": "warming hands", "to": []}])
+
+    def test_several_of_a_part_each_person_has_one_of_are_the_people_they_belong_to(self):
+        # A live answer listed one man and several such parts as things: every image showed parts that belonged to
+        # nobody. The test stands a neutral word in for the anatomy safety.private_part knows.
+        answer = {"path": "character", "summary": "A reader with parts", "fixed": "", "randomized": "", "must": [],
+                  "avoid": [], "characters": [
+                      {"label": "reader", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
+                      {"label": "part", "kind": "object", "gender": "", "custom": "", "pronoun": "it", "count": 2}],
+                  "acts": [{"who": ["reader"], "act": "reading", "to": []}]}
+        with patch.object(understanding, "private_part", lambda text: text == "part"):
+            result, _ = self.understand([json.dumps(answer)], subject="a man reading with parts")
+        self.assertEqual([(person["label"], person["kind"]) for person in result["characters"]],
+                         [("reader", "human"), ("person 1", "human"), ("person 2", "human")])
+        single = {**answer, "characters": [answer["characters"][0], {**answer["characters"][1], "count": 1}]}
+        with patch.object(understanding, "private_part", lambda text: text == "part"):
+            result, _ = self.understand([json.dumps(single)], subject="a man reading with a part")
+        self.assertEqual([person["kind"] for person in result["characters"]], ["human", "object"],
+                         "one of them may be the reader's own: it stays part of the act")
 
     def test_each_character_keeps_the_requests_own_words_about_how_it_looks(self):
         # Live sets lost a requested beard, tattoos and age: they had no owner past the subject's words.
@@ -130,6 +159,12 @@ class Understanding(unittest.TestCase):
         self.assertEqual([row["gender"] for row in doctor], ["female", ""], "a word before the character describes it")
         owned = self.cast("the man's dog barks", ("dog", "animal", "male", "the man's", "he", "dog"))
         self.assertEqual(owned[0]["gender"], "", "a possessive is another character's")
+        # A live answer left the sex out of two men the request names; their label is the request's own word for them.
+        left_out = self.cast("a 22 yo man reading to a 33 yo man", ("man", "human", "", "", "", ""),
+                             ("man", "human", "", "", "", ""))
+        self.assertEqual([(row["label"], row["gender"]) for row in left_out], [("man 1", "male"), ("man 2", "male")])
+        unsaid = self.cast("2 people kissing", ("man", "human", "", "", "", ""), ("woman", "human", "", "", "", ""))
+        self.assertEqual([row["gender"] for row in unsaid], ["", ""], "a label the request never says gives no sex")
 
     def test_a_known_character_keeps_its_established_sex_and_the_request_comes_first(self):
         # A live answer marked Kirito as known but left his sex out: gender says only what the request states.
@@ -409,7 +444,7 @@ class Understanding(unittest.TestCase):
         self.assertIn("varied: the parts in kept the request asks to differ between the images", understanding.SYSTEM)
         with self.assertRaisesRegex(ValueError, "consistency must give every part"):
             understanding.validate_brief({**result, "consistency": {"place": "locked"}})
-        from goated_prompter.features.dataset.v2 import consistency
+        from goated_prompter.features.dataset import consistency
         old = {key: value for key, value in result.items() if key not in ("consistency", "kept_words")}
         self.assertEqual(consistency.levels({**old, "kept": ["place"]})["place"], "themed", "a version 14 brief")
         self.assertEqual(consistency.levels({**old, "kept": ["place"]})["action"], "free")

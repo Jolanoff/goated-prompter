@@ -1,4 +1,4 @@
-"""Measures composing Actions & Poses entries for requests with several separate acts (v2/scenes/actions.py:
+"""Measures composing Actions & Poses entries for requests with several separate acts (scenes/actions.py:
 act_plans, deal_assignments, suited_to_place) on labelled requests (tests/eval/cases/composition.json), with every
 built-in Actions & Poses pack and the built-in places, against the earlier way (several acts: no entry at all).
 Per request and in total:
@@ -23,9 +23,9 @@ import random
 import time
 from pathlib import Path
 
-from goated_prompter.features.dataset.v2.scenes import actions
-from goated_prompter.features.dataset.v2.scenes.entries import offered_groups
-from goated_prompter.features.dataset.v2.scenes.places import SPACES, place_plan
+from goated_prompter.features.dataset.scenes import actions
+from goated_prompter.features.dataset.scenes.entries import offered_groups
+from goated_prompter.features.dataset.scenes.places import SPACES, place_plan
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval
 from goated_prompter.features.vocabulary.catalog import load_catalog, selected_vocabulary
 from goated_prompter.features.vocabulary.selection import deal_spread, pair

@@ -8,14 +8,20 @@ for a decided scene (decided_scene): it leaves out its free-form layers (analysi
 creativity, preservation, Director), which would design the scene again. The run's Director shapes the scenes instead
 (scenes.request.director_emphasis), so its emphasis is decided once.
 
-The user's triggers (v2/triggers.py) are applied by code, never left to the model. Exact-text triggers are placed by
+The user's triggers (triggers.py) are applied by code, never left to the model. Exact-text triggers are placed by
 place_triggers in the user's exact spelling, pinned ones first, the rest where their kind belongs in the target's
-format (an Anima tag line, prose, an Ideogram caption), and the model is told not to write them and not to describe
+format (an Anima tag line; in prose a character's in front of their person, any other at the end; an Ideogram
+caption), and the model is told not to write them and not to describe
 what they carry; a style trigger also turns the Style setting off. Meaning triggers are notes the model writes in its
 own words: code rejects a prompt that copies a note of COPY_WORDS or more words, or that drops or changes a number
 the note gives (meaning_problem). A known character (brief version 12) is named, never described. Code also checks
 that no numbered character label ("man 1", "woman2") is left in the prompt. After the one retry a label or copied
 wording is kept; a lost number fails the image.
+
+A set dealt by a target model's own Dataset path (goated_prompter/targets/) is written by write_target_prompts
+instead: one call per image with that target's writing request, the same label check and trigger placement, and
+checks of what the request never asks for (another gender's genitals, blood or injuries) and of the frame or
+anything not in the picture being mentioned: one retry, then the sentences still showing it are taken out.
 """
 
 from dataclasses import replace
@@ -23,17 +29,19 @@ import json
 import random
 import re
 
-from ...builder.service import GoatedPrompterService, PromptValidationError
-from ....backends.recovery import GenerationRecovery, RunawayRecoveryError
-from ....contracts import effective_model_family
-from ....director_profiles import resolve_director_config
-from ....options.targets import canonical_target
-from ....output_repetition import anima_tag_key
-from ....prompt_library import pick_references
-from ....workflow_output import ideogram_json
-from ...vocabulary.retrieval import content_words
+from ..builder.service import GoatedPrompterService, PromptValidationError
+from ...backends.factory import create_backend
+from ...backends.recovery import GenerationRecovery, RunawayRecoveryError
+from ...contracts import effective_model_family
+from ...director_profiles import resolve_director_config
+from ...options.targets import canonical_target
+from ...output_repetition import anima_tag_key
+from ...prompt_library import pick_references
+from ...workflow_output import WorkflowFormatError, ideogram_json, normalize_workflow_output
+from ..vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
-from .safety import adult_text, explicit_text
+from .safety import (adult_text, asks_other_genitals, entered_genitals, explicit_text, injury, minor_reference,
+                     other_genitals)
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
 from .understanding import GENDER_PRONOUNS, is_human, stated_gender
 
@@ -260,7 +268,7 @@ def _meaning(trigger, person):
             "other": "the whole image"}[trigger["kind"]]
 
 
-def _trigger_rule(brief):
+def trigger_rule(brief):
     triggers = brief_triggers(brief)
     people = [owner(brief, number) for number in range(1, len(triggers) + 1)]
     parts = []
@@ -525,21 +533,65 @@ def _lead(texts, text):
     return lead + ("" if not text else " " if lead[-1] in ",.;:" else ", ") + text.lstrip()
 
 
-def _prose_with_triggers(prompt, triggers, owners):
-    """Prose: a character trigger goes in front of its person's first mention ("the clo21 woman kneels"); pinned
-    triggers lead the prompt, then every other trigger. A trigger already standing as its own list item is moved."""
+# The words that name a person in prose, by sex ("" when unstated): where a character trigger goes when the prose names
+# its person by no label, as a Krea 2 writer does (by look: "a 22 year old man").
+_NAMING = {"male": "man|guy", "female": "woman|lady|girl", "": "man|woman|guy|lady|girl|person"}
+
+
+def _named(prompt, text, sex, role=False):
+    """prompt with a character trigger's text on the first words that name its person: in their place when the text
+    ends with such a word itself ("a 22 year old man" -> "a 22 yo blond man"), else right before the word ("a 22 year
+    old clo21 man"); None when no such words are in the prompt. The words never hold another article: "from the
+    front, the man behind" lost "front, the". role: the prompt starts with the person's role, whose words are kept
+    ("the kneeling man" -> "the kneeling 22 yo blond man")."""
+    pattern = rf"\b(a|an|the)\s+((?:(?!(?:a|an|the)\b)[\w'-]+,?\s+){{0,5}}?)({_NAMING[sex]})\b"
+    found = (re.match if role else re.search)(pattern, prompt, re.IGNORECASE)
+    if not found:
+        return None
+    det, words, noun = found.groups()
+    if role and words and re.search(rf"\b(?:{_NAMING[sex]})$", text, re.IGNORECASE):
+        named = f"{det} {words}{text}"
+    elif re.search(rf"\b(?:{_NAMING[sex]})$", text, re.IGNORECASE):
+        if det.casefold() in ("a", "an"):  # the article the trigger's own first word takes
+            article = "an" if re.match(r"(?:[aeiou]|8|1[18]\b)", text, re.IGNORECASE) else "a"
+            det = article.capitalize() if det[0].isupper() else article
+        named = f"{det} {text}"
+    else:
+        named = f"{det} {words}{text} {noun}"
+    return prompt[:found.start()] + named + prompt[found.end():]
+
+
+def _prose_with_triggers(prompt, triggers, owners, naming=None, roles=None):
+    """Prose: a character trigger goes in front of its person's first mention ("the clo21 woman kneels") or on the
+    noun of their role when that comes first (roles: {id(trigger): ([their roles], their sex)}, "the 22 yo blond man
+    behind"), else, for the main person (naming: {id(trigger): their sex}), on the first words that name them
+    (_named); pinned triggers lead the prompt and every other trigger ends it. A trigger already standing as its own
+    list item is moved. Led by every trigger, the owner's prompts began with an unpinned one before the first
+    sentence; ending them, a character trigger stood apart from its person."""
     for trigger in triggers:
         prompt = _without(prompt, trigger_text(trigger))
     pinned, others = _ordered(triggers)
-    lead = []
+    trail = []
     for trigger in others:
         text = trigger_text(trigger)
         position = _mention(prompt, owners.get(id(trigger))) if trigger["kind"] == "character" else -1
-        if position >= 0 and text.casefold() not in prompt.casefold():
+        role = (roles or {}).get(id(trigger)) if trigger["kind"] == "character" else None
+        at = _mention(prompt, role[0]) if role else -1
+        if (at >= 0 and (position < 0 or at < position) and text.casefold() not in prompt.casefold()
+                and (changed := _named(prompt[at:], text, role[1], role=True))):
+            prompt = prompt[:at] + changed
+        elif position >= 0 and text.casefold() not in prompt.casefold():
             prompt = prompt[:position] + text + " " + prompt[position:]
+        elif (trigger["kind"] == "character" and text.casefold() not in prompt.casefold()
+              and id(trigger) in (naming or {}) and (changed := _named(prompt, text, naming[id(trigger)]))):
+            prompt = changed
         elif text.casefold() not in prompt.casefold() or trigger["kind"] != "character":
-            lead.append(text)
-    return _lead([*map(trigger_text, pinned), *lead], prompt)
+            trail.append(text)
+    prompt = _lead(list(map(trigger_text, pinned)), prompt)
+    if not trail:
+        return prompt
+    prompt = prompt.rstrip()
+    return prompt + (" " if not prompt or prompt[-1] in ".!?" else ", ") + ", ".join(trail)
 
 
 def _caption_with_triggers(prompt, triggers, owners):
@@ -572,8 +624,9 @@ def _caption_with_triggers(prompt, triggers, owners):
                           **{key: value for key, value in caption.items() if key != "high_level_description"}})
 
 
-def place_triggers(prompt, brief):
-    """The final prompt with the exact text of every exact-text trigger in it, placed for the target's format."""
+def place_triggers(prompt, brief, names=None):
+    """The final prompt with the exact text of every exact-text trigger in it, placed for the target's format. names:
+    {label: [roles]}, the words a target's writer names those people by instead of their label ("the man behind")."""
     every = brief_triggers(brief)
     triggers = placed(every)
     if not triggers or not prompt.strip():
@@ -581,12 +634,25 @@ def place_triggers(prompt, brief):
     # A person is found by their label or, for a numbered label, the ordinal the writer saw ("first man").
     owners = {id(trigger): [label, re.sub(r"^the\s+", "", unlabel(label, brief))] if (label := owner(brief, number)) else []
               for number, trigger in enumerate(every, 1)}
+    # The main person (the first human, or the only one) is named first in prose: their character trigger can go there.
+    humans = [person for person in brief["characters"] if is_human(person)]
+    naming = {id(trigger): stated_gender(humans[0]) for number, trigger in enumerate(every, 1)
+              if humans and (owner(brief, number) == humans[0]["label"] or (len(humans) == 1
+                                                                            and not owner(brief, number)))}
+    # A person named by a role is found by it first: the first words naming a man were most often the other man's
+    # role ("the man behind enters the man on all fours"), and the main person's trigger went on him.
+    people = {person["label"]: person for person in humans}
+    roles = {}
+    for number, trigger in enumerate(every, 1):
+        label = owner(brief, number) or (humans[0]["label"] if id(trigger) in naming else None)
+        if label in people and (names or {}).get(label):
+            roles[id(trigger)] = (names[label], stated_gender(people[label]))
     target = canonical_target(brief["settings"]["target"])
     if target == "Ideogram4":
         return _caption_with_triggers(prompt, triggers, owners)
     if target == "Anima":
         return _anima_with_triggers(prompt, triggers)
-    return _prose_with_triggers(prompt, triggers, owners)
+    return _prose_with_triggers(prompt, triggers, owners, naming, roles)
 
 
 def _strings(value):
@@ -623,6 +689,78 @@ def trigger_problem(prompt, brief):
 
 
 _UNIT = r"(?!\s*(?:m|cm|mm|km|ft|in|meters?|metres?|feet|foot|inch(?:es)?|yards?|steps?|%)\b)"
+
+
+def _asked(brief):
+    """What the user asked for in words: the request and its rules."""
+    return "\n".join([brief["input"]["request"], *(brief["input"].get("rules") or ())])
+
+
+def anatomy_problem(prompt, brief):
+    """A prompt that gives someone the genitals of the other gender when the request asked for nothing like it
+    (safety.other_genitals): a live writer surrounded by one gender's parts gave a woman them. One retry; what is still
+    there after it is taken out (without_unasked). Also a prompt in which someone enters a man's genitals
+    (safety.entered_genitals), which live writers wrote for a man entered from behind."""
+    if other_genitals(prompt) and not asks_other_genitals(_asked(brief)):
+        return ("The prompt gives a person genitals of the other gender. Every person's genitals are those of their own "
+                "gender, named by their everyday word.")
+    if entered_genitals(prompt):
+        return ("The prompt has someone enter a man's genitals. A man is entered at his backside or his mouth, as the "
+                "meeting says.")
+    return None
+
+
+def minor_problem(prompt, brief):
+    """A prompt of an adult set, or one that shows adult content itself, that makes someone a child or teen
+    (safety.minor_reference: an age under 18 or a word for a minor). The request is refused before any writing when it
+    asks for one (understanding.validate_content); this reads what a writer wrote, since a live writer gave a person of
+    an adult set an age under 18 though every dealt age is adult. One retry; still there after it, the image fails and
+    is never shown."""
+    adult = (brief["path"] == "nsfw_character" or brief["input"].get("nsfw") or adult_text(prompt)
+             or explicit_text(prompt))
+    if adult and (word := minor_reference(prompt)):
+        return (f'The prompt makes someone younger than 18 ("{word}"). Every person in this image is an adult: give '
+                "each one the adult age the message gives them, and no word that makes anyone a child or a teen.")
+    return None
+
+
+def injury_problem(prompt, brief):
+    """A prompt that shows blood or an injury the request never asks for (safety.injury): the owner's sets got blood
+    where the writer was asked for skin marks. One retry, then without_unasked."""
+    if injury(prompt) and not injury(_asked(brief)):
+        return "The prompt shows blood or an injury the idea never asks for: write it again without them."
+    return None
+
+
+# A prompt names only what is in the picture: the frame and what is not in it are never mentioned. Turbo image models
+# run without a negative prompt, so a thing named as absent ("his head out of the frame", "no jewelry") is drawn, and
+# the owner's sets showed framing words copied into prompts.
+_UNSEEN = re.compile(r"\b(?:out of|outside|beyond|into|in|from|at|along|toward|towards|across|near) the frame\b|"
+                     r"\bthe frame's (?:edges?|bottom|top|sides?|left|right|centre|center|corners?)\b|"
+                     r"\b(?:edges?|corners?|sides?|bottom|top|centre|center|middle) of the (?:frame|picture|image|photo)\b|"
+                     r"\bfrom the (?:bottom|top|left|right) edge\b|\b(?:not|never|isn't|aren't) (?:visible|seen|shown)\b|"
+                     r"\b(?:out of|outside) (?:view|the shot|the picture|the image)\b|"
+                     r"\bno (?:visible )?(?:tattoos?|jewel(?:le)?ry|piercings?|make-?up|accessories)\b|\bbare of any\b",
+                     re.IGNORECASE)
+
+
+def unseen_problem(prompt, brief):
+    """A prompt that mentions the frame or something that is not in the picture (_UNSEEN). One retry, then
+    without_unasked. brief is unused: no request asks for it."""
+    if _UNSEEN.search(prompt):
+        return ("The prompt mentions the frame or something that is not in the picture. Name only what is in the "
+                "picture.")
+    return None
+
+
+def without_unasked(prompt, brief):
+    """The prompt without the sentences that still give someone the other gender's genitals, show blood or an injury
+    the request never asks for (the owner's rule: never, unless asked) or mention the frame or something not in the
+    picture, after the writer's retry."""
+    sentences = re.split(r"(?<=[.!?])\s+", prompt.strip())
+    kept = [sentence for sentence in sentences if not anatomy_problem(sentence, brief)
+            and not injury_problem(sentence, brief) and not unseen_problem(sentence, brief)]
+    return " ".join(kept) if kept and len(kept) < len(sentences) else prompt
 
 
 def label_problem(prompt, brief):
@@ -703,11 +841,11 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
             idea += f"\ncapture: {capture}"
         named = _requirements(brief, scene)
         problem = None
-        recovery = GenerationRecovery("dataset_v2:builder", [number], progress=progress)
+        recovery = GenerationRecovery("dataset:builder", [number], progress=progress)
         for _ in (1, 2):
             adult = ADULT_RULE if brief["path"] == "nsfw_character" else ""
             rules = "\n\n".join(part for part in (SCENE_RULES, _known_rule(brief), adult, named,
-                                                  shape_rule(brief_aspect(brief), SHAPE_RULE), _trigger_rule(brief), f"CORRECTION: {problem}" if problem else "")
+                                                  shape_rule(brief_aspect(brief), SHAPE_RULE), trigger_rule(brief), f"CORRECTION: {problem}" if problem else "")
                                 if part)
             builder_request = replace(request, idea=idea, mode="Enhance", planning_mode="Direct",
                                       target_model=brief["settings"]["target"], prompt_length=brief["settings"]["length"],
@@ -726,26 +864,75 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
             except PromptValidationError as error:
                 recovery.finish("failed")
                 results.append({"slot": number, "index": number, "prompt": "", "trigger_ok": False, "error": str(error),
-                                "stage": "dataset_v2:builder", "attempts": error.attempts})
+                                "stage": "dataset:builder", "attempts": error.attempts})
                 on_prompt(results[-1])
                 break
             meaning = meaning_problem(prompt, brief)
-            problem = label_problem(prompt, brief) or (meaning[0] if meaning else None)
+            problem = (minor_problem(prompt, brief) or label_problem(prompt, brief)
+                       or (meaning[0] if meaning else None))
             if not problem:
                 break
         if results and results[-1]["slot"] == number:
             continue
-        # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact.
+        # A label or copied wording left after the retry is not worth failing the image; a lost number is a wrong fact,
+        # and someone under 18 in an adult image fails it (minor_problem).
         # A numbered label or its ordinal still left becomes the person's own anchor (a live tango prompt kept "behind
         # the first person" after its retry).
         prompt = anchored_names(plain_names(prompt, brief, scene), brief, scene)
         if canonical_target(brief["settings"]["target"]) == "Anima":
             prompt = anima_tag_line(prompt, brief, scene, family)
         prompt = place_triggers(prompt, brief)
-        problem = trigger_problem(prompt, brief) or (meaning[0] if meaning and meaning[1] else None)
+        problem = (minor_problem(prompt, brief) or trigger_problem(prompt, brief)
+                   or (meaning[0] if meaning and meaning[1] else None))
         recovery.finish("succeeded" if not problem else "failed")
         results.append({"slot": number, "index": number, "prompt": "" if problem else prompt, "trigger_ok": problem is None})
         if problem:
-            results[-1].update(error=problem, stage="dataset_v2:builder", attempts=recovery.attempts)
+            results[-1].update(error=problem, stage="dataset:builder", attempts=recovery.attempts)
         on_prompt(results[-1])
+    return results
+
+
+def write_target_prompts(target, config, request, brief, scenes, *, checkpoint=lambda: None,
+                         progress=print, on_prompt=lambda item: None):
+    """One prompt per scene dealt by a target model's own Dataset path (targets.dataset_target_of), each written in
+    one call (target.instruction), with the user's triggers placed by code as for every Dataset prompt. Items as
+    write_prompts returns them."""
+    effective, profile = resolve_director_config(config, request)
+    family = effective_model_family(request, profile, effective)
+    results = []
+    with create_backend(effective).generation_session() as session:
+        for position, scene in enumerate(scenes, 1):
+            number = scene_slot(scene, position)
+            progress(f"Writing final prompt {position} of {len(scenes)} (image {number})...")
+            recovery = GenerationRecovery(target.stage, [number], progress=progress)
+            prompt, problem = "", None
+            for _ in (1, 2):
+                instruction = target.instruction(brief, scene, family, problem,
+                                                 image_seed(brief["input"].get("seed"), number))
+                try:
+                    prompt = normalize_workflow_output(recovery.generate(session, instruction, checkpoint), target.name,
+                                                       mode="Enhance")
+                except RunawayRecoveryError as error:
+                    prompt, problem = "", str(error)
+                    break
+                except WorkflowFormatError as error:
+                    prompt, problem = "", str(error)
+                    continue
+                problem = (minor_problem(prompt, brief) or label_problem(prompt, brief)
+                           or anatomy_problem(prompt, brief) or injury_problem(prompt, brief)
+                           or unseen_problem(prompt, brief) or target.problem(prompt, scene, brief))
+                if not problem:
+                    break
+            # Triggers before the target's own finish: a code-built opening (Krea 2) is never rewritten by them.
+            prompt = (target.finish(place_triggers(without_unasked(prompt, brief), brief, target.names(scene)), scene)
+                      if prompt else "")
+            failure = None if prompt else (problem or "no prompt was written")
+            # Someone under 18 in an adult image, still there after the retry or brought by a trigger: never shown.
+            failure = failure or minor_problem(prompt, brief) or trigger_problem(prompt, brief)
+            recovery.finish("failed" if failure else "succeeded")
+            results.append({"slot": number, "index": number, "prompt": "" if failure else prompt,
+                            "trigger_ok": failure is None})
+            if failure:
+                results[-1].update(error=failure, stage=target.stage, attempts=recovery.attempts)
+            on_prompt(results[-1])
     return results

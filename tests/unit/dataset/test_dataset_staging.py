@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2 import scenes, understanding
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2.scenes import staging
+from goated_prompter.features.dataset import scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft
+from goated_prompter.features.dataset.scenes import staging
 from goated_prompter.local_jobs import JobCancelled
 from tests.helpers import enter_context
 from tests.support.dataset_scenes import composer_user, without_looks, without_places
@@ -125,7 +125,7 @@ class StagingTests(unittest.TestCase):
     def test_the_request_asks_for_a_moment_and_every_person_under_a_strict_schema(self):
         instruction = staging.staging_instruction({**self.brief, "_family": "gemma"})
         system = " ".join(instruction.system_message.split())
-        self.assertEqual(instruction.diagnostic_stage, "dataset_v2:staging")
+        self.assertEqual(instruction.diagnostic_stage, "dataset:staging")
         self.assertIn("two people never share both", system)
         self.assertIn("different moments differ in supports, poses and limbs, never only in their names", system)
         self.assertIn("People stand side by side at the same depth (\"level\") unless the moment truly puts one of them "
@@ -171,7 +171,7 @@ class StagingTests(unittest.TestCase):
         without_looks(self)
         backend, composer = MockBackend(), []
         def generate(instruction):
-            if instruction.diagnostic_stage == "dataset_v2:staging":
+            if instruction.diagnostic_stage == "dataset:staging":
                 return json.dumps(answer())
             composer.append(instruction)
             rows = composer_user(instruction.user_message)["images"]

@@ -8,8 +8,8 @@ from tests.helpers import enter_context
 
 from goated_prompter.backends.mock import MockBackend
 from goated_prompter.contracts import GoatedPrompterRequest
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
+from goated_prompter.features.dataset.draft import default_dataset_draft
+from goated_prompter.features.dataset import prompts, scenes, understanding
 from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 
@@ -36,12 +36,12 @@ class AdultDatasetTests(unittest.TestCase):
         stage = instruction.diagnostic_stage
         if self.replies.get(stage):
             return json.dumps(self.replies[stage].pop(0))
-        if stage == "dataset_v2:understanding":
+        if stage == "dataset:understanding":
             return json.dumps(self.understood)
-        if stage == "dataset_v2:scenes":
+        if stage == "dataset:scenes":
             return json.dumps({"scenes": [self.scene]})
         self.assertEqual(stage, "final", "No new generation or validation stages are expected")
-        return self.final_text
+        return self.finals.pop(0) if getattr(self, "finals", None) else self.final_text
 
     def scenario(self, cast, labels):
         data = {**default_dataset_draft(), "subject": "Consenting adults in an explicit pose together with a red ribbon.",
@@ -67,10 +67,10 @@ class AdultDatasetTests(unittest.TestCase):
 
     def users(self, stage):
         read = composer_user if stage == "scenes" else json.loads
-        return [read(call.user_message) for call in self.calls if call.diagnostic_stage == f"dataset_v2:{stage}"]
+        return [read(call.user_message) for call in self.calls if call.diagnostic_stage == f"dataset:{stage}"]
 
     def composer(self):
-        return [call for call in self.calls if call.diagnostic_stage == "dataset_v2:scenes"]
+        return [call for call in self.calls if call.diagnostic_stage == "dataset:scenes"]
 
     def test_solo_pair_and_group_keep_nsfw_route_identity_and_counts_through_builder(self):
         cases = [
@@ -116,7 +116,7 @@ class AdultDatasetTests(unittest.TestCase):
     def test_step_one_repairs_a_non_character_answer_for_an_nsfw_request(self):
         data = self.scenario([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"])
         invalid = {**self.understood, "path": "non_character", "characters": []}
-        self.replies["dataset_v2:understanding"] = [invalid]
+        self.replies["dataset:understanding"] = [invalid]
         brief = self.understand(data)
         self.assertEqual(brief["path"], "nsfw_character")
         self.assertEqual(brief["people"], 1)
@@ -156,7 +156,7 @@ class AdultDatasetTests(unittest.TestCase):
     def test_a_wrong_participant_is_asked_again_not_published(self):
         data = self.scenario([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"])
         wrong_cast = {**deepcopy(self.scene), "position": {"Stranger": "standing"}}
-        self.replies = {"dataset_v2:scenes": [{"scenes": [wrong_cast]}]}
+        self.replies = {"dataset:scenes": [{"scenes": [wrong_cast]}]}
         result = self.write(self.understand(data))
         self.assertEqual(len(self.users("scenes")), 2)
         self.assertEqual(result["scenes"][0]["position"], self.scene["position"])
@@ -165,7 +165,7 @@ class AdultDatasetTests(unittest.TestCase):
 
     def test_excluded_accessories_are_asked_again(self):
         data = self.scenario([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"])
-        self.replies = {"dataset_v2:scenes": [{"scenes": [{**self.scene, "actions": "Alex wears a blindfold."}]},
+        self.replies = {"dataset:scenes": [{"scenes": [{**self.scene, "actions": "Alex wears a blindfold."}]},
                                               {"scenes": [{**self.scene, "extras": "A leather COLLAR"}]}]}
         result = self.write(self.understand(data))
         self.assertEqual(len(self.users("scenes")), 3)
@@ -174,6 +174,23 @@ class AdultDatasetTests(unittest.TestCase):
         self.assertNotIn("blindfold", json.dumps(scene).lower())
         self.assertNotIn("collar", json.dumps(scene).lower())
         self.assertIn("red ribbon", scene["position"]["Alex"])
+
+    def test_a_final_prompt_that_makes_someone_under_18_is_written_again_then_never_shown(self):
+        data = self.scenario([{"label": "Alex", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], ["Alex"])
+        brief = self.understand(data)
+        result = self.write(brief)
+        young = "adult_token: Alex, 12 years old, sits on the bench holding a red ribbon."
+        for answers, kept in (([young, young], False), ([young, self.final_text], True)):
+            with self.subTest(kept=kept):
+                self.calls.clear()
+                self.finals = list(answers)
+                written = prompts.write_prompts(self.config, self.request, brief, result["scenes"],
+                                                progress=lambda _message: None)
+                finals = [call for call in self.calls if call.diagnostic_stage == "final"]
+                self.assertEqual(len(finals), 2)
+                self.assertIn("younger than 18", finals[1].system_message + finals[1].user_message)
+                self.assertEqual(bool(written[0]["prompt"]), kept)
+                self.assertEqual("error" in written[0], not kept, "the image fails, never shown")
 
     def test_builder_receives_confirmed_requirements_even_when_the_scene_does_not_repeat_them(self):
         for nsfw, requirement in ((True, "Alex has a prosthetic left arm"), (False, "Alex wears a blue shirt")):

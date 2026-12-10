@@ -1,7 +1,7 @@
 # Dataset architecture
 
 Dataset writes prompts, not images. One run turns one request into 1–25 final prompts in three steps, each owned by
-one part of `goated_prompter/features/dataset/v2/`:
+one part of `goated_prompter/features/dataset/`:
 
 | Step | What happens | Model calls |
 | --- | --- | --- |
@@ -91,8 +91,9 @@ call. The writer is handed them instead of inventing them.
 
 ### Places
 
-Places (`v2/scenes/places.py`): when the place is free, or kept by the user's words, every image is dealt one place
-the scene must use (`place_plan`, no model call). A named place is authoritative: the request's place words without
+Places (`scenes/places.py`): when the place is free, or kept by the user's words, every image is dealt one place
+the scene must use (`place_plan`, no model call). An adult set is never dealt a place where children belong (a school,
+a classroom, a nursery, a playground: `safety.child_place`). A named place is authoritative: the request's place words without
 its setting ("in his room in space": "in his room", setting "in space") are matched among the groups of the request's
 world, or of every world when a setting carries it; a place in no catalog uses its setting's group, then Understanding's ideas,
 which for a named place are only that place or its kinds (words that were never a place, a time of day kept as one,
@@ -144,7 +145,7 @@ with Understanding captured once (`--capture`).
 
 ### Requested details
 
-Requested details (`v2/scenes/looks.py`): every character's `appearance` (Understanding: the request's own words about
+Requested details (`scenes/looks.py`): every character's `appearance` (Understanding: the request's own words about
 how that person looks: an age, hair, eyes, skin, a beard, tattoos, a piercing) holds in every image, whatever the
 vocabulary, known characters and guided scenes included. What no dealt look holds goes with every image as that
 person's `details` (`requested_details`, `DETAILS_RULE`), and code adds a detail a scene leaves out (none of its words on
@@ -154,7 +155,7 @@ give (no scars, wounds or tattoos of the writer's own).
 
 ### Looks
 
-Looks (`v2/scenes/looks.py`): every character whose looks vary (`varied_labels`: not known, triggered, named or held
+Looks (`scenes/looks.py`): every character whose looks vary (`varied_labels`: not known, triggered, named or held
 by a locked subject) is dealt a look in every image from the built-in looks (`look_groups`: the always-on Subjects
 groups), with no model call (`deal_looks`). A human's come from the groups made for people, `female` in
 `Subjects/Female` and `male` in `Subjects/Male`; any other character's from the `Subjects/Non-Human` groups of its kind
@@ -177,7 +178,7 @@ packs selected, or guided scenes, no look is dealt and the writer chooses as bef
 
 ### Cameras
 
-Cameras (`v2/scenes/camera.py`): every image is dealt one whole camera from the built-in cameras (`camera_groups`: the
+Cameras (`scenes/camera.py`): every image is dealt one whole camera from the built-in cameras (`camera_groups`: the
 always-on Camera & Composition pack), with no model call of its own (`deal_cameras`). A camera is "<shot> with <angle>
 and <view>" ("medium long shot with eye-level angle and three-quarter view"), written so its parts go together; its
 group names the body positions it shows clearly and may list the image shapes it fits (`shapes`). Shot sizes are named
@@ -210,10 +211,72 @@ everyone and everything the request needs in view; the request's own camera word
 again for it. A known character's dealt frame is the dealt shot's (`camera_frames`). With the user's own Camera &
 Composition packs selected, or guided scenes, no camera is dealt and the packs stay suggestions as before.
 
+### Target models with their own path
+
+A target model can deal and write a Dataset set itself, from its own folder in `goated_prompter/targets/` (one folder
+per target model; Krea 2 is the first). The scene step asks the registry (`targets.dataset_target_for`) whether a
+target takes the set; that target deals every image (`DatasetTarget.deal`), and the runner writes its final prompts
+with `prompts.write_target_prompts`, one call per image with the target's writing request (`DatasetTarget.instruction`),
+the same label check and trigger placement as every Dataset prompt. What several targets use, such as the whole-body
+placements for two or more people, lives in `targets/shared/`. Every other set goes through the scene writer and the
+Builder as below.
+
+### Krea 2 sets
+
+Krea 2 sets (`targets/krea2/`: `choices.py` what code deals, `rules.py` how a prompt is written, `dataset.py` the Dataset
+path; placements in `targets/shared/`): with Krea 2 as the target, one to four humans none of whom
+is a known character (things Understanding lists as characters are part of the act), invented scenes and no Actions &
+Poses entry, no scene writer runs. Code deals every image, each choice used once before any repeats: the kind of photo
+with its own finish (how that kind of photo looks and what is sharp or soft; a selfie or a first-person photo fixes the
+camera's height, a flash photo its light), the camera's distance (closer for two or more people, who are cut by the
+frame rather than fitted into it whole), height and side, a position (the main person's with two or more), the light (what it does; the place gives its source), an expression and the part of the place the
+background shows; with two or more people also how the partners are framed (every face in frame, a first-person
+view, partners' heads out of frame); each image one option of every user rule that offers several ("random between
+A, B, C", `rule_options`; the user's other rules go to the writer as they are); and each person an adult age (the one
+the request, its rules or a trigger gives wins, `stated_ages`), a build, a natural skin detail and a clothing state
+with a colour (safe sets dressed; adult sets unclothed unless the request asks for clothing), beside the place and
+looks the vocabulary plan deals (a dyed, grey or white hair colour the request does not ask for becomes a natural
+one, `natural_hair`). Partners are
+dealt short: no eye colour, no skin detail, an age only when the framing shows their face. A first-person image is seen
+through a partner who meets the main person (`first_person`), who keeps only what the frame shows of them. Code
+also carries what the idea says that a dealt choice would hide: its kept objects go to every image, a person it binds
+is marked and their placement's resting hands dropped (`shared/deal.bound_people`), several of a body part only one
+gender has give the people it leaves unstated that gender, and anyone who enters someone in the chosen placements is a
+man (`shared/pick.py`). An adult set of two to four people is placed from
+`PLACEMENTS`, whole-body placements whose people are known to fit together (where each one is in the frame, which
+Krea 2 drops, what holds their weight, which way they face, what their hands do and, as a directed act in neutral words, where their bodies
+meet): one short call (`dataset:placements`) picks the ones in which these people can do the idea's act (for each act
+a rule's options deal, when they are acts), says who is who in each and names each position, and code deals them over
+the images, mirrored on every second one, with a camera side that shows their contacts and a steady height (from above
+when someone lies), in place of the main person's position; without a usable answer the prompts place the people
+themselves. A way of the act the idea names (its plain words, else the pick's answer) keeps only placements of that
+way, and a posture its words name (bent over, kneeling, on her back, ...) only placements with someone in it; otherwise placements mostly from one side get the other sides asked for. The one every placement enters is the
+main person, a woman never enters (a placement that has her enter is turned round), an adult pair with no gender at all
+is a woman and a man, and bodies only pressed together are left out when enough placements enter. Code adds a sentence
+after each prompt's opening with the position's name and that the bodies are joined in clear view
+(`DatasetTarget.finish`). A
+group the idea gives no number for is sized to fit two to four people (`krea_group_sizes`, through
+`understanding.fit_group` as selected Actions & Poses packs size it), so it stays on this path. Each final prompt is
+then written in one call (`dataset:krea`, `KREA_RULES`) from the idea, the kept words and those choices, in the shape
+studied in real Krea 2 prompts: the capture and camera first, then the person (age, skin, hair, face, build), one
+physically complete position with each hand's job and the look back over the shoulder when the back is to the camera,
+the clothing and what is bare, the act as the camera sees it (concrete objects, what touches or enters what, named
+plainly; in adult sets the genitals described whenever they are in view), two to four things around the people, the
+light on the skin and the photo's finish. With two or more people one main person is described in full and the others
+as the framing shows them, each by their own look (never by order or number), every person doing their part of the act,
+placed so it is possible (as their placement puts them, when they have one; its meetings are dealt as a list apart from
+the positions and each becomes one plain sentence of the act, the one who acts and the one acted on as the meeting
+says), every contact with its owner (`KREA_GROUP`). The idea wins over every dealt choice; every body part is written
+with its owner's possessive; a solo image shows exactly one person. The Builder, the Director and the library templates
+are not used on this path; triggers are placed by code as for every Dataset prompt, and the runner writes a set dealt
+here with `prompts.write_target_prompts` (`targets.dataset_target_of`). How the path is improved from the owner's
+reference prompts:
+`.claude/skills/krea-reference-loop/SKILL.md`; shape comparison: `python -m tests.eval.krea_references`.
+
 ### Staging
 
-Staging (`v2/scenes/staging.py`): with two or more people, invented scenes, no Actions & Poses entry dealt and an action
-the request does not lock, one short model call (`dataset_v2:staging`, after the cameras are dealt) asks for `VARIANTS`
+Staging (`scenes/staging.py`): with two or more people, invented scenes, no Actions & Poses entry dealt and an action
+the request does not lock, one short model call (`dataset:staging`, after the cameras are dealt) asks for `VARIANTS`
 (6) different moments of exactly the request's act by exactly its people (a dip, a turn under the arm, passing a dish),
 each with the bodies placed for that moment, so moments differ in supports and limbs and never only in their names (a
 live dance set staged without moments kept every pair standing while its scenes wrote dips and spins). Under a strict
@@ -246,7 +309,7 @@ catalog. Vocabulary is used only when scenes are invented (source `random`); wit
 
 ### Pack tags
 
-Pack tags (`v2/pack_tags.py`): a pack can also be tagged in the request as `[Pack name]` (or its file name, compared
+Pack tags (`pack_tags.py`): a pack can also be tagged in the request as `[Pack name]` (or its file name, compared
 like a slot). The request field suggests packs while a tag is typed. Understanding and Confirm read the draft with
 every tagged pack added to `vocabulary_packs` and the request with each tag replaced by its category's `tag_words`
 (`vocabulary/core/category_definitions.json`, such as "a place"), since each image is dealt its own entry from the
@@ -254,7 +317,7 @@ pack. A tag that names no pack stops the run with a message.
 
 ## Triggers
 
-Triggers (`v2/triggers.py`): the draft holds a list of up to 20 triggers, each `{text, kind, expand, start}`:
+Triggers (`triggers.py`): the draft holds a list of up to 20 triggers, each `{text, kind, expand, start}`:
 its type (character, style, outfit, object, other), whether code places its exact text (`off`), the model writes its
 meaning (`on`) or both, and whether it goes first. Only the user knows what a token stands for, so nothing guesses it. A draft or brief from before the list reads its one trigger as an exact "other"
 trigger.
@@ -299,7 +362,7 @@ exact-text character trigger, so no step invents them. Version 9 to 15 briefs in
 
 ## Consistency
 
-Consistency (`v2/consistency.py`, options in `options/dataset.py`): what a dataset trains decides what stays the same.
+Consistency (`consistency.py`, options in `options/dataset.py`): what a dataset trains decides what stays the same.
 Each part of the image (subject, clothing, action, expression, place, objects, camera, light, mood) is locked
 (identical in every image), themed (every image follows the user's words for it, the rest of the part varies) or free
 (new in every image). The draft's Dataset type gives defaults (`TYPE_CONSISTENCY`: a Pose / action set locks the
@@ -318,7 +381,7 @@ not locked and reports `locked_drift`.
 
 ## Scenes
 
-Scenes (`v2/scenes/`): the scene writer (`dataset_v2:scenes`, one call per batch of up to ten images) receives the
+Scenes (`scenes/`): the scene writer (`dataset:scenes`, one call per batch of up to ten images) receives the
 USER REQUEST, the EXISTING APPROVED REQUIREMENTS (rules, Understanding, style, and the capture when the style is Realistic) and, only when packs are selected, a
 SELECTED VOCABULARY section: just the categories that have a selected pack, each with its Core instruction and the
 entries of those packs (merged per category and shuffled for every batch by a generator seeded with the run's seed),
@@ -330,7 +393,7 @@ entries per batch, so a large pack never drowns the request. The request and the
 
 With an Actions & Poses
 pack selected, the shared vocabulary engine keeps only the entries that fit the request and the cast, with no model
-call (`v2/scenes/actions.py` `action_plan`): the entries made for the number of characters they can place
+call (`scenes/actions.py` `action_plan`): the entries made for the number of characters they can place
 (`retrieval.for_cast`: a pair gets entries for two, a group entries for a group, an entry for fewer people only when
 the packs have none for the cast, judged over every group that places that many characters; a group without `kinds` places only humans, so an animal is never counted as a
 person, and an act with a character no group can place gets none of them), without those that say what the request rules out (`retrieval.without_said`), and, when the request keeps
@@ -367,7 +430,7 @@ leave the cast as Understanding gave it.
 ### Objects & Props
 
 Objects & Props
-(`v2/scenes/props.py`): the things the request keeps (Understanding's kept objects, quoted even when the action
+(`scenes/props.py`): the things the request keeps (Understanding's kept objects, quoted even when the action
 names them too; a quote that names no catalog object, such as an activity, needs nothing) are needed in every image: their entries go to each image as `needed`, shown as the request
 uses them, and code adds one a scene leaves out to its extras (`with_needed`: only those catalog entries, never the kept words
 themselves). No other word of the request names an
@@ -464,7 +527,7 @@ than lose it.
 
 ## Prompts
 
-Prompts (`v2/prompts.py`): the existing Builder writes each final prompt from the decided scene (`decided_scene`):
+Prompts (`prompts.py`): the existing Builder writes each final prompt from the decided scene (`decided_scene`):
 it keeps the target adapter, length, style, templates and output format and leaves out its free-form layers
 (analysis, priority, frame default, mode, creativity, preservation, Director). The run's Director shapes the scenes
 instead, so its emphasis is decided once. The scene rules
@@ -477,8 +540,9 @@ and choose only what it leaves open, and describe people rather than labels; kno
 The Builder is told what exact-text triggers
 carry (never describe it) and which meanings to write; an exact style trigger turns the Style and Capture settings off. Code places
 every exact text itself (`place_triggers`): pinned ones first in list order, the rest by type in the Anima tag line,
-at its person's first mention in prose, or in an Ideogram element's description, `style_description.aesthetics` or
-`high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
+in prose at its person's first mention (a character trigger; for the main person named only by their look, on the
+words that first name them) or at the end (any other, so only pinned ones lead), or
+in an Ideogram element's description, `style_description.aesthetics` or `high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
 
 ### People in the final prompt
 
@@ -520,16 +584,16 @@ happens, never what it is: an entry showing a different act does not fit.
 | Concern | Owner |
 | --- | --- |
 | API admission: understand, confirm | `goated_prompter/features/dataset/routes.py` |
-| Workflow execution (`dataset_understanding`, `dataset_v2_scenes`) | `goated_prompter/features/dataset/runner.py` (dispatched by `goated_prompter/workflow_runners.py`) |
-| Editable draft defaults and validation | `goated_prompter/features/dataset/v2/draft.py`, saved by `goated_prompter/workflow_settings.py` |
-| Understanding brief | `v2/understanding.py` |
-| Adults-only and safety checks on the request | `v2/safety.py` |
-| Source-bound, expiring, single-use approval tickets | `v2/tickets.py` |
-| Guided input assignment | `v2/assignments.py` |
+| Workflow execution (`dataset_understanding`, `dataset_generation`) | `goated_prompter/features/dataset/runner.py` (dispatched by `goated_prompter/workflow_runners.py`) |
+| Editable draft defaults and validation | `goated_prompter/features/dataset/draft.py`, saved by `goated_prompter/workflow_settings.py` |
+| Understanding brief | `understanding.py` |
+| Adults-only and safety checks on the request | `safety.py` |
+| Source-bound, expiring, single-use approval tickets | `tickets.py` |
+| Guided input assignment | `assignments.py` |
 | Vocabulary categories, pack discovery and the vocabulary prompt section | `features/vocabulary/catalog.py` |
-| Optional pack features (people count, slots) | `features/vocabulary/catalog.py`, `v2/scenes/entries.py` `fit_cast`, `features/vocabulary/retrieval.py` `for_cast`, `v2/scenes/slots.py` |
-| Scene composition | `v2/scenes/` (`texts.py` instructions, `request.py` what the writer is asked, `policies.py` one `VocabularyPolicy` per vocabulary category and `plan_vocabulary`, the engine that plans every image's vocabulary in a fixed order, `entries.py` vocabulary offered and suggestions dealt, `actions.py` Actions & Poses, `props.py` Objects & Props, `places.py`, `looks.py`, `camera.py`, `checks.py` scene checks, `writer.py` batch and retries, `settings.py` limits; `write_scenes` in `__init__.py`) |
-| Final prompts through the Builder | `v2/prompts.py` |
+| Optional pack features (people count, slots) | `features/vocabulary/catalog.py`, `scenes/entries.py` `fit_cast`, `features/vocabulary/retrieval.py` `for_cast`, `scenes/slots.py` |
+| Scene composition | `scenes/` (`texts.py` instructions, `request.py` what the writer is asked, `policies.py` one `VocabularyPolicy` per vocabulary category and `plan_vocabulary`, the engine that plans every image's vocabulary in a fixed order, `entries.py` vocabulary offered and suggestions dealt, `actions.py` Actions & Poses, `props.py` Objects & Props, `places.py`, `looks.py`, `camera.py`, `checks.py` scene checks, `writer.py` batch and retries, `settings.py` limits; `write_scenes` in `__init__.py`) |
+| Final prompts through the Builder | `prompts.py` |
 
 ## Seeds
 

@@ -1,15 +1,15 @@
-"""Vocabulary policies (v2/scenes/policies.py): one registry entry per vocabulary category, and the shared engine that
+"""Vocabulary policies (scenes/policies.py): one registry entry per vocabulary category, and the shared engine that
 plans every image's vocabulary in a fixed order. Built-in catalog and scripted briefs only; no model call."""
 
 import json
 import random
 import unittest
 
-from goated_prompter.features.dataset.v2 import understanding
-from goated_prompter.features.dataset.v2.consistency import PART_CATEGORIES
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2.scenes import policies
-from goated_prompter.features.dataset.v2.scenes.settings import ACTIONS_CATEGORY
+from goated_prompter.features.dataset import understanding
+from goated_prompter.features.dataset.consistency import PART_CATEGORIES
+from goated_prompter.features.dataset.draft import default_dataset_draft
+from goated_prompter.features.dataset.scenes import policies
+from goated_prompter.features.dataset.scenes.settings import ACTIONS_CATEGORY
 from goated_prompter.features.vocabulary import catalog as vocabulary
 from goated_prompter.features.vocabulary.catalog import load_catalog, selected_vocabulary
 
@@ -255,7 +255,7 @@ class Engine(unittest.TestCase):
                          {("chess board",)}, "an act's thing in the selected packs comes first too")
 
     def test_the_people_of_one_image_never_wear_the_same_entry(self):
-        from goated_prompter.features.dataset.v2.scenes.entries import deal_per_person
+        from goated_prompter.features.dataset.scenes.entries import deal_per_person
         pools = {"a": ["shirt", "coat"], "b": ["shirt", "coat", "cape"], "c": ["shirt", "coat", "cape"]}
         dealt = deal_per_person(pools, 8, random.Random(5))
         self.assertTrue(all(len(set(row.values())) == 3 for row in dealt.values()), dealt)
@@ -265,7 +265,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(len({tuple(sorted(row.items())) for row in fixed.values()}), 1)
 
     def test_the_requests_words_belong_to_whom_they_describe(self):
-        from goated_prompter.features.dataset.v2.scenes.entries import said_of
+        from goated_prompter.features.dataset.scenes.entries import said_of
         person = lambda label: {"label": label}
         given = lambda request, words, *labels, part="clothing": said_of(
             {"input": {"request": request}, "kept_words": {part: words},

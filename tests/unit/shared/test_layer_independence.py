@@ -34,9 +34,9 @@ class LayerIndependence(unittest.TestCase):
             self.assertNotIn("photograph", text.partition(":")[2].casefold(), mode)  # past the mode's own name
 
     def test_the_scene_writer_leaves_the_look_to_the_style_and_dresses_each_image(self):
-        from goated_prompter.features.dataset.v2.scenes import COMPOSE_SYSTEM
-        from goated_prompter.features.dataset.v2.prompts import SCENE_RULES
-        from goated_prompter.features.dataset.v2.scenes import SECTIONS, SUBJECT_FIELDS, retire_fields
+        from goated_prompter.features.dataset.scenes import COMPOSE_SYSTEM
+        from goated_prompter.features.dataset.prompts import SCENE_RULES
+        from goated_prompter.features.dataset.scenes import SECTIONS, SUBJECT_FIELDS, retire_fields
         self.assertNotIn("lighting", SECTIONS)
         self.assertNotIn("mood", SECTIONS)
         self.assertNotIn("clothing", SUBJECT_FIELDS)
@@ -61,7 +61,7 @@ class LayerIndependence(unittest.TestCase):
     def test_framing_is_shown_by_what_is_visible_not_by_a_shot_name(self):
         from goated_prompter.prompting.base import CORE_SYSTEM_PROMPT
         from goated_prompter.prompting.target_models import MODEL_ADAPTERS
-        from goated_prompter.features.dataset.v2.prompts import SCENE_RULES
+        from goated_prompter.features.dataset.prompts import SCENE_RULES
         self.assertIn("Image models frame by what the prompt says is visible, not by shot names", CORE_SYSTEM_PROMPT)
         self.assertNotIn("one shot size", MODEL_ADAPTERS["Krea 2"])
         self.assertIn("composition shown through what is visible rather than a shot size", MODEL_ADAPTERS["Krea 2"])
@@ -91,8 +91,8 @@ class LayerIndependence(unittest.TestCase):
     def test_only_creativity_decides_how_much_is_invented(self):
         """Mode, target, Length, Directors, the planner and the Dataset prompt rules each keep their own job; none of
         them says how much may be invented, how long the prompt is or what look it has."""
-        from goated_prompter.features.dataset.v2.prompts import SCENE_RULES
-        from goated_prompter.features.dataset.v2.scenes import COMPOSE_SYSTEM
+        from goated_prompter.features.dataset.prompts import SCENE_RULES
+        from goated_prompter.features.dataset.scenes import COMPOSE_SYSTEM
         from goated_prompter.planning.scene_planner import AUTHORITY
         from goated_prompter.prompting.base import CORE_SYSTEM_PROMPT, PRIORITY_CONTRACT, TEXT_ONLY_PRIORITY_CONTRACT
         from goated_prompter.prompting.details import LENGTH_ADAPTERS
@@ -117,7 +117,7 @@ class LayerIndependence(unittest.TestCase):
         self.assertIn("decide boldly", CREATIVITY_ADAPTERS["Dice"])
 
     def test_abstract_words_become_signs_without_examples(self):
-        from goated_prompter.features.dataset.v2.scenes import _system
+        from goated_prompter.features.dataset.scenes import _system
         from goated_prompter.prompting.base import SHOW_DONT_TELL
         self.assertIn(SHOW_DONT_TELL, message())
         self.assertIn(SHOW_DONT_TELL, _system({"path": "sfw_character", "characters": [], "input": {},
@@ -217,10 +217,10 @@ class OneDecisionOneOwner(unittest.TestCase):
         self.assertIn("SCENARIO TO RECAST (from the user's prompt library)" + chr(10) + "A saved rooftop scenario.", system)
 
     def test_any_style_trigger_turns_the_style_off_for_every_dataset_step(self):
-        from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-        from goated_prompter.features.dataset.v2 import understanding
-        from goated_prompter.features.dataset.v2.scenes import compose_message
-        from goated_prompter.features.dataset.v2.triggers import run_style
+        from goated_prompter.features.dataset.draft import default_dataset_draft
+        from goated_prompter.features.dataset import understanding
+        from goated_prompter.features.dataset.scenes import compose_message
+        from goated_prompter.features.dataset.triggers import run_style
         from goated_prompter.options.styles import OFF_STYLE
         for expand in ("off", "on", "both"):
             data = {**default_dataset_draft(), "subject": "a cat naps", "amount": 1, "target": "Anima", "style": "Painting",

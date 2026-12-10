@@ -1,4 +1,4 @@
-"""Measures Actions & Poses and Objects & Props retrieval and selection (v2/scenes/actions.py, props.py) on labelled
+"""Measures Actions & Poses and Objects & Props retrieval and selection (scenes/actions.py, props.py) on labelled
 requests (tests/eval/cases/actions.json), with every built-in pose and object pack selected, against the earlier way:
 every entry for at most the cast's number of people dealt in a shuffle, and objects dealt in a shuffle (without the
 model fitting call it had then). Per request and in total:
@@ -24,8 +24,8 @@ import random
 import time
 from pathlib import Path
 
-from goated_prompter.features.dataset.v2.scenes import actions, props
-from goated_prompter.features.dataset.v2.scenes.entries import offered_groups
+from goated_prompter.features.dataset.scenes import actions, props
+from goated_prompter.features.dataset.scenes.entries import offered_groups
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval
 from goated_prompter.features.vocabulary.catalog import load_catalog, selected_vocabulary
 from goated_prompter.features.vocabulary.selection import deal_spread

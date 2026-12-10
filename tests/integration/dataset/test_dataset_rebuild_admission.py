@@ -13,8 +13,8 @@ from aiohttp.test_utils import TestClient, TestServer
 
 import local_app as local
 from goated_prompter.backends.mock import MockBackend
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-from goated_prompter.features.dataset.v2.understanding import apply_rules, copied_input
+from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
+from goated_prompter.features.dataset.understanding import apply_rules, copied_input
 
 
 class DatasetRebuildAdmissionTests(unittest.IsolatedAsyncioTestCase):
@@ -28,7 +28,7 @@ class DatasetRebuildAdmissionTests(unittest.IsolatedAsyncioTestCase):
                      "seed_mode": "fixed", "trigger": "reader"}
         self.backend = MockBackend()
         self.generate = enter_context(self, patch.object(self.backend, "generate", side_effect=lambda _prompt: json.dumps(self.value)))
-        enter_context(self, patch("goated_prompter.features.dataset.v2.understanding.create_backend", return_value=self.backend))
+        enter_context(self, patch("goated_prompter.features.dataset.understanding.create_backend", return_value=self.backend))
         enter_context(self, patch("goated_prompter.features.dataset.runner.create_backend", return_value=self.backend))
         self.scenes = enter_context(self, patch("goated_prompter.features.dataset.runner.write_scenes", return_value={
             "scenes": [{"slot": 1, "actions": "reading"}], "requested": 1, "written": 1, "complete": True, "missing": [],
@@ -64,7 +64,7 @@ class DatasetRebuildAdmissionTests(unittest.IsolatedAsyncioTestCase):
                 "confirmation_token": job["result"]["confirmation_token"], "settings": {}, "operation": "dataset"}
 
     async def confirm(self, payload):
-        return await self.client.post("/api/workspace/dataset/v2/confirm", json=payload)
+        return await self.client.post("/api/workspace/dataset/confirm", json=payload)
 
     async def test_confirm_routes_scenes_only_and_full_generation_separately(self):
         for operation, expected_calls in (("dataset/scenes", 0), ("dataset", 1)):

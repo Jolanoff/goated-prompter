@@ -10,7 +10,7 @@ version 15 read their kept parts as themed and the rest as free (levels)."""
 
 import re
 
-from ....options.dataset import CONSISTENCY_PARTS, TYPE_CONSISTENCY
+from ...options.dataset import CONSISTENCY_PARTS, TYPE_CONSISTENCY
 
 # Words that ask for a part to look identical. A request locks a part only when its own words for that part say so: a
 # live model locked a named character, an object and "feet visible", which the request only required, and every image

@@ -1,4 +1,4 @@
-"""Looks dealt to the people whose looks vary (v2/scenes/looks.py): the group a person's gender names, different
+"""Looks dealt to the people whose looks vary (scenes/looks.py): the group a person's gender names, different
 people in one image, nothing for named, known or custom characters, the request's own words about a person, and the
 scene that must give each person their dealt look. Scripted models only."""
 
@@ -7,7 +7,7 @@ import random
 import unittest
 from unittest.mock import patch
 
-from goated_prompter.features.dataset.v2.scenes import looks
+from goated_prompter.features.dataset.scenes import looks
 from goated_prompter.features.vocabulary.catalog import load_catalog
 from tests.helpers import enter_context
 from tests.support.dataset_scenes import composer_user
@@ -125,7 +125,7 @@ class NonHumanLooks(unittest.TestCase):
 
     def test_a_character_that_is_not_a_human_has_the_fields_of_its_own_anatomy(self):
         # Live animals came back with "skin: n/a" and their fur filed as hair.
-        from goated_prompter.features.dataset.v2.scenes import request, settings
+        from goated_prompter.features.dataset.scenes import request, settings
         brief = self.brief(self.WOLF, self.WOMAN)
         self.assertEqual(request.subject_fields(brief, "wolf"), settings.NONHUMAN_SUBJECT_FIELDS)
         self.assertEqual(request.subject_fields(brief, "woman"), settings.SUBJECT_FIELDS, "people keep theirs")
@@ -134,7 +134,7 @@ class NonHumanLooks(unittest.TestCase):
         self.assertEqual(request.subject_fields(older, "elf"), settings.NONHUMAN_SUBJECT_FIELDS)
 
     def test_each_character_is_checked_against_its_own_fields(self):
-        from goated_prompter.features.dataset.v2.scenes import checks, settings
+        from goated_prompter.features.dataset.scenes import checks, settings
         scene = {"subjects": {"woman": {field: "x" for field in settings.SUBJECT_FIELDS},
                               "wolf": {field: "x" for field in settings.NONHUMAN_SUBJECT_FIELDS}},
                  "actions": "the woman walks beside the wolf", "position": {"woman": "left", "wolf": "right"},
@@ -147,8 +147,8 @@ class NonHumanLooks(unittest.TestCase):
 
     def test_a_look_that_is_not_a_human_is_tracked_across_images_and_names_its_character(self):
         # A live set gave the same wolf the same coat in every image: earlier images listed only skin and hair.
-        from goated_prompter.features.dataset.v2 import prompts
-        from goated_prompter.features.dataset.v2.scenes import checks
+        from goated_prompter.features.dataset import prompts
+        from goated_prompter.features.dataset.scenes import checks
         scene = {"subjects": {"wolf 1": {"covering": "grey and white fur, thick", "build": "lean", "features": "amber eyes",
                                          "expression": "alert"},
                               "wolf 2": {"covering": "black fur", "build": "heavy", "features": "yellow eyes",
@@ -230,16 +230,16 @@ class LookCheck(unittest.TestCase):
 class DealtLooks(Harness):
     def setUp(self):
         super().setUp()
-        enter_context(self, patch("goated_prompter.features.dataset.v2.scenes.policies.deal_looks", looks.deal_looks))
+        enter_context(self, patch("goated_prompter.features.dataset.scenes.policies.deal_looks", looks.deal_looks))
         self.brief["input"]["amount"] = 2
 
     def write(self, vocabulary=None):
-        from goated_prompter.features.dataset.v2 import scenes
+        from goated_prompter.features.dataset import scenes
         return scenes.write_scenes({"backend": "mock"}, self.request, self.brief, progress=lambda _: None,
                                    vocabulary=vocabulary)
 
     def generate(self, instruction):
-        if instruction.diagnostic_stage == "dataset_v2:scenes":
+        if instruction.diagnostic_stage == "dataset:scenes":
             # The first batch keeps the harness looks; asked again, each person wears their dealt look.
             self.calls.append(instruction)
             asked_again = len(self.composer()) > 1

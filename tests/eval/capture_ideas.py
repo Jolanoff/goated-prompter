@@ -23,8 +23,8 @@ def main():
     parser.add_argument("--seed", type=int, default=173)
     args = parser.parse_args()
     from goated_prompter.backends.llama_cpp_process import get_process_manager
-    from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-    from goated_prompter.features.dataset.v2.understanding import understand
+    from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
+    from goated_prompter.features.dataset.understanding import understand
     config, profile = _engine(json.loads(Path(args.settings).read_text(encoding="utf-8")), ROOT)
     config["local_llama_cpp"] = {**config.get("local_llama_cpp", {}), "keep_model_loaded": True}
     cases = [case for name in ("places.json", "places_heldout.json")

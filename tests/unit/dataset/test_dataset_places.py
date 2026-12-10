@@ -1,4 +1,4 @@
-"""Places dealt to every image (v2/scenes/places.py): a named place and its setting, a request without a place spread
+"""Places dealt to every image (scenes/places.py): a named place and its setting, a request without a place spread
 over the groups its ideas and words find, the user's packs first, the world and the adult default, and the scene
 that must be built where it was dealt. Scripted models only; no model call chooses a place."""
 
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from goated_prompter.features.dataset.v2.scenes import places
+from goated_prompter.features.dataset.scenes import places
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval, selection
 from goated_prompter.features.vocabulary.catalog import load_catalog
 from tests.helpers import enter_context
@@ -51,6 +51,14 @@ class NamedPlace(unittest.TestCase):
         found, setting = places.place_plan(brief("themed", "in the kitchen", request="reading on the sofa in the kitchen"),
                                            GROUPS)
         self.assertEqual((names(found), setting), (["kitchen"], ""), "the place words alone decide")
+
+    def test_an_adult_set_is_never_dealt_a_place_where_children_belong(self):
+        washrooms = [group("washroom", ["washroom", "sink"], ["school washroom with small sinks",
+                                                              "hotel washroom with a marble sink"], EVERYDAY)]
+        found, _ = places.place_plan(brief("themed", "a washroom", path="nsfw_character"), washrooms)
+        self.assertEqual([entry for row in found for entry in row["entries"]], ["hotel washroom with a marble sink"])
+        found, _ = places.place_plan(brief("themed", "a washroom"), washrooms)
+        self.assertEqual(len(found[0]["entries"]), 2, "a safe set keeps every place")
 
     def test_a_place_in_no_catalog_uses_its_setting_else_nothing(self):
         found, setting = places.place_plan(brief("themed", "a capsule bunk in space", setting="in space",
@@ -290,15 +298,15 @@ class PlaceCheck(unittest.TestCase):
 class DealtPlaces(Harness):
     def setUp(self):
         super().setUp()
-        enter_context(self, patch("goated_prompter.features.dataset.v2.scenes.policies.place_plan", places.place_plan))
+        enter_context(self, patch("goated_prompter.features.dataset.scenes.policies.place_plan", places.place_plan))
 
     def write(self):
-        from goated_prompter.features.dataset.v2 import scenes
+        from goated_prompter.features.dataset import scenes
         return scenes.write_scenes({"backend": "mock"}, self.request, self.brief, progress=lambda _: None)
 
     def generate(self, instruction):
-        self.assertNotEqual(instruction.diagnostic_stage, "dataset_v2:places", "no model call chooses a place")
-        if instruction.diagnostic_stage == "dataset_v2:scenes" and getattr(self, "dealt", False):
+        self.assertNotEqual(instruction.diagnostic_stage, "dataset:places", "no model call chooses a place")
+        if instruction.diagnostic_stage == "dataset:scenes" and getattr(self, "dealt", False):
             # The first batch builds every scene in a kitchen; asked again, each is built in its dealt place.
             self.calls.append(instruction)
             images = composer_user(instruction.user_message)["images"]

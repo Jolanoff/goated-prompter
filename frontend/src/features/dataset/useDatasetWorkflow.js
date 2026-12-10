@@ -10,11 +10,11 @@ export function useDatasetWorkflow({ preferences, job, busy, active, noEngine, d
   const [error, setError] = useState("");
   const confirmationFlow = useDatasetConfirmation({ draft, job, busy, onGenerate,
     onConfirm: async (item) => {
-      const accepted = await onGenerate("dataset/v2/confirm", datasetConfirmationPayload(item));
+      const accepted = await onGenerate("dataset/confirm", datasetConfirmationPayload(item));
       if (accepted) update({ seed: item.input.seed });
       return accepted;
     }, setError });
-  const datasetJob = ["dataset_understanding", "dataset_v2_scenes"].includes(job?.kind);
+  const datasetJob = ["dataset_understanding", "dataset_generation"].includes(job?.kind);
   const workflowActive = datasetJob && active;
   const disabled = busy || preferences.working || !!confirmationFlow.confirmation;
   const guidedLines = draft?.inputs.split("\n").filter((line) => line.trim()).length || 0;

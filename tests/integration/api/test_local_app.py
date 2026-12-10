@@ -127,7 +127,7 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(models["backend"], expected)
 
     async def test_configured_aliases_do_not_require_profiles_at_workflow_admission(self):
-        from goated_prompter.features.dataset.v2.draft import default_dataset_draft
+        from goated_prompter.features.dataset.draft import default_dataset_draft
         from goated_prompter.features.minimax.contract import default_minimax_draft
 
         state = self.app[local.STATE]
@@ -719,7 +719,7 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_checkpoint_cleanup_is_scoped_memory_only_and_preserves_saved_content(self):
         state = self.app[local.STATE]
         completed = local.Job()
-        completed.kind = "dataset_v2_scenes"
+        completed.kind = "dataset_generation"
         completed.deliver({"prompts": ["private checkpoint"]})
         completed.record_llm_activity({"type": "request", "messages": [{"content": "private request"}]})
         active = local.Job()

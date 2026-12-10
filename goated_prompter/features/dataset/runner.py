@@ -1,12 +1,15 @@
-"""Dataset job execution: Understanding, then the confirmed V2 run (scenes, then final prompts)."""
+"""Dataset job execution: Understanding, then the confirmed generation run (scenes, then final prompts)."""
+
+from functools import partial
 
 from ...backends.factory import create_backend
 from ...backends.base import GoatedPrompterError
 from ...director_profiles import resolve_director_config
-from .v2.prompts import write_prompts
-from .v2.scenes import write_scenes
-from .v2.scenes.actions import pack_sizes
-from .v2.understanding import understand
+from ...targets import dataset_group_sizes, dataset_target_of
+from .prompts import write_prompts, write_target_prompts
+from .scenes import write_scenes
+from .scenes.actions import pack_sizes
+from .understanding import understand
 
 
 def run_dataset_understanding(state, job, request, config, workflow):
@@ -15,8 +18,10 @@ def run_dataset_understanding(state, job, request, config, workflow):
     # instead of being stopped and loaded again; the run's own session then applies the saved setting.
     effective, _ = resolve_director_config(config, request)
     data = workflow["input"]
-    # A group the request gives no number for takes its size from the selected Actions & Poses packs (fit_group).
+    # A group the request gives no number for takes its size from the selected Actions & Poses packs (fit_group), or in
+    # a set of a target with its own Dataset path (Krea 2) without them from the casts its placements hold.
     sizes = pack_sizes([] if data.get("source_mode") == "guided" else data.get("vocabulary_packs") or [])
+    sizes = sizes or dataset_group_sizes(data)
     with create_backend(effective).generation_session(retain=True):
         brief = understand(config, request, data, sizes=sizes, checkpoint=job.checkpoint, progress=job.set_progress)
     job.commit(lambda: {"ok": True, "kind": "dataset_understanding",
@@ -57,13 +62,13 @@ def prompt_result(result, prompts, stage):
             "prompt_summary": {"written": result["requested"] - len(missing), "missing": missing}}
 
 
-def run_dataset_v2_scenes(state, job, request, config, workflow):
+def run_dataset_generation(state, job, request, config, workflow):
     # Confirm runs scenes, then final prompts unless the owner chose scenes only.
     # Each scene is published as soon as it is written, then each final prompt as it is written.
     def publish(value, message):
         def apply():
             with job.lock:
-                job.result = {"ok": True, "kind": "dataset_v2_scenes", **value}
+                job.result = {"ok": True, "kind": "dataset_generation", **value}
                 job.record_event(message, "result")
         job.commit(apply)
     requested = workflow["brief"]["input"]["amount"]
@@ -80,7 +85,7 @@ def run_dataset_v2_scenes(state, job, request, config, workflow):
                  f"Final prompt for image {item['slot']} ({len(written)} of {len(result['scenes'])}) "
                  + ("failed; continuing with the remaining scenes." if item.get("error") else "is ready."))
     def finish(value):
-        job.commit(lambda: {"ok": True, "kind": "dataset_v2_scenes", **value}, finish=True, reason=incomplete(value))
+        job.commit(lambda: {"ok": True, "kind": "dataset_generation", **value}, finish=True, reason=incomplete(value))
     # One session held for the whole run: the scene steps and every Builder call share the loaded
     # model instead of each releasing it (a release with no other holder unloads the model).
     effective, _ = resolve_director_config(config, request)
@@ -95,7 +100,11 @@ def run_dataset_v2_scenes(state, job, request, config, workflow):
             finish({**result, "stage": "scenes", "prompts": []})
             return
         publish(prompt_result(result, [], "prompts"), f"{result['written']} scenes are ready; writing final prompts.")
-        prompts = write_prompts(config, request, workflow["brief"], result["scenes"],
+        # A set dealt by a target's own Dataset path (goated_prompter/targets/) is written by that target; every other
+        # set by the Builder.
+        target = dataset_target_of(result["scenes"])
+        writer = partial(write_target_prompts, target) if target else write_prompts
+        prompts = writer(config, request, workflow["brief"], result["scenes"],
                                 checkpoint=job.checkpoint, progress=job.set_progress, on_prompt=on_prompt)
     value = prompt_result(result, prompts, "done")
     if not value["prompt_summary"]["written"]:

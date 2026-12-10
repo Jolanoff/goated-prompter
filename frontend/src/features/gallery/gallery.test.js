@@ -22,7 +22,7 @@ test("a job's heading names when it was saved and how many images it has", () =>
 test("only a finished ComfyUI job asks the gallery to reload", () => {
   assert.equal(finishedRender({ id: "j1", kind: "comfyui", status: "succeeded" }), "j1");
   assert.equal(finishedRender({ id: "j2", kind: "comfyui", status: "running" }), "");
-  assert.equal(finishedRender({ id: "j3", kind: "dataset_v2_scenes", status: "succeeded" }), "");
+  assert.equal(finishedRender({ id: "j3", kind: "dataset_generation", status: "succeeded" }), "");
   assert.equal(finishedRender(null), "");
 });
 

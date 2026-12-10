@@ -1,15 +1,15 @@
-"""Dataset routes: Understanding, then the confirmed V2 run with the vocabulary the user enabled for it (packs picked in
-the library and packs tagged in the request)."""
+"""Dataset routes: Understanding, then the confirmed generation run with the vocabulary the user enabled for it (packs
+picked in the library and packs tagged in the request)."""
 
 import asyncio
 
 from aiohttp import web
 
-from .v2.draft import validate_dataset_draft
-from .v2.pack_tags import with_pack_tags
-from .v2.tickets import USED
+from .draft import validate_dataset_draft
+from .pack_tags import with_pack_tags
+from .tickets import USED
 from ...presets import get_director_preset
-from .v2.understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
+from .understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
 from ..vocabulary.catalog import CatalogError, catalog_for, validate_selection
 from ...options.dataset import dataset_director_allowed
 from ...api.common import STATE, active_job_conflict, engine_request, json_object
@@ -56,7 +56,7 @@ def _vocabulary(packs):
 
 
 async def confirm_endpoint(request):
-    """Check and log the confirmed brief, then start the V2 run (scenes, then final prompts)."""
+    """Check and log the confirmed brief, then start the generation run (scenes, then final prompts)."""
     state = request.app[STATE]
     payload = await json_object(request)
     required = {"brief", "settings", "input", "operation", "confirmation_token"}
@@ -92,11 +92,11 @@ async def confirm_endpoint(request):
             capture=brief["settings"].get("capture") or "Auto",
             prompt_length=brief["settings"]["length"], director_preset=director.id,
         )
-        return web.json_response(state.start_job("dataset_v2_scenes", director_request, config, True,
-            {"operation": "dataset_v2_scenes", "brief": brief, "vocabulary": vocabulary,
+        return web.json_response(state.start_job("dataset_generation", director_request, config, True,
+            {"operation": "dataset_generation", "brief": brief, "vocabulary": vocabulary,
              "scenes_only": payload["operation"] == "dataset/scenes"}), status=202)
 
 
 def register(app):
     app.add_routes([web.post("/api/workspace/dataset/understand", understand_endpoint),
-                    web.post("/api/workspace/dataset/v2/confirm", confirm_endpoint)])
+                    web.post("/api/workspace/dataset/confirm", confirm_endpoint)])

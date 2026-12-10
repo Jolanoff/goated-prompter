@@ -1,4 +1,4 @@
-"""Measures how Places keeps the request's spatial relations (v2/scenes/places.py) on labelled requests
+"""Measures how Places keeps the request's spatial relations (scenes/places.py) on labelled requests
 (tests/eval/cases/place_relations.json), with the built-in Spaces catalog, against the same briefs without their
 relations (the earlier way). Two steps:
 
@@ -26,7 +26,7 @@ import statistics
 import time
 from pathlib import Path
 
-from goated_prompter.features.dataset.v2.scenes import places
+from goated_prompter.features.dataset.scenes import places
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval, selection
 from goated_prompter.features.vocabulary.catalog import load_catalog
 
@@ -39,8 +39,8 @@ IMAGES = 10
 def capture(cases, settings, seed):
     """{request: brief} from Understanding run live on every request."""
     from goated_prompter.backends.llama_cpp_process import get_process_manager
-    from goated_prompter.features.dataset.v2 import understanding
-    from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
+    from goated_prompter.features.dataset import understanding
+    from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
     from tests.quality.worker import _engine, _request
     config, profile = _engine(json.loads(Path(settings).read_text(encoding="utf-8")), ROOT)
     config["local_llama_cpp"] = {**config.get("local_llama_cpp", {}), "keep_model_loaded": True}

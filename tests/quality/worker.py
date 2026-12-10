@@ -22,6 +22,15 @@ import traceback
 IDEA = "two friends talk on a bench"
 
 
+def _dataset(name):
+    """A Dataset module of the code root: features/dataset/<name>, or features/dataset/v2/<name> in an older copy."""
+    import importlib
+    try:
+        return importlib.import_module(f"goated_prompter.features.dataset.{name}")
+    except ImportError:
+        return importlib.import_module(f"goated_prompter.features.dataset.v2.{name}")
+
+
 def _owners(gp):
     """{owner: {name: text}} for every guide the app has, read from the code itself."""
     from goated_prompter.prompting import base, creativity, details, directors, modes, styles, target_models
@@ -49,14 +58,15 @@ def _owners(gp):
     for owner, module, names in (
             ("planner", "goated_prompter.planning.scene_planner", ("AUTHORITY",)),
             ("repair", "goated_prompter.planning.semantic_validation", ("AUDIT_CONTRACT",)),
-            ("dataset_understanding", "goated_prompter.features.dataset.v2.understanding", ("SYSTEM",)),
-            ("dataset_scenes", "goated_prompter.features.dataset.v2.scenes",
+            ("dataset_understanding", "dataset:understanding", ("SYSTEM",)),
+            ("dataset_scenes", "dataset:scenes",
              ("COMPOSE_SYSTEM", "VOCABULARY_RULES", "NO_PEOPLE_RULE", "GUIDED_RULE", "ENTRY_RULE")),
-            ("dataset_prompts", "goated_prompter.features.dataset.v2.prompts", ("SCENE_RULES", "KNOWN_RULE")),
-            ("nsfw", "goated_prompter.features.dataset.v2.scenes", ("NSFW_RULE", "SFW_RULE")),
-            ("nsfw", "goated_prompter.features.dataset.v2.prompts", ("ADULT_RULE",))):
+            ("dataset_prompts", "dataset:prompts", ("SCENE_RULES", "KNOWN_RULE")),
+            ("nsfw", "dataset:scenes", ("NSFW_RULE", "SFW_RULE")),
+            ("nsfw", "dataset:prompts", ("ADULT_RULE",))):
         try:
-            loaded = __import__(module, fromlist=["_"])
+            loaded = (_dataset(module.removeprefix("dataset:")) if module.startswith("dataset:")
+                      else __import__(module, fromlist=["_"]))
         except Exception:
             continue
         for name in names:
@@ -165,10 +175,10 @@ def _builder_case(case, seed, config, profile, log):
 
 
 def _dataset_case(case, seed, config, profile, log):
-    from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-    from goated_prompter.features.dataset.v2.prompts import write_prompts
-    from goated_prompter.features.dataset.v2.scenes import write_scenes
-    from goated_prompter.features.dataset.v2.understanding import confirm, understand
+    default_dataset_draft, validate_dataset_draft = (_dataset("draft").default_dataset_draft,
+                                                     _dataset("draft").validate_dataset_draft)
+    write_prompts, write_scenes = _dataset("prompts").write_prompts, _dataset("scenes").write_scenes
+    confirm, understand = _dataset("understanding").confirm, _dataset("understanding").understand
     from goated_prompter.features.vocabulary.catalog import catalog_for, validate_selection
     fields = {"subject": case["subject"], "amount": case.get("amount", 4), "nsfw": bool(case.get("nsfw", False)),
               "target": case.get("target", "Generic"), "length": case.get("length", "Medium"),
@@ -186,11 +196,19 @@ def _dataset_case(case, seed, config, profile, log):
                              director_preset="general_director")
     packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
     try:  # like the app's runner; an older code copy has no pack sizes and keeps Understanding's own count
-        from goated_prompter.features.dataset.v2.scenes.actions import pack_sizes
-    except ImportError:
+        pack_sizes = _dataset("scenes.actions").pack_sizes
+    except (ImportError, AttributeError):
         sized = {}
     else:
         sized = {"sizes": pack_sizes(packs)}
+        try:  # the target registry; an older code copy has Krea 2 in one Dataset module, or no Krea 2 cast sizes
+            from goated_prompter.targets import dataset_group_sizes
+        except ImportError:
+            try:
+                dataset_group_sizes = _dataset("krea").krea_group_sizes
+            except (ImportError, AttributeError):
+                dataset_group_sizes = lambda _data: ()
+        sized["sizes"] = sized["sizes"] or dataset_group_sizes(data)
     brief = confirm(understand(config, understanding, data, progress=log, **sized), data)
     director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
@@ -198,7 +216,21 @@ def _dataset_case(case, seed, config, profile, log):
                         director_preset=brief["settings"]["director"])
     vocabulary = validate_selection(catalog_for(packs), packs)
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
-    prompts = write_prompts(config, director, brief, result["scenes"], progress=log)
+    try:  # like the app's runner: a set a target dealt is written by it, every other set by the Builder
+        from goated_prompter.targets import dataset_target_of
+    except ImportError:  # an older code copy: Krea 2 in one Dataset module, or no Krea path at all
+        try:
+            krea = _dataset("krea")
+        except ImportError:
+            writer = write_prompts
+        else:
+            writer = krea.write_krea_prompts if krea.krea_written(result["scenes"]) else write_prompts
+    else:
+        target = dataset_target_of(result["scenes"])
+        write_target_prompts = _dataset("prompts").write_target_prompts
+        writer = ((lambda *args, **options: write_target_prompts(target, *args, **options)) if target
+                  else write_prompts)
+    prompts = writer(config, director, brief, result["scenes"], progress=log)
     return {"brief": brief, "scenes": result["scenes"], "missing": result["missing"], "slots": result.get("slots", []),
             "prompts": prompts}
 

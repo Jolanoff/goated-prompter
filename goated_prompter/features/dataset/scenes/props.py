@@ -10,7 +10,7 @@ in every image (entries.named_things, entries.deal_named): never another object,
 keeps the request's own words.
 """
 
-from ....vocabulary.retrieval import content_words, entry_name, word_stem
+from ...vocabulary.retrieval import content_words, entry_name, word_stem
 
 OBJECTS = "Objects & Props"
 

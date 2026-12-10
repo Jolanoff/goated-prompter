@@ -1,5 +1,5 @@
 """Vocabulary retrieval: which entries of a category a text names. Shared by every category: Spaces
-(dataset/v2/scenes/places.py), Actions & Poses (actions.py), Objects & Props (props.py), the looks (looks.py) and the
+(dataset/scenes/places.py), Actions & Poses (actions.py), Objects & Props (props.py), the looks (looks.py) and the
 cameras (camera.py).
 Retrieval finds entries; it does not decide what a request allows (Understanding does) or choose a set (selection.py
 does).
@@ -28,7 +28,7 @@ their name, or the details the group's words do not explain). A text no group cl
 match is never forced.
 requested_parts: what a text asks of each part of entries made of parts ("ginger" of the hair, "green eyes" of the
 eyes), word for word in any form, for entries too alike in meaning to tell apart by it, and the details no part holds
-(dataset/v2/scenes/looks.py).
+(dataset/scenes/looks.py).
 """
 
 import math

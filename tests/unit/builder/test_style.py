@@ -4,7 +4,7 @@ import unittest
 
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.builder.service import assemble_instruction
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
+from goated_prompter.features.dataset.draft import default_dataset_draft, validate_dataset_draft
 from goated_prompter.options.styles import CAPTURE_NAMES, STYLE_FAMILIES, STYLE_NAMES, SUB_STYLES
 from goated_prompter.prompting.details import LENGTH_ADAPTERS
 from goated_prompter.prompting.styles import CAPTURE_ADAPTERS, STYLE_ADAPTERS, SUB_STYLE_ADAPTERS, resolve_style
