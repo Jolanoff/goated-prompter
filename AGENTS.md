@@ -40,6 +40,9 @@ not authorize extra scope, operations or workflow artifacts.
 - Keep evaluation corpora under `tests/` and generated evaluation artifacts under
   `quality-artifacts/`, separate from app `data/`. Tests run by the assistant use
   synthetic temporary storage; their privacy guards do not belong in app startup.
+- The handoff for other agents is `quality-artifacts/handoffs/HANDOFF.md` (not in
+  Git). Keep it to the current state: branch, what is done, what is next and open
+  questions. Replace stale lines instead of appending a log.
 
 ## Git and issue workflow
 
