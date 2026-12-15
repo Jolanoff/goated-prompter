@@ -36,7 +36,9 @@ or medium shot their main part, a close-up a face or one detail). Every image ge
   the request keeps whose words fix no part and name no body part to show ("from behind", "a selfie") is the
   request's own: no camera is dealt.
 Images that lead to the same groups share one deal (selection.deal_spread over the groups split by how much of a
-subject the shot shows), so a set spreads over their cameras and from far to close; a locked camera is one camera for every image. The writer arranges
+subject the shot shows), so a set spreads over their cameras and from far to close; a locked camera is one camera for every image.
+Groups that hold fewer cameras than the images they serve take the cameras for any pose too, which fit every pose: a
+range of one shot size leaves two full shots per group, and a live set of twenty alternated two cameras. The writer arranges
 everyone and everything the request needs inside the dealt camera (CAMERA_RULE). With the user's own Camera &
 Composition packs selected, their entries are suggestions as before and no built-in camera is dealt. No model call
 of its own, and no check asks a scene again for its camera.
@@ -191,8 +193,10 @@ def deal_cameras(brief, groups, total, rng, poses=None):
         holds = _holds(fixed)
         pool = _kept(suits, holds) or _kept(_general(visible), holds) or _kept(visible, holds) or suits
         pools.setdefault(tuple(map(id, suits)), (pool, pool is suits and bool(fixed), []))[2].append(number)
-    dealt = {}
+    dealt, general = {}, _kept(_general(visible), _holds(fixed))
     for pool, composed, numbers in pools.values():
+        if not composed and sum(len(group["entries"]) for group in pool) < len(numbers):  # it would repeat a camera
+            pool = [*pool, *(group for group in general if group["name"] not in {own["name"] for own in pool})]
         order = _by_shot(pool)
         rng.shuffle(order)  # every seed starts the set at a different group
         cards = deal_composed(order, fixed, len(numbers), rng) if composed else deal_spread(order, len(numbers), rng)

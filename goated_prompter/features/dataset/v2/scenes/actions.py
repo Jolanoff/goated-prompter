@@ -38,6 +38,10 @@ interaction; a locked action is one entry for every image. Places and props are 
 afterwards (places.py, props.py), so each image is one coherent scene.
 
 A live run judged the fit with a separate model call; the request's own action words and the cast now decide it.
+Words alone left whole packs unused: a request that says its act in words no entry says was dealt none of them. So where
+the images are written straight from what they are dealt (direct.py), a pack's own words choose it (pack_tags.py
+with_pack_words) and its whole pack may be dealt, unless the act's other words name some of its groups (pack_cover,
+action_plan). A model that named the fitting groups instead named none in a live run with a fitting pack.
 The cast's size is settled before this: a group the request gives no number for is sized to the selected packs
 (pack_sizes, used by understanding.fit_group), so a guessed count never makes the cast larger than the entries place.
 """
@@ -45,7 +49,8 @@ The cast's size is settled before this: a group the request gives no number for 
 import re
 
 from ....vocabulary.catalog import catalog_for
-from ....vocabulary.retrieval import content_words, fit_scores, for_cast, match, without_said, word_stem, zscores
+from ....vocabulary.retrieval import (content_words, covering_search, fit_scores, for_cast, match, pack_words,
+                                     without_said, word_stem, zscores)
 from ....vocabulary.selection import deal_spread
 from ..consistency import kept_words
 from ..understanding import is_human
@@ -107,6 +112,16 @@ def pack_sizes(packs, catalog=None):
     return tuple(sorted(sizes))
 
 
+def pack_cover(catalog, packs, text):
+    """The word stems of text that the words of the run's Actions & Poses packs (retrieval.pack_words) cover, the most
+    any of them covers (retrieval.covering_search, as pack_tags.with_pack_words chose them); None when it says no
+    pack's words."""
+    rows = [{"words": pack_words(pack)} for pack in catalog["packs"]
+            if pack["category"] == ACTIONS_CATEGORY and pack["id"] in packs]
+    found, covers = covering_search(rows, text)
+    return frozenset().union(*covers) if found else None
+
+
 def _holds(group, person):
     """Whether a group's entries can place a character: a human always, another kind when the group lists it."""
     return is_human(person) or person.get("kind") in (group.get("kinds") or ())
@@ -154,9 +169,25 @@ def _without_people(text, brief):
     return " ".join(kept) if content_words(" ".join(kept)) else ""
 
 
-def action_plan(brief, groups, embeddings=None):
+def _act_words(brief):
+    """The request's words for its one act when Understanding kept none for the action: the act it gave (the brief's
+    acts), else the request without the words it uses for the other parts of the image (a place, things, light), so a
+    request that leaves the act open says none."""
+    acts = brief.get("acts") or ()
+    if acts:
+        return acts[0]["act"]
+    other = _stems(words for part, words in kept_words(brief).items() if part not in ("subject", "action"))
+    return " ".join(word for word in str(brief["input"]["request"]).split()
+                    if not {word_stem(part) for part in content_words(word)} & other)
+
+
+def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
     """The Actions & Poses groups the images may be dealt, each with only its fitting entries; [] when none fits (see
-    the module docstring)."""
+    the module docstring). covered: the request's word stems that chose the run's packs by their words (pack_cover);
+    then every group fits unless the act's other words name some by their words, and None leaves it to the words.
+    said_act: when Understanding kept no words for the action, the request's own words for its act speak for them
+    (_act_words), so a set written directly is never dealt a whole pack of unrelated acts (a live guide showing a map,
+    its act kept only inside the subject's words, got crates and a tablecloth)."""
     acts = brief.get("acts") or []
     if len(acts) > 1:
         return []
@@ -164,7 +195,12 @@ def action_plan(brief, groups, embeddings=None):
     if any(act["to"] for act in acts):
         pool = [kept for group in pool if (kept := {**group, "entries": [
             entry for entry in group["entries"] if distinct_roles(entry, [group["name"], *group["words"]])]})["entries"]]
-    words = _without_people(kept_words(brief).get("action", ""), brief)
+    words = _without_people(kept_words(brief).get("action") or (_act_words(brief) if said_act else ""), brief)
+    if covered is not None:  # the groups whose words say most of the act beyond the packs' words, else all of them
+        beyond = [frozenset().union(*covering_search([group], words)[1]) - covered for group in pool]
+        most = max(map(len, beyond), default=0)
+        found = [group for group, more in zip(pool, beyond) if most and len(more) == most] or pool
+        return _with_things(found, brief) or found  # entries with what the act is done with come first
     return _with_things(match(pool, words, embeddings, entry_words=True), brief) if words else pool
 
 
@@ -204,13 +240,34 @@ def act_plans(brief, groups, embeddings=None):
     return plans
 
 
-_LETTER = re.compile(r"\b([A-Z])\b(?! group\b)")
+_LETTER = re.compile(r"(?<![\w-])([A-H])(?![\w-])(?! group\b)")
+
+
+def entry_names(catalog):
+    """{entry: what it is called} for the Actions & Poses entries that have a name: the words in front of their own colon
+    ("Slow dance: ..."), else their group's name ("piggyback"), which is how the pack's author sorts positions. An entry
+    of placements alone, given without it, was written out limb by limb and never named."""
+    found = {}
+    for pack in (catalog or {}).get("packs", ()):
+        if pack["category"] != ACTIONS_CATEGORY:
+            continue
+        for group in pack.get("groups") or [{"name": "", "entries": pack["entries"]}]:
+            for entry in group["entries"]:
+                own = _NAME.match(entry)
+                if name := own[0].strip().rstrip(":") if own else group["name"]:
+                    found.setdefault(entry, name)
+    return found
+
+
+def entry_letters(entry):
+    """The letters an entry gives its people, in order ("A", "B")."""
+    return sorted(dict.fromkeys(_LETTER.findall(_NAME.sub("", str(entry)))))
 
 
 def roles(entry, act):
     """{letter: label}: an entry's letters (A, B, C, in order) bound to the act's own people, who does it first, then
     those it is done to; people beyond its letters are "others" (the rest of a group the entry names so)."""
-    letters = sorted(dict.fromkeys(_LETTER.findall(_NAME.sub("", str(entry)))))
+    letters = entry_letters(entry)
     people = _people(act)
     bound = dict(zip(letters, people))
     rest = people[len(letters):]

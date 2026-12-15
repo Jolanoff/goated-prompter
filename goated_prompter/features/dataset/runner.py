@@ -6,6 +6,7 @@ from ...director_profiles import resolve_director_config
 from .v2.prompts import write_prompts
 from .v2.scenes import write_scenes
 from .v2.scenes.actions import pack_sizes
+from .v2.scenes.direct import direct_draft
 from .v2.understanding import understand
 
 
@@ -16,9 +17,14 @@ def run_dataset_understanding(state, job, request, config, workflow):
     effective, _ = resolve_director_config(config, request)
     data = workflow["input"]
     # A group the request gives no number for takes its size from the selected Actions & Poses packs (fit_group).
-    sizes = pack_sizes([] if data.get("source_mode") == "guided" else data.get("vocabulary_packs") or [])
+    guided = data.get("source_mode") == "guided"
+    packs = [] if guided else data.get("vocabulary_packs") or []
+    sizes = pack_sizes(packs)
+    # Where the images are written straight from what they are dealt, it also says who the act is done to.
+    direct = direct_draft(data.get("target"), guided)
     with create_backend(effective).generation_session(retain=True):
-        brief = understand(config, request, data, sizes=sizes, checkpoint=job.checkpoint, progress=job.set_progress)
+        brief = understand(config, request, data, sizes=sizes, direct=direct, checkpoint=job.checkpoint,
+                           progress=job.set_progress)
     job.commit(lambda: {"ok": True, "kind": "dataset_understanding",
                         **state.dataset_intents.register(workflow["input"], brief)}, finish=True)
 

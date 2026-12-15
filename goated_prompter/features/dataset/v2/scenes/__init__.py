@@ -1,4 +1,6 @@
-"""Section 2 — Scenes: the scene writer turns the confirmed brief into one scene per image, in batches of BATCH.
+"""Section 2 — Scenes: the scene writer turns the confirmed brief into one scene per image, in batches of BATCH. A set
+of a target in direct.DIRECT_TARGETS has no scene writer: code turns what each image was dealt into its scene (direct.py)
+and no staging is planned.
 
 Its prompt holds the user request, the approved requirements (rules, Understanding, style) and, when the user picked
 vocabulary packs for the run, a SELECTED VOCABULARY section: only the categories that have a selected pack, each with
@@ -90,6 +92,7 @@ from ....vocabulary.embeddings import embeddings_for
 from ..understanding import validate_brief
 
 from .checks import _summary, avoid_patterns, retire_fields, scene_errors
+from .direct import act_lines, direct_applies, direct_scenes, unused_packs
 from .entries import _shuffled, cast_size, fit_cast, requested_entries
 from .policies import plan_vocabulary
 from .request import _system, compose_instruction, compose_message, known_labels, slot_inputs, subject_fields, trigger_notes, varied_labels
@@ -128,11 +131,23 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     embeddings = None if guided else embeddings_for(effective, progress)
     with closing(embeddings) if embeddings else nullcontext(), create_backend(effective).generation_session() as session:
         # Every image's vocabulary, category by category (policies.py: no model call).
+        offered, direct = groups, direct_applies(brief, guided)
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
-        # Two or more people with no Actions & Poses entry: one short call plans their arrangements (staging.py).
-        if staging_applies(brief, plan, guided):
+        note = unused_packs(any(pack["category"] == ACTIONS_CATEGORY for pack in selection_record(catalog, selection)["packs"]),
+                            offered, plan, cast_size(brief))
+        if note:
+            progress(note)
+        # A direct set's scenes are what was dealt (direct.py). Otherwise two or more people with no Actions & Poses
+        # entry get their arrangements planned in one short call (staging.py).
+        if direct:
+            scenes = direct_scenes(brief, plan, groups, total, catalog)
+            scenes = {scene["slot"]: scene for scene in act_lines(session, brief, list(scenes.values()), brief["_family"],
+                                                                  checkpoint=checkpoint, progress=progress)}
+            for number, scene in scenes.items():
+                on_slot("description", number, scene)
+        elif staging_applies(brief, plan, guided):
             plan["staging"] = staging_plan(session, brief, total, rng, checkpoint=checkpoint, progress=progress)
-        for start in range(0, total, BATCH):
+        for start in range(0, 0 if direct else total, BATCH):
             numbers = list(range(start + 1, min(total, start + BATCH) + 1))
             earlier = [_summary(scenes[number]) for number in sorted(scenes)][-EARLIER:]
             plan["vocabulary"] = vocabulary_prompt(_shuffled(groups, rng, VOCABULARY_SAMPLE))
@@ -147,7 +162,8 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
                for number in range(1, total + 1)]
     return {"complete": not failed, "requested": total, "written": len(scenes), "missing": missing,
             "slots": records, "scenes": [scenes[number] for number in sorted(scenes)],
-            "vocabulary": {"selection": selection_record(catalog, selection)}, "dealt": dealt_entries(plan, total)}
+            "vocabulary": {"selection": selection_record(catalog, selection)}, "dealt": dealt_entries(plan, total),
+            **({"notes": [note]} if note else {})}
 
 
 def _entry_text(value):

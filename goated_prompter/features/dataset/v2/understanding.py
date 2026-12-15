@@ -48,6 +48,8 @@ Brief (validated by validate_brief before it can be confirmed):
               exactly one person, a character trigger is one person in every image). known: its looks come from
               its name or a trigger, so no step invents them: an established character, or one with an exact-text
               character trigger.
+  done_to     the label of the character the act is done to, asked only for a set written directly ("" when everyone
+              takes the same part): read anew for every image, a live writer gave it to another person in three of ten
   must        what the user requires, in short phrases of the user's meaning ("toys in every image")
   avoid       what the user rules out ("no oral")
   input       request, triggers (v2/triggers.py; before version 13 one trigger and trigger_at_start), rules,
@@ -56,7 +58,9 @@ Brief (validated by validate_brief before it can be confirmed):
   Version 17 briefs have exactly these fields. Saved runs keep their version 9 to 16 briefs (10 also has an
   "intent" interpretation, kept as stored and no longer read; before 12 characters have no "known", before 13 no
   "triggers", before 14 no "kept", before 15 no "consistency" or "kept_words": kept parts read as themed; before 16
-  no "places", before 17 no character "appearance", before 21 no "acts").
+  no "places", before 17 no character "appearance", before 21 no "acts", before 22 no "done_to"; 22 also has
+  "action_groups", the model's pick of the selected packs' groups, kept as stored and no longer read: the packs' own
+  words choose them now, v2/pack_tags.py).
 """
 
 import json
@@ -73,14 +77,15 @@ from .consistency import asks_same, resolve
 from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference
 from .triggers import all_text, brief_triggers, data_triggers, personal_numbers
 
-VERSION = 21
-VERSIONS = (9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21)  # 9 to 20: saved runs (10 with a structured intent no
+VERSION = 23
+VERSIONS = (*range(9, 23), VERSION)                         # 9 to 22: saved runs (10 with a structured intent no
                                                             # longer read, before 12 no "known", before 13 one trigger
                                                             # string, before 14 no kept, before 15 no consistency,
                                                             # before 16 no places, before 17 no appearance, before 18 no
                                                             # framing, before 19 no relations in places, before 20 no
                                                             # kind: "custom" gender meant not a human, before 21 no
-                                                            # acts)
+                                                            # acts, before 22 no done_to, 22 with action_groups no
+                                                            # longer read)
 PATHS = ("sfw_character", "nsfw_character", "non_character")
 GENDERS = ("male", "female", "custom", "")  # briefs before version 20, where "custom" meant not a human
 CAST_GENDERS = ("male", "female", "")  # a character's stated sex from version 20, any kind may have one
@@ -101,6 +106,8 @@ RELATION_FIELDS = ("subject", "relation", "anchor", "within")  # one spatial rel
 MAX_RELATIONS = 12
 ACT_FIELDS = ("who", "act", "to")  # one act of the request: who does it, the words for it, who it is done to (acts)
 MAX_ACTS = 8
+GROUP_FIELDS = ("pack", "group")  # one group of a selected Actions & Poses pack in a version 22 brief's action_groups
+DONE_TO = "done_to"  # for a set written directly: whose part in an entry is the one the act is done to
 FRAMING_FIELDS = ("tightest", "widest", "facing")
 MODEL_FIELDS = (*MODEL_BRIEF_FIELDS, "kept", *LEVEL_FIELDS, "acts", "places", "framing")
 IRREGULAR_PLURALS = {"men": "man", "women": "woman", "people": "person", "children": "child", "feet": "foot",
@@ -256,6 +263,18 @@ avoid: what the user rules out, as short phrases. [] when none.
 Return only the JSON object."""
 
 
+# Only for a set written directly (scenes/direct.py): asked anew for every image, the two parts of an act came out swapped.
+DONE_TO_RULE = """
+Return one more key, last:
+done_to: the label of the character the request's act is done to, or who receives it. Read it from the request's own
+  grammar: someone something is done to "by" another is the one it is done to, and so is whoever follows the verb of the
+  one who does it. "" when everyone takes the same part in the act, or when the request does not say."""
+# Only when the user has a character trigger: given to whoever of two alike people, it landed on the wrong one.
+WHOSE_TRIGGER_RULE = """
+A character trigger that fits several people of the request equally well belongs to the one the request is about: the
+person it names first."""
+
+
 def _rules(data):
     return [line.strip() for line in str(data.get("constraints") or "").splitlines() if line.strip()]
 
@@ -282,7 +301,7 @@ def copied_settings(data):
             "aspect": data.get("aspect", "Auto")}
 
 
-def _schema():
+def _schema(direct=False):
     text = {"type": "string", "maxLength": MAX_TEXT}
     character = {"type": "object", "additionalProperties": False,
                  "required": ["label", "kind", "gender_words", *MODEL_CHARACTER_FIELDS[1:]], "properties": {
@@ -293,7 +312,8 @@ def _schema():
         "known_gender": {"type": "string", "enum": list(CAST_GENDERS)}, "appearance": text,
         "triggers": {"type": "array", "maxItems": MAX_ITEMS, "items": {"type": "integer", "minimum": 1}}}}
     phrases = {"type": "array", "maxItems": MAX_ITEMS, "items": text}
-    return {"type": "object", "additionalProperties": False, "required": list(MODEL_FIELDS), "properties": {
+    offered = {DONE_TO: text} if direct else {}
+    return {"type": "object", "additionalProperties": False, "required": [*MODEL_FIELDS, *offered], "properties": {
         "summary": text,
         "characters": {"type": "array", "maxItems": MAX_CHARACTERS, "items": character},
         "fixed": text, "randomized": text, "must": phrases, "avoid": phrases,
@@ -314,14 +334,19 @@ def _schema():
             "ideas": {"type": "array", "maxItems": MAX_IDEAS, "items": text}}},
         "framing": {"type": "object", "additionalProperties": False, "required": list(FRAMING_FIELDS), "properties": {
             "tightest": {"type": "string", "enum": list(FRAMINGS)}, "widest": {"type": "string", "enum": list(FRAMINGS)},
-            "facing": {"type": "string", "enum": list(FACINGS)}}}}}
+            "facing": {"type": "string", "enum": list(FACINGS)}}}, **offered}}
 
 
-def instruction(data, family="qwen", errors=()):
+def instruction(data, family="qwen", errors=(), direct=False):
+    """The one request. direct: a set written straight from what it is dealt (scenes/direct.py), also asked done_to."""
     system = SYSTEM
     if data.get("nsfw") is True:
         system += ("\nThis dataset is NSFW: every person shown is an adult. A request about people lists them in "
                    "characters; a request without people (a place, an object, a style) has characters [].")
+    if any(trigger["kind"] == "character" for trigger in data_triggers(data)):
+        system += WHOSE_TRIGGER_RULE
+    if direct:
+        system += DONE_TO_RULE
     if errors:
         system += "\n\nYour previous answer broke these rules. Return the complete corrected JSON:\n- " + "\n- ".join(errors)
     user = {"request": data["subject"].strip(), "rules": _rules(data)}
@@ -336,7 +361,7 @@ def instruction(data, family="qwen", errors=()):
     return PromptInstruction(system_message=system, user_message=json.dumps(user, ensure_ascii=False),
                              model_family=family, diagnostic_stage="dataset_v2:understanding",
                              max_tokens=1536, hard_max_tokens=1536, temperature=.15, top_p=.85,
-                             json_output=True, json_schema=_schema(), seed=data.get("seed"))
+                             json_output=True, json_schema=_schema(direct), seed=data.get("seed"))
 
 
 def parse(raw):
@@ -440,7 +465,7 @@ def model_errors(value, nsfw, data=None):
     """Contract breaks of the brief fields the model must correct itself; the retry lists them (a stray "intent" key
     from an older prompt is ignored). Optional texts (recover) are never errors:
     fixed and randomized may be empty, and an empty summary falls back to the request."""
-    if set(value) - {"intent", "path", "kept", *LEVEL_FIELDS, "acts", "places", "framing"} != set(MODEL_BRIEF_FIELDS):
+    if set(value) - {"intent", "path", "kept", *LEVEL_FIELDS, "acts", "places", "framing", DONE_TO} != set(MODEL_BRIEF_FIELDS):
         return [f"Use exactly the keys {', '.join(MODEL_FIELDS)}."]
     errors = []
     for key in ("summary", "fixed", "randomized"):
@@ -778,8 +803,20 @@ def act_facts(acts, items, characters, data):
     return rows
 
 
-def apply_rules(value, data, sizes=()):
-    """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group)."""
+def receiver(label, items, characters):
+    """The brief's done_to: the one character an answer label stands for, "" for none or for several ("guards")."""
+    key = lambda text: _singular(" ".join(str(text or "").casefold().split()))
+    found, start = [], 0
+    for item in items:
+        if key(label) and key(item.get("label")) == key(label):
+            found += [person["label"] for person in characters[start:start + item["count"]]]
+        start += item["count"]
+    return found[0] if len(found) == 1 and len(characters) > 1 else ""
+
+
+def apply_rules(value, data, sizes=(), direct=False):
+    """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group);
+    direct: a set written directly, whose answer says done_to (instruction)."""
     nsfw = data.get("nsfw") is True
     items = fit_group(value["characters"], sizes, data)
     characters = expand_characters(items, data_triggers(data), data)
@@ -795,6 +832,7 @@ def apply_rules(value, data, sizes=()):
             "kept": [part for part in KEPT_PARTS if consistency[part] != "free"],
             "consistency": consistency, "kept_words": {part: value["kept"][part] for part in mentioned},
             "acts": act_facts(value.get("acts") or (), items, characters, data),
+            "done_to": receiver(value.get(DONE_TO), items, characters) if direct else "",
             "places": place_facts(value.get("places") or recover({})["places"],
                                   value["kept"]["place"] if "place" in mentioned else "", data),
             "framing": framing_facts(value.get("framing")),
@@ -821,6 +859,10 @@ def validate_brief(brief):
         expected = (*expected, "framing")
     if brief["version"] >= 21:
         expected = (*expected, "acts")
+    if brief["version"] >= 22:
+        expected = (*expected, "done_to")
+    if brief["version"] == 22:
+        expected = (*expected, "action_groups")  # kept as stored, no longer read
     if set(brief) != set(expected):
         raise ValueError(f"The brief needs exactly: {', '.join(expected)}.")
     if not isinstance(brief["summary"], str) or not brief["summary"].strip():
@@ -852,6 +894,13 @@ def validate_brief(brief):
                                                                                     for label in item[key])
                                               for key in ("who", "to")) for item in brief["acts"])):
         raise ValueError("acts must list {who (labels), act (the user's words), to (labels)}.")
+    if "action_groups" in brief and (not isinstance(brief["action_groups"], list) or any(
+            not isinstance(item, dict) or set(item) != set(GROUP_FIELDS)
+            or any(not isinstance(item[key], str) for key in GROUP_FIELDS) for item in brief["action_groups"])):
+        raise ValueError("action_groups must list {pack, group}.")
+    if "done_to" in brief and brief["done_to"] not in ("", *(item["label"] for item in brief["characters"]
+                                                             if isinstance(item, dict) and "label" in item)):
+        raise ValueError("done_to must be a character's label or empty.")
     framing = brief.get("framing")
     if "framing" in brief and (not isinstance(framing, dict) or set(framing) != set(FRAMING_FIELDS)
                                or framing["tightest"] not in ("", *FRAMINGS) or framing["widest"] not in ("", *FRAMINGS)
@@ -928,9 +977,9 @@ def validate_content(brief, data=None):
             raise ValueError(NO_ANIMALS)
 
 
-def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, progress=print):
+def understand(config, request, data, *, sizes=(), direct=False, checkpoint=lambda: None, progress=print):
     """Run Understanding and return the brief. sizes: the casts the run's selected Actions & Poses packs place
-    (fit_group)."""
+    (fit_group); direct: a set written straight from what it is dealt, as in instruction."""
     recovery = GenerationRecovery("dataset_v2:understanding", progress=progress)
     try:
         if not str(data.get("subject") or "").strip():
@@ -943,7 +992,7 @@ def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, prog
         with create_backend(effective).generation_session() as session:
             for _ in (1, 2):
                 checkpoint()
-                prompt = instruction(data, family, errors)
+                prompt = instruction(data, family, errors, direct)
                 raw = recovery.generate(session, prompt, checkpoint)
                 checkpoint()
                 try:
@@ -955,7 +1004,7 @@ def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, prog
                     break
             else:
                 raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
-        brief = validate_brief(apply_rules(value, data, sizes))
+        brief = validate_brief(apply_rules(value, data, sizes, direct))
     except Exception:
         recovery.finish("failed")
         raise

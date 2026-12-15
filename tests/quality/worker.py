@@ -49,10 +49,12 @@ def _owners(gp):
     for owner, module, names in (
             ("planner", "goated_prompter.planning.scene_planner", ("AUTHORITY",)),
             ("repair", "goated_prompter.planning.semantic_validation", ("AUDIT_CONTRACT",)),
-            ("dataset_understanding", "goated_prompter.features.dataset.v2.understanding", ("SYSTEM",)),
+            ("dataset_understanding", "goated_prompter.features.dataset.v2.understanding",
+             ("SYSTEM", "DONE_TO_RULE", "WHOSE_TRIGGER_RULE")),
             ("dataset_scenes", "goated_prompter.features.dataset.v2.scenes",
              ("COMPOSE_SYSTEM", "VOCABULARY_RULES", "NO_PEOPLE_RULE", "GUIDED_RULE", "ENTRY_RULE")),
             ("dataset_prompts", "goated_prompter.features.dataset.v2.prompts", ("SCENE_RULES", "KNOWN_RULE")),
+            ("dataset_direct", "goated_prompter.features.dataset.v2.scenes.direct", ("DIRECT_RULES",)),
             ("nsfw", "goated_prompter.features.dataset.v2.scenes", ("NSFW_RULE", "SFW_RULE")),
             ("nsfw", "goated_prompter.features.dataset.v2.prompts", ("ADULT_RULE",))):
         try:
@@ -181,6 +183,12 @@ def _dataset_case(case, seed, config, profile, log):
               "source_mode": "guided" if case.get("inputs") else "random", "inputs": case.get("inputs", ""),
               "seed": seed, "seed_mode": "fixed"}
     data = validate_dataset_draft({**default_dataset_draft(), **fields}, generation=True)
+    try:  # like the app's routes: a set written directly takes the Actions & Poses packs whose words it says
+        from goated_prompter.features.dataset.v2.pack_tags import with_pack_words
+    except ImportError:  # an older code copy has no pack words
+        pass
+    else:
+        data = with_pack_words(data)
     understanding = _request(profile, config, idea=data["subject"], mode="Custom", target_model=data["target"],
                              creativity=data["creativity"], style=data["style"], prompt_length=data["length"],
                              director_preset="general_director")
@@ -191,6 +199,13 @@ def _dataset_case(case, seed, config, profile, log):
         sized = {}
     else:
         sized = {"sizes": pack_sizes(packs)}
+    try:  # an older code copy writes every set through the scene writer
+        from goated_prompter.features.dataset.v2.scenes.direct import direct_draft
+    except ImportError:
+        pass
+    else:
+        if direct_draft(data["target"], data["source_mode"] == "guided"):
+            sized["direct"] = True
     brief = confirm(understand(config, understanding, data, progress=log, **sized), data)
     director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
@@ -200,7 +215,7 @@ def _dataset_case(case, seed, config, profile, log):
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
     prompts = write_prompts(config, director, brief, result["scenes"], progress=log)
     return {"brief": brief, "scenes": result["scenes"], "missing": result["missing"], "slots": result.get("slots", []),
-            "prompts": prompts}
+            "prompts": prompts, "packs": packs}
 
 
 def _record_call(calls, event):

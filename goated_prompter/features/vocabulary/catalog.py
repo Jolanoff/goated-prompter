@@ -11,9 +11,11 @@ Adding a category is one entry in each file plus its folder; nothing in the code
 A pack is one JSON file in a registered folder, vocabulary/<folder>/<file>.json, with
   {"name": "Fantasy", "category": "Spaces", "entries": ["enchanted forest", "floating castle"]}
 and optionally "description": a short note from the pack's author on what the pack is for and how its entries are
-written, which the scene writer reads with the pack, "people": how many people every entry of the pack needs, and
-"always": true for a pack every run uses without being selected (a built-in catalog a run deals from, such as the
-places dealt to each image: dataset/v2/scenes/places.py).
+written, which the scene writer reads with the pack, "people": how many people every entry of the pack needs,
+"words": the words a request uses for the whole pack (its name counts as one), which choose an Actions & Poses pack for
+a set written straight from what it is dealt (dataset/v2/pack_tags.py with_pack_words), and "always": true for a pack
+every run uses without being selected (a built-in catalog a run deals from, such as the places dealt to each image:
+dataset/v2/scenes/places.py).
 An entry is a text, or {"text": ..., "people": n} when that one entry needs a different number of people (an entry
 that needs more people than a run's cast is never offered to it). All are optional: a pack of plain texts needs no
 count. Instead of "entries" a pack may hold "groups": [{"group": "kitchen", "words": ["cooking", "kitchen"],
@@ -33,7 +35,8 @@ their id is "data/<folder>/<file name without .json>" and their source is "impor
 import_pack() checks an uploaded pack and saves it there, in the folder of its category.
 
 The user selects packs by hand; vocabulary_prompt() turns the selected ones into the scene writer's vocabulary
-section, grouped by category with that category's Core instruction. Nothing is selected or matched automatically.
+section, grouped by category with that category's Core instruction. Only a set written straight from what it is dealt
+also has its Actions & Poses packs chosen by their words (dataset/v2/pack_tags.py with_pack_words).
 """
 
 import json
@@ -57,7 +60,7 @@ MAX_TEXT = 300
 MAX_PEOPLE = 20
 PACK_KEYS = {"name", "category"}
 CONTENT_KEYS = ("entries", "groups")
-OPTIONAL_PACK_KEYS = {"description", "people", "always"}
+OPTIONAL_PACK_KEYS = {"description", "people", "always", "words"}
 ENTRY_KEYS = {"text"}
 OPTIONAL_ENTRY_KEYS = {"people"}
 GROUP_KEYS = {"group", "words", "entries"}
@@ -156,7 +159,7 @@ def _people(value, where):
 
 
 def _words_of(value, where):
-    """A group's words: 1 to MAX_WORDS short texts, compared without case."""
+    """A group's or a pack's words: 1 to MAX_WORDS short texts, compared without case."""
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_WORDS:
         raise ValueError(f"{where} must be a list of 1 to {MAX_WORDS} texts")
     return list(dict.fromkeys(_text(item, where).casefold() for item in value))
@@ -231,16 +234,16 @@ def _groups(values, every):
 
 
 def _checked(data):
-    """(name, category, entries, description, people, groups, always) of pack data: name, category and either entries
-    or groups, plus an optional description ("" without one), people and always. entries are texts (a grouped pack's
-    are all its groups' entries); people is {entry: how many people it needs} for the entries that say so, themselves
-    or through the pack's own "people" ({} for a pack of plain texts); groups is [] for a pack of entries. Raises
-    ValueError naming the first problem."""
+    """(name, category, entries, description, people, groups, always, words) of pack data: name, category and either
+    entries or groups, plus an optional description ("" without one), people, always and words ([] without them).
+    entries are texts (a grouped pack's are all its groups' entries); people is {entry: how many people it needs} for
+    the entries that say so, themselves or through the pack's own "people" ({} for a pack of plain texts); groups is []
+    for a pack of entries. Raises ValueError naming the first problem."""
     content = [key for key in CONTENT_KEYS if isinstance(data, dict) and key in data]
     if not isinstance(data, dict) or not PACK_KEYS <= set(data) or len(content) != 1 \
             or set(data) - PACK_KEYS - OPTIONAL_PACK_KEYS - set(CONTENT_KEYS):
         raise ValueError('needs exactly "name", "category" and either "entries" or "groups", and optionally '
-                         '"description", "people" and "always"')
+                         '"description", "people", "always" and "words"')
     if "always" in data and type(data["always"]) is not bool:
         raise ValueError("always must be true or false")
     if not isinstance(data["category"], str):
@@ -251,8 +254,9 @@ def _checked(data):
     else:
         (entries, people), groups = _entries(data["entries"], "entries", every), []
     description = _text(data["description"], "description") if "description" in data else ""
+    words = _words_of(data["words"], "words") if "words" in data else []
     return (_text(data["name"], "name"), data["category"], entries, description, people, groups,
-            data.get("always") is True)
+            data.get("always") is True, words)
 
 
 def read_pack(path, category, folder, prefix=""):
@@ -264,12 +268,13 @@ def read_pack(path, category, folder, prefix=""):
         text = path.read_text(encoding="utf-8")
     except UnicodeError as error:
         raise ValueError(f"not valid JSON ({error})") from None
-    name, declared, entries, description, people, groups, always = _checked(_parse(text))
+    name, declared, entries, description, people, groups, always, words = _checked(_parse(text))
     if declared != category:
         raise ValueError(f'category is "{declared}", but the {folder} folder holds "{category}" packs')
     return {"id": f"{prefix}{folder}/{path.stem}", "name": name, "category": category, "description": description,
             "entries": entries, **({"people": people} if people else {}), **({"groups": groups} if groups else {}),
-            **({"always": True} if always else {}), "source": "imported" if prefix else "built-in"}
+            **({"words": words} if words else {}), **({"always": True} if always else {}),
+            "source": "imported" if prefix else "built-in"}
 
 
 def _roots(root, user_root):
@@ -321,7 +326,7 @@ def import_pack(filename, text, root=None, user_root=None):
     if user_root is None:
         raise ValueError("there is no folder for imported packs")
     data = _parse(text)
-    name, category, entries, description, people, groups, always = _checked(data)
+    name, category, entries, description, people, groups, always, words = _checked(data)
     categories, _ = read_categories(root)
     match = next((row for row in categories if row["id"] == category), None)
     if match is None:
@@ -340,8 +345,8 @@ def import_pack(filename, text, root=None, user_root=None):
                             **({"adult_default": True} if group.get("adult_default") else {})} for group in groups]}
                if groups else {"entries": [own(entry) for entry in entries]})
     atomic_json(path, {"name": name, "category": category, **({"description": description} if description else {}),
-                       **({"people": every} if every is not None else {}), **({"always": True} if always else {}),
-                       **content})
+                       **({"people": every} if every is not None else {}), **({"words": words} if words else {}),
+                       **({"always": True} if always else {}), **content})
     return read_pack(path, category, match["folder"], USER_PREFIX)
 
 

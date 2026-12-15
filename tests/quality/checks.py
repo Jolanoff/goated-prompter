@@ -40,10 +40,27 @@ CHECKS = (
     ("count_tags_ok", "Anima: share of tag lines whose people-count tags match the cast", "guard", True),
     ("bad_tags", "Anima: share of tag lines with underscores or low-quality tags in the positive prompt", "guard", False),
     ("label_leaks", "share of prompts that still call a person \"man 1\" or \"the first man\"", "guard", False),
+    ("trigger_misplaced", "share of images whose prompt leaves out an exact trigger text, starts with one that is not "
+     "pinned to the start, or says one twice in a row", "guard", False),
+    ("stray_names", "share of prompts with two or more people that tell them apart by order (\"the second man\"), write "
+     "\"the another man\" or keep a letter of the pack's entry as a person", "guard", False),
+    ("entries_used", "with an Actions & Poses pack selected: share of images built on one of its entries", "aim", True),
+    ("act_late", "share of prompts with two or more people whose first two sentences hold none of their scene's action "
+     "words (the act comes after the looks; image models weigh what comes first)", "aim", False),
+    ("own_words", "share of prompts whose first two sentences say the act in the request's own words (a position named "
+     "without the request's verb is drawn far less often)", "aim", True),
+    ("below_waist", "share of prompts with two or more people that name something below everyone's waist (a lower garment, "
+     "legs, shoes): image models draw a body only as far down as it is named, and crop the position away", "aim", True),
+    ("sides_added", "share of prompts with two or more people that put someone on the left or right of the frame "
+     "although their scene's positions give no side (people placed by their position written apart)", "aim", False),
+    ("stock_phrases", "five-word phrases per prompt that half the set's prompts or more repeat (labels, names and "
+     "triggers left out): set-wide formulas such as the same opening or ending", "aim", False),
     ("repeated_looks", "share of image pairs whose people look identical (known characters, who keep their looks, "
      "left out)", "aim", False),
     ("repeated_places", "share of image pairs set in the same place (when the request keeps the place: the same spot "
      "of it)", "aim", False),
+    ("repeated_cameras", "share of image pairs dealt the same camera (shot size, height and side; a live set of twenty "
+     "alternated two)", "aim", False),
     ("repeated_extras", "share of image pairs with the same props and signs (when the request keeps some of them: "
      "nearly identical extras)", "aim", False),
     ("prompt_similarity", "how alike the prompts are (a set's images; a Builder case's seeds), 0 to 1", "aim", False),
@@ -396,6 +413,87 @@ def _opening_conflict(scene, labels):
     return bool(opening_conflicts(scene, labels))
 
 
+_ACT_FILLER = frozenset("by getting gets being been position positions at from for into while as each other one "
+                        "another who that are was has have is a an the and of to in on with his her their".split())
+SIDE = re.compile(r"\b(?:on|to|at) the (?:left|right)\b|\b(?:left|right) (?:side )?of the frame\b", re.IGNORECASE)
+BELOW_WAIST = re.compile(r"\b(?:trousers|pants|jeans|chinos|slacks|shorts|skirt|leggings|joggers|tights|stockings|dress|gown|robe|"
+                         r"kimono|yukata|suit|overalls|thighs?|legs?|knees?|shins?|feet|foot|shoes?|boots|sneakers|sandals|"
+                         r"heels|barefoot|socks)\b", re.IGNORECASE)
+STOCK_WORDS = 5  # the length of a set-wide phrase
+# People told apart by order, a request's own words for someone taken as their name, and a pack entry's letters. "A" is
+# also an article, so it counts only as an owner.
+STRAY_NAME = re.compile(r"\b[Tt]he (?:" + "|".join(ORDINALS) + r") (?:man|woman|person|guy|girl|lady)\b|\b[Tt]he another\b|"
+                        r"\bA's\b|\b[B-D](?:'s\b|(?= (?:is|and|with|has|stands|sits|lies|kneels)\b))")
+
+
+def _stem(word):
+    """A word without a common ending, so another form of it matches ("joins", "joining" -> "join")."""
+    for ending in ("ing", "ed", "es", "s"):
+        if word.endswith(ending) and len(word) - len(ending) >= 4:
+            return word[:-len(ending)]
+    return word
+
+
+def _stems(text):
+    return {_stem(word) for word in re.findall(r"[a-z0-9]+", str(text or "").casefold())}
+
+
+def _opening(prompt, sentences=2):
+    """A prompt's first sentences."""
+    return " ".join(re.split(r"(?<=[.!?])\s+", str(prompt or "").strip())[:sentences])
+
+
+def _act_late(prompt, scene, labels):
+    """Whether a prompt's first two sentences hold none of its scene's action words, its pack entry's among them (labels
+    and filler left out)."""
+    act = _stems(f'{scene.get("actions") or ""} {scene.get("entry") or ""}') - _stems(" ".join(labels)) - _ACT_FILLER
+    return bool(act) and not act & _stems(_opening(prompt))
+
+
+def _own_words(prompts, action, labels):
+    """Share of the prompts whose opening holds one of the request's own words for its act, its people's words left out;
+    None when the request keeps no act."""
+    act = _stems(action) - _stems(" ".join(labels)) - _ACT_FILLER
+    return round(sum(bool(act & _stems(_opening(prompt))) for prompt in prompts) / len(prompts), 3) if act and prompts else None
+
+
+def _sides_added(prompt, scene):
+    """Whether a prompt puts someone on a side of the frame that its scene's positions do not give."""
+    positions = " ".join(map(str, (scene.get("position") or {}).values())) if isinstance(scene.get("position"),
+                                                                                         dict) else ""
+    return bool(SIDE.search(prompt)) and not SIDE.search(positions)
+
+
+def _trigger_misplaced(prompt, triggers):
+    """Whether an exact trigger text is missing, starts the prompt without being pinned, or stands twice in a row."""
+    for trigger in triggers:
+        text = str(trigger.get("text") or "").strip().rstrip(",").strip()
+        if not text or trigger.get("expand") == "on":
+            continue
+        last = re.escape(text.split()[-1])
+        if (text not in prompt or (not trigger.get("start") and prompt.lstrip().startswith(text + ","))
+                or re.search(re.escape(text) + r"[\s,]+(?:" + re.escape(text) + "|" + last + r")\b", prompt)):
+            return True
+    return False
+
+
+def _stock_phrases(prompts, names):
+    """Five-word phrases per prompt that at least half of the prompts repeat. The people's labels and the triggers are
+    cut out first: they repeat on purpose."""
+    if len(prompts) < 4:
+        return None
+    cut = re.compile("|".join(re.escape(name) for name in sorted(names, key=len, reverse=True) if name.strip()),
+                     re.IGNORECASE) if any(name.strip() for name in names) else None
+    phrases = []
+    for prompt in prompts:
+        words = [re.findall(r"[a-z0-9]+", piece.casefold()) for piece in (cut.split(prompt) if cut else [prompt])]
+        phrases.append({" ".join(part[index:index + STOCK_WORDS]) for part in words
+                        for index in range(len(part) - STOCK_WORDS + 1)})
+    common = {phrase for phrase in set().union(*phrases)
+              if sum(phrase in found for found in phrases) >= len(prompts) / 2}
+    return round(sum(len(found & common) for found in phrases) / len(prompts), 2)
+
+
 def _pose_act_gap(scene, labels):
     """Whether two people the actions join in one clause are named in neither one's position. Two people named together
     ("man 3 and man 4 are waiting", "man 2 and man 3 are holding man 1 up", "touching man 3's and man 4's hands")
@@ -590,7 +688,7 @@ def _case_checks(row, normalize=None):
         prompt = output.get("prompt", "") if row.get("ok") else ""
         return {"written": 1.0 if prompt.strip() else 0.0, "format_ok": _format_ok(prompt, target, normalize) if prompt else 0.0,
                 "cast_ok": None, "avoid_hits": None, "label_leaks": None, "repeated_looks": None,
-                "repeated_places": None, "repeated_extras": None, "prompt_similarity": None,
+                "repeated_places": None, "repeated_cameras": None, "repeated_extras": None, "prompt_similarity": None,
                 "words": len(prompt.split()) if prompt else None,
                 "request_words_echoed": _echoed(case.get("idea", ""), [prompt] if prompt else []),
                 **_framing([prompt] if prompt else [])}
@@ -614,6 +712,17 @@ def _case_checks(row, normalize=None):
              for phrase in brief.get("avoid", [])]
     patterns = _label_patterns(brief.get("characters", []))
     pairs = list(itertools.combinations(scenes, 2))
+    placed_scenes = [scene for scene in scenes if scene.get("position")]  # a direct set's scenes place nobody in words
+    triggers = case.get("triggers") or ()
+    # Prompts of images with two or more people, each with its own scene.
+    multi = [(item["prompt"], by_slot[item.get("slot")]) for item in written
+             if len(labels) > 1 and isinstance(by_slot.get(item.get("slot")), dict)]
+    share = lambda test: round(sum(bool(test(prompt, scene)) for prompt, scene in multi) / len(multi), 3) \
+        if multi else None
+    # The packs the run used: those selected, and those a set written directly took by their words (worker.py).
+    acting = any("/actions & poses/" in f"/{str(pack).casefold()}/"
+                 for pack in output.get("packs") or case.get("vocabulary_packs") or ())
+    camera = lambda scene: str((scene.get("direct") or {}).get("camera") or scene.get("camera") or "").strip()
     adult = brief.get("path") == "nsfw_character" or (brief.get("input") or {}).get("nsfw") is True
     expected = set(range(1, requested + 1)) if requested else set()
     return {
@@ -641,11 +750,23 @@ def _case_checks(row, normalize=None):
         "avoid_hits": _avoid_hits(prompts, avoid),
         "label_leaks": round(sum(any(pattern.search(prompt) for pattern in patterns) for prompt in prompts)
                              / len(prompts), 3) if prompts and patterns else None,
+        "trigger_misplaced": round(sum(_trigger_misplaced(prompt, triggers) for prompt in prompts) / len(prompts), 3)
+        if prompts and any(trigger.get("expand") != "on" for trigger in triggers) and target not in ("Anima", "Ideogram4")
+        else None,
+        "stray_names": share(lambda prompt, scene: STRAY_NAME.search(prompt)),
+        "entries_used": _scene_share(scenes, lambda scene: str(scene.get("entry") or "").strip()) if acting else None,
+        "act_late": share(lambda prompt, scene: _act_late(prompt, scene, sorted(labels))),
+        "own_words": _own_words(prompts, kept_words(brief).get("action"), labels) if brief else None,
+        "below_waist": share(lambda prompt, scene: len(BELOW_WAIST.findall(prompt)) >= len(labels)),
+        "sides_added": share(_sides_added),
+        "stock_phrases": _stock_phrases(prompts, [*labels, *(str(trigger.get("text") or "") for trigger in triggers)]),
         "repeated_looks": _share(pairs, lambda a, b: bool(_looks(a, known)) and _looks(a, known) == _looks(b, known))
         if labels - known and "subject" not in locked else None,
         # A part the request keeps repeats on purpose: only a near copy of it counts.
         "repeated_places": _share(pairs, lambda a, b: _overlap(a.get("space"), b.get("space"))
                                   >= (.9 if "place" in kept else .7)) if "place" not in locked else None,
+        "repeated_cameras": _share(pairs, lambda a, b: bool(camera(a)) and camera(a) == camera(b))
+        if "camera" not in locked else None,
         "repeated_extras": _share(pairs, lambda a, b: _overlap(a.get("extras"), b.get("extras"))
                                   >= (.9 if kept & {"objects", "clothing", "light", "mood"} else .7))
         if not locked & {"objects", "clothing", "light", "mood"} else None,
@@ -664,7 +785,7 @@ def _case_checks(row, normalize=None):
         "template_leaks": _scene_share(scenes, lambda scene: _template_leak(scene, labels)),
         "opening_conflicts": _scene_share(scenes, lambda scene: _opening_conflict(scene, sorted(labels))),
         "subject_parts_missing": _parts_missing(case.get("subject", ""), scenes) if scenes else None,
-        "pose_act_gap": _scene_share(scenes, lambda scene: _pose_act_gap(scene, sorted(labels))),
+        "pose_act_gap": _scene_share(placed_scenes, lambda scene: _pose_act_gap(scene, sorted(labels))),
         "parts_out_of_frame": _scene_share(scenes, lambda scene: _out_of_frame(scene, sorted(labels))),
         "shape_misfit": _scene_share(scenes, lambda scene: _shape_misfit(scene, sorted(labels), case.get("aspect")))
         if case.get("aspect") not in (None, "", "Auto") else None,

@@ -25,8 +25,10 @@ from ....vocabulary.catalog import always_on
 from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
 from ....vocabulary.selection import deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
-from .actions import act_plans, action_plan, deal_actions, deal_assignments, suited_to_place, with_roles
+from .actions import (act_plans, action_plan, deal_actions, deal_assignments, pack_cover, suited_to_place,
+                      with_roles)
 from .camera import CAMERA, camera_frames, deal_cameras
+from .direct import direct_applies
 from ..understanding import is_human
 from .clothing import CLOTHING, dressed, for_sex
 from .entries import (_only, deal_frames, deal_hands, deal_named, deal_per_person, entry_cap, kept_things, named_things,
@@ -75,11 +77,15 @@ def _settle_acts(run):
 
 
 # Actions & Poses (actions.py): the selected packs' entries made for the cast that show the act, one plan per act for
-# separate acts (act_plans), each act kept with its own people and roles; with none, the writer builds the act.
+# separate acts (act_plans), each act kept with its own people and roles; with none, the writer builds the act. A set
+# written directly whose request says its packs' words may be dealt from the whole packs (pack_cover), and its act's own
+# words count when Understanding kept none for the action.
 def _find_actions(run, rows):
     found = offered(rows, ACTIONS_CATEGORY, run["groups"])
     run["plans"] = act_plans(run["brief"], found, run["embeddings"])
-    poses = action_plan(run["brief"], found, run["embeddings"]) if run["plans"] is None else [
+    direct = direct_applies(run["brief"], run["guided"])
+    covered = pack_cover(run["catalog"], run["selection"]["packs"], run["brief"]["input"]["request"]) if direct else None
+    poses = action_plan(run["brief"], found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
         group for _, plan in run["plans"] for group in plan]
     run["groups"] = _only(run["groups"], ACTIONS_CATEGORY, [entry for group in poses for entry in group["entries"]])
     return poses

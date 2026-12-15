@@ -335,15 +335,27 @@ class Library(unittest.TestCase):
                             "worlds": ["everyday", "fantasy", "everyday"], "entries": ["bedroom with a window", "attic bedroom"]},
                            {"group": "garden", "words": ["gardening"], "shapes": ["wide", "square", "wide"],
                             "entries": ["a garden"]}]}
-        name, category, entries, description, people, groups, always = catalog._checked(data)
+        name, category, entries, description, people, groups, always, words = catalog._checked(data)
         self.assertEqual(entries, ["bedroom with a window", "attic bedroom", "a garden"], "the pack's entries are its groups'")
         self.assertEqual(groups, [{"name": "bedroom", "words": ["his room", "my room"], "adult_default": True,
                                    "worlds": ["everyday", "fantasy"], "entries": ["bedroom with a window", "attic bedroom"]},
                                   {"name": "garden", "words": ["gardening"], "shapes": ["wide", "square"],
                                    "entries": ["a garden"]}])
         self.assertTrue(always)
+        self.assertEqual(words, [], "a pack without words of its own")
         saved = import_pack("places.json", json.dumps({**data, "always": False}), self.root)
         self.assertEqual((saved["entries"], saved["groups"]), (entries, groups), "an import keeps its groups")
+        self.assertNotIn("words", saved)
+
+    def test_a_pack_may_give_the_words_a_request_uses_for_all_of_it(self):
+        data = {"name": "Rooms", "category": "Spaces", "words": ["Indoors", "a quiet room", "indoors"],
+                "entries": ["attic bedroom"]}
+        self.assertEqual(catalog._checked(data)[7], ["indoors", "a quiet room"])
+        self.assertEqual(import_pack("rooms.json", json.dumps(data), self.root)["words"], ["indoors", "a quiet room"],
+                         "an import keeps them")
+        for broken in ({"words": []}, {"words": "dancing"}, {"words": [""]}, {"words": ["x"] * 101}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                catalog._checked({**data, **broken})
 
     def test_a_group_may_give_how_many_people_its_entries_need(self):
         data = {"name": "Poses", "category": "Actions & Poses", "people": 1,

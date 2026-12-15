@@ -86,6 +86,12 @@ def _spans(said, phrase):
             if phrase and said[start:start + len(phrase)] == phrase]
 
 
+def pack_words(pack):
+    """The words a request uses for a whole pack: its name, then its own "words" (catalog.py), compared without case,
+    as a group's words include its name."""
+    return list(dict.fromkeys([pack["name"].casefold(), *(pack.get("words") or ())]))
+
+
 def groups_of(catalog, category, selection):
     """[{"name", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected"}]: the selected packs'
     groups, then the always-on ones'. A group's words include its name; worlds and shapes are None when the group fits

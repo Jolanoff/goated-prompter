@@ -1,18 +1,24 @@
 """Dataset routes: Understanding, then the confirmed V2 run with the vocabulary the user enabled for it (packs picked in
-the library and packs tagged in the request)."""
+the library, packs tagged in the request and, for a set written directly, Actions & Poses packs whose words it says)."""
 
 import asyncio
 
 from aiohttp import web
 
 from .v2.draft import validate_dataset_draft
-from .v2.pack_tags import with_pack_tags
+from .v2.pack_tags import with_pack_tags, with_pack_words
 from .v2.tickets import USED
 from ...presets import get_director_preset
 from .v2.understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
 from ..vocabulary.catalog import CatalogError, catalog_for, validate_selection
 from ...options.dataset import dataset_director_allowed
 from ...api.common import STATE, active_job_conflict, engine_request, json_object
+
+
+def _request_packs(data):
+    """The checked draft as a run reads it: packs tagged in the request join its vocabulary (the models read the
+    request with them in words), then the Actions & Poses packs whose words it says (pack_tags.py)."""
+    return with_pack_words(with_pack_tags(data))
 
 
 def _settings(payload):
@@ -28,8 +34,7 @@ async def understand_endpoint(request):
     payload = await json_object(request)
     if set(payload) - {"input", "settings", "workflow_revision"}:
         raise ValueError("Expected Dataset input and prompt-engine settings.")
-    # Packs tagged in the request join the run's vocabulary; the models read the request with them in words.
-    data = await asyncio.to_thread(with_pack_tags, validate_dataset_draft(payload.get("input"), generation=True,
+    data = await asyncio.to_thread(_request_packs, validate_dataset_draft(payload.get("input"), generation=True,
                                                                           planning=True))
     settings = _settings(payload)
     async with state.admission:
@@ -64,7 +69,7 @@ async def confirm_endpoint(request):
         raise ValueError("Expected the confirmed brief and prompt-engine settings. Rebuild the frontend if it is out of date.")
     if payload["operation"] not in ("dataset", "dataset/scenes"):
         raise ValueError("Choose Dataset generation or scenes only.")
-    data = await asyncio.to_thread(with_pack_tags, validate_dataset_draft(payload["input"], generation=True,
+    data = await asyncio.to_thread(_request_packs, validate_dataset_draft(payload["input"], generation=True,
                                                                           planning=True))
     settings = _settings(payload)
     approved = state.dataset_intents.approve(payload["confirmation_token"], data)

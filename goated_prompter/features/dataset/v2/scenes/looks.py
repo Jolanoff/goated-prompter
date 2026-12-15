@@ -21,6 +21,8 @@ it ("a tall woman" ranks a blonde look first). With the user's own Subjects pack
 before and no built-in look is dealt. No model call: code finds and deals the looks.
 """
 
+import re
+
 from ....vocabulary.retrieval import (content_words, exact_search, groups_of, match, requested_parts, telling_words,
                                       word_stem)
 from ....vocabulary.selection import deal_composed
@@ -29,6 +31,22 @@ from ..understanding import is_human, stated_gender
 from .request import varied_labels
 
 SUBJECTS = "Subjects"
+# Hair colours nobody is born with, as the built-in looks name them ("teal-dyed", "pastel pink", "mint green"), and
+# plain white, silver or grey: dealt to a young face, it was drawn as a wig ("salt-and-pepper" was not, and stays).
+_DYED = re.compile(r"\b(?:(?:neon|pastel|electric|rose|mint|icy|hot|baby|bright|light|dark|deep)[\s-]+)*"
+                   r"(?:pink|blue(?:-black)?|green|purple|violet|lilac|lavender|teal|turquoise|aqua|magenta|rainbow|"
+                   r"rose gold|(?:(?:snow|silver|steel|pure|icy)[\s-]+)*(?:white|grey|gray|silver))"
+                   r"(?:-dyed)?\b\s*", re.IGNORECASE)
+
+
+def natural_hair(look, said=""):
+    """A look without a hair colour nobody is born with, for a photograph: the writer then gives the hair a natural one.
+    Unchanged when the user's own words (said) name that colour, and every other part stays."""
+    hair, found, rest = look.partition(" hair")
+    dyed = _DYED.search(hair) if found else None
+    if not dyed or set(content_words(dyed[0])) & set(content_words(said)):
+        return look
+    return " ".join(re.sub(r"\bof$", "", (hair[:dyed.start()] + hair[dyed.end():]).strip()).split()) + found + rest
 FIELDS = ("skin", "hair", "eyes")
 NONHUMAN_FIELDS = ("covering", "features", "build")  # where a look that is not a human's shows (settings)
 

@@ -58,6 +58,7 @@ from ....vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name,
                                       match, related, word_sequence, word_stem, zscores)
 from ....vocabulary.selection import diverse_order
 from ..consistency import kept_words, levels
+from ..safety import child_place
 
 SPACES = "Spaces"
 # An entry this many deviations farther from every idea than the pool's entries are is no place for the request, nor
@@ -243,7 +244,11 @@ def fitting(found, brief, embeddings=None):
 
 def place_plan(brief, groups, embeddings=None):
     """(groups to deal from in order, setting): the places this run deals, by the rules above, only those that suit what
-    the request does there (fitting); ([], "") for none."""
+    the request does there (fitting); ([], "") for none. An adult set is never dealt a place made for children
+    (safety.child_place), whichever pack holds it."""
+    if brief.get("path") == "nsfw_character":
+        groups = [{**group, "entries": entries} for group in groups if not child_place(group["name"])
+                  and (entries := [entry for entry in group["entries"] if not child_place(entry)])]
     found, setting = _place_plan(brief, groups, embeddings)
     return fitting(found, brief, embeddings), setting
 

@@ -73,6 +73,14 @@ class FitsTheImage(unittest.TestCase):
         per_image = deal(brief(), total=2, poses={1: "sitting on a bench", 2: "two people hugging"})
         self.assertEqual((GROUP[per_image[1]], GROUP[per_image[2]]), ("sitting", "facing each other"))
 
+    def test_a_narrow_range_lends_a_pose_the_cameras_for_any_pose_rather_than_repeat_its_own(self):
+        lying = deal(brief(action="lying on a beach", aspect="16:9", framing=("whole", "whole")), total=8)
+        self.assertEqual({GROUP[entry] for entry in lying.values()},
+                         {"lying along the frame", "lying seen from above", "any pose"})
+        self.assertEqual(len(set(lying.values())), 6, "every full shot that fits before any comes again")
+        ample = deal(brief(action="lying on a beach", aspect="16:9"), total=8)
+        self.assertNotIn("any pose", {GROUP[entry] for entry in ample.values()}, "enough of its own: the pose's only")
+
     def test_a_tall_image_never_shows_a_lying_body_from_the_side_at_full_length(self):
         tall = deal(brief(action="lying on a beach", aspect="9:16"), total=8)
         self.assertEqual({GROUP[entry] for entry in tall.values()}, {"lying seen from above"})

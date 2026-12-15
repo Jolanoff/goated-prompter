@@ -92,6 +92,11 @@ _MINOR = re.compile(r"\b(?:child|children|childlike|kids?|minors?|underage\w*|te
 # Everyday words that contain a minor term but describe no person: baby oil, kid gloves, a baby-blue dress.
 _NOT_MINOR = re.compile(r"\b(?:bab(?:y|ies)[- ](?:oil|blue|pink|powder)|kids?[- ](?:gloves?|leather))\b")
 
+# Places made for children or schoolchildren ("old-school gym" and "cooking school" are not).
+_CHILD_PLACE = re.compile(r"\b(?:playgrounds?|playrooms?|kindergartens?|preschools?|nurser(?:y|ies)|daycares?|classrooms?|"
+                          r"sandbox(?:es)?|toy (?:rooms?|stores?|shops?)|toys on the floor|student bedrooms?|"
+                          r"(?<!old-)(?<!old )(?<!cooking )(?<!dance )schools?(?! of\b))\b|\bcarousel\b")
+
 
 ADULTS_ONLY = ("Adult content can only show adults. Remove anything that makes a character a child or teen "
                "(age under 18, school, childlike body); describe every character as an adult.")
@@ -156,6 +161,13 @@ def adult_content_request(data, *, include_director=True):
 def minor_reference(text):
     """The first wording that makes someone a child or teen, or None."""
     match = _MINOR.search(_NOT_MINOR.sub(" ", str(text or "").casefold()))
+    return match.group() if match else None
+
+
+def child_place(text):
+    """The first place made for children that a text names, or None. Adult content is never set in one."""
+    text = str(text or "").casefold()
+    match = _CHILD_PLACE.search(text) or _MINOR.search(_NOT_MINOR.sub(" ", text))
     return match.group() if match else None
 
 

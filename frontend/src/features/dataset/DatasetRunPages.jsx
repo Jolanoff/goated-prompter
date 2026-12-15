@@ -79,6 +79,7 @@ function RunNotes({ run }) {
   const result = run.result;
   return <>
     {run.error && <p className={`${ui.warningNote} mt-3`} role="alert">{run.error}</p>}
+    {(result?.notes || []).map((note) => <p key={note} className={`${ui.warningNote} mt-3`} role="status">{note}</p>)}
     {run.status !== "running" && result && !result.complete && result.written < result.requested && <p className={`${ui.warningNote} mt-3`} role="status">
       Incomplete: {result.written} of {result.requested} scenes written. Not written: {(result.missing || []).map((item) => `image ${item.slot}`).join(", ")}. Each image below says why.</p>}
     {run.status !== "running" && result?.prompt_summary?.missing.length > 0 && <p className={`${ui.warningNote} mt-3`} role="status">
@@ -99,11 +100,11 @@ export function RunScenes({ run, onCopy, onDownload }) {
   return <section className={`${ui.panel} dataset-scenes-panel`} aria-label="Scenes">
     <header className={ui.panelHeader}>
       <div className={ui.panelIcon}><Layers3 size={21} /></div>
-      <div className={ui.panelHeading}><h2>Scenes</h2><p>One scene per image, composed from your request and any vocabulary you selected.</p></div>
+      <div className={ui.panelHeading}><h2>Scenes</h2><p>What each image is made of: your request and the vocabulary it was dealt.</p></div>
     </header>
     <RunNotes run={run} />
     {!scenes.length ? (run.status === "running"
-      ? <Waiting icon={LoaderCircle} title="Writing scenes…" text="Each scene appears here as soon as it is written; the final prompts start when all are done." />
+      ? <Waiting icon={LoaderCircle} title="Writing scenes…" text="Each scene appears here as soon as it is ready; the final prompts start when all are done." />
       : <Waiting icon={Layers3} title="No scenes" text="This run stopped before any scene was written." />) : <>
       {writing && <p className="mt-3 flex items-center gap-2 text-xs text-muted" role="status">
         <LoaderCircle size={14} className="dataset-loader" aria-hidden="true" />
