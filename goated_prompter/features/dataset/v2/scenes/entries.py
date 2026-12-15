@@ -178,12 +178,12 @@ def ruled_pools(groups, images, wider=None):
     return pools if any(pool is not groups for pool in pools.values()) else None
 
 
-def without_never(groups, phrases):
+def without_never(groups, phrases, acts=False):
     """The groups without what the rules box's never lines rule out (rules.py): the entries that say one
     (retrieval.without_said) and every group whose words one says, each group judged on its own, a position or a place
-    by its name."""
+    by its name. acts: the groups are acts, whose words are said in any form (retrieval.covering_search)."""
     groups = without_said(groups, phrases)
-    return [group for group in groups if not any(covering_search([group], phrase)[0] for phrase in phrases)]
+    return [group for group in groups if not any(covering_search([group], phrase, acts)[0] for phrase in phrases)]
 
 
 def deal_by_pools(pools, deal, rng, locked=False):

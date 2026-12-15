@@ -91,7 +91,7 @@ def _nevers(run):
 def _find_actions(run, rows):
     found = offered(rows, ACTIONS_CATEGORY, run["groups"])
     if run["direct"]:  # what the rules box rules out is never dealt; its rules search all that is left (rules.py)
-        run["eligible"] = found = without_never(found, _nevers(run))
+        run["eligible"] = found = without_never(found, _nevers(run), acts=True)
     run["plans"] = act_plans(run["brief"], found, run["embeddings"])
     direct = run["direct"]
     covered = pack_cover(run["catalog"], run["selection"]["packs"], run["brief"]["input"]["request"]) if direct else None

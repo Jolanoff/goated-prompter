@@ -82,7 +82,7 @@ export default function PackDetail({ pack, draft, problem, dispatch, onSaved }) 
         <div>
           <TagField label="Tags for the whole pack" tags={form.words}
             onChange={(words) => change((current) => ({ ...current, words }))} />
-          <p className="pack-hint">For Actions &amp; Poses packs: a request that says one of these words uses the pack.</p>
+          <p className="pack-hint">For Actions &amp; Poses packs: a request that says one of these words, in any form, uses the pack.</p>
         </div>
       </>}
       {!own && <p className="pack-note">{pack.description} This pack came with the app, so you can read it but not change it.</p>}

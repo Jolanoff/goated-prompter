@@ -70,7 +70,7 @@ def with_pack_words(data, catalog=None):
     musts, options = rule_words(box_lines(data))  # the rules box's: each random option may bring a pack of its own
     found = []
     for text in (f"{data['subject']} {musts}", *options):
-        found += [row for row in covering_search(rows, text)[0] if row not in found]
+        found += [row for row in covering_search(rows, text, acts=True)[0] if row not in found]
     if not found:
         return data
     others = {pack["id"] for pack in actions}

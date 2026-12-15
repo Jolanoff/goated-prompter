@@ -30,6 +30,16 @@ test("search finds a pack by its own tags and by its groups' tags", () => {
   assert.deepEqual(filterPacks(tagged, "Hideout").map(({ id }) => id), ["b"]);
 });
 
+test("search finds a tag by any form of it, and not by a word that only shares letters", () => {
+  const found = (tag, query) => filterPacks({ packs: [{ id: "a", name: "A", category: "C", words: [tag], entries: ["x"] }] }, query).length;
+  for (const query of ["celebration", "celebrating", "celebrate", "celebrated", "celebrat"]) assert.equal(found("celebration", query), 1, query);
+  for (const query of ["carry", "carries", "carried", "carrying"]) assert.equal(found("carrying", query), 1, query);
+  for (const query of ["hug", "hugging", "hugs"]) assert.equal(found("hug", query), 1, query);
+  assert.equal(found("slow dance", "dancing slowly"), 0);
+  assert.equal(found("slow dance", "slow dancing"), 1);
+  for (const [tag, query] of [["street", "string"], ["walking", "talking"], ["kitchen", "king"]]) assert.equal(found(tag, query), 0, query);
+});
+
 test("search matches pack names, categories, descriptions and entry text; the category filter narrows it", () => {
   const ids = (packs) => packs.map((pack) => pack.id);
   assert.deepEqual(ids(filterPacks(catalog)), ["Spaces/Fantasy", "Spaces/Horror", "Lighting/Cinematic"]);

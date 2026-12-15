@@ -345,8 +345,9 @@ call (`v2/scenes/actions.py` `action_plan`): the entries made for the number of 
 (`retrieval.for_cast`: a pair gets entries for two, a group entries for a group, an entry for fewer people only when
 the packs have none for the cast, judged over every group that places that many characters; a group without `kinds` places only humans, so an animal is never counted as a
 person, and an act with a character no group can place gets none of them), without those that say what the request rules out (`retrieval.without_said`), and, when the request keeps
-an action, only those that show it (`retrieval.match` with `entry_words`: a group's trigger words, then the entries
-that say the action's own words in any form, then a group whose words it says in any form, `said_groups`: "reads"
+an action, only those that show it (`retrieval.match` with `entry_words`: a group's trigger words, then the
+groups whose trigger word is another form of the act's own word, its first (`_said_act`: "carries" finds `carrying`, while
+"lifting a box" does not find `boxing`), then the entries that say the action's own words in any form, then a group whose words it says in any form, `said_groups`: "reads"
 is reading; closeness in meaning alone never finds one). The request's act comes before the vocabulary. Several acts
 are planned act by act (`act_plans`: each on its own people and words, by every rule here), and each image gets one
 assignment per act, in order (`deal_assignments`: the act, who does it, to whom, and its entry or none; `with_roles`: the
@@ -484,7 +485,11 @@ the picture, only what can be seen.
 
 What happens in an image comes only from the request and the user's packs. A pack's own `"words"` choose it
 (`pack_tags.with_pack_words`, at Understanding and at Confirm): of the selected Actions & Poses packs, or of all of them
-when none is selected, the packs whose words the request says covering the most of its words, several on a tie. A pack
+when none is selected, the packs whose words the request says covering the most of its words, several on a tie. Words for
+acts count in every regular form (`retrieval.covering_search` with `acts`, `word_family`: a pack's `celebration` is said by
+"celebrating" and "celebrate"), in the rules box's lines too; one said as it is written wins over another form. Words for
+places and things are said as written, a plural aside (a "park" is not `parking`). Irregular forms ("rode") need their own
+word in the pack. A pack
 chosen so is dealt whole, though its entries say the act in other words, unless the act's words beyond the pack's name
 some of its groups by their words (`actions.pack_cover`, `action_plan`); the cast, what the request rules out and parts
 for everyone (`distinct_roles`) are still checked, and the entries are dealt in a seeded spread. When no pack's words are

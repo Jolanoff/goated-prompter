@@ -64,6 +64,12 @@ class PackWordTests(unittest.TestCase):
         self.assertEqual(with_pack_words(direct("plain poses of a dancer"), WORDED)["vocabulary_packs"], ["A/Plain"],
                          "a pack's name counts as its words")
 
+    def test_a_packs_words_are_said_in_any_form(self):
+        for request in ("a couple dances in a hall", "they danced all night", "two friends dance"):
+            with self.subTest(request=request):
+                self.assertEqual(with_pack_words(direct(request, ["A/Group-Dances", "A/Cooking"]), WORDED)["vocabulary_packs"],
+                                 ["A/Group-Dances"])
+
     def test_with_packs_selected_only_they_compete_and_the_best_said_one_stays(self):
         read = with_pack_words(direct("two people dancing", ["A/Group-Dances", "A/Cooking"]), WORDED)
         self.assertEqual(read["vocabulary_packs"], ["A/Group-Dances"], "a pack it does not select is never added")

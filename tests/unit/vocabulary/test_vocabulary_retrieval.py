@@ -78,6 +78,55 @@ class Constraints(unittest.TestCase):
                          "without entry words a group word is still said whole and in order")
 
 
+class WordForms(unittest.TestCase):
+    def test_the_regular_forms_of_a_word_are_one_family(self):
+        for forms in ("carry carries carried carrying", "celebrate celebrates celebrated celebrating celebration",
+                      "explore exploring exploration", "invite invitation", "dance dances dancing", "ride rides riding",
+                      "hug hugs hugged hugging", "lie lies lying", "sit sitting", "see seeing", "feed feeding",
+                      "fly flies flying", "travel travelling", "hand hands handing"):
+            with self.subTest(forms=forms):
+                self.assertEqual(len({retrieval.word_family(word) for word in forms.split()}), 1)
+
+    def test_words_that_only_look_alike_stay_apart(self):
+        for words in ("star staring", "car caring carry", "sky skiing", "inn in", "outing out", "hop hope", "pot potion",
+                      "pass passion", "station state", "dancer dancing", "rain rainy", "king kin", "ring red"):
+            with self.subTest(words=words):
+                self.assertEqual(len({retrieval.word_family(word) for word in words.split()}), len(words.split()))
+
+    def said(self, words, text, acts=True):
+        return bool(retrieval.covering_search([{"words": [words]}], text, acts=acts)[0])
+
+    def test_an_act_is_said_in_any_form_and_a_thing_or_place_only_as_it_is_written(self):
+        for tag, text in (("celebration", "friends celebrating at home"), ("celebrating", "a loud celebration"),
+                          ("carry", "one carrying the other"), ("handing over", "she hands over a cup"),
+                          ("hugs", "two friends hugging on a bench"), ("lift", "lifting up a crate")):
+            with self.subTest(tag=tag, text=text):
+                self.assertTrue(self.said(tag, text))
+                self.assertFalse(self.said(tag, text, acts=False))
+        self.assertTrue(self.said("hands", "holding hands"))
+        self.assertFalse(self.said("hands", "handing over a cup"), "a verb with its particle is not the thing")
+        self.assertFalse(self.said("handing over", "shaking hands"))
+        self.assertFalse(self.said("outing", "going out"))
+
+    def test_a_word_said_as_written_wins_over_another_form(self):
+        rows = [{"words": ["boxing"]}, {"words": ["carrying"]}]
+        self.assertEqual(retrieval.covering_search(rows, "carrying a box", acts=True)[0], rows[1:])
+        rows = [{"words": ["celebrating"]}, {"words": ["celebration"]}]
+        self.assertEqual(retrieval.covering_search(rows, "a celebration", acts=True)[0], rows[1:])
+        self.assertEqual(retrieval.covering_search(rows, "they celebrate", acts=True)[0], rows, "neither is as written")
+
+    def test_the_acts_own_word_in_another_form_names_its_group_and_what_it_is_done_with_does_not(self):
+        rows = [{"name": "boxing", "words": ["boxing"], "entries": ["A in a guard stance"], "worlds": None, "adult": False,
+                 "selected": True},
+                {"name": "celebration", "words": ["celebration"], "entries": ["A with both arms raised"], "worlds": None,
+                 "adult": False, "selected": True},
+                {"name": "helping", "words": ["helping"], "entries": ["A and B holding a box between them"], "worlds": None,
+                 "adult": False, "selected": True}]
+        names = lambda text: [row["name"] for row in retrieval.match(rows, text, entry_words=True)]
+        self.assertEqual(names("celebrates with a box"), ["celebration"])
+        self.assertEqual(names("lifting a box"), ["helping"], "the entry that says the box, not boxing")
+
+
 class Embedder:
     """Scripted vectors by text (unknown texts point nowhere in particular); counts the texts it embeds."""
 

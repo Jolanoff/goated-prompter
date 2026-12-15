@@ -67,6 +67,13 @@ class RulesBox(unittest.TestCase):
         kept = without_never(groups, ["sitting and standing on tiptoe"])
         self.assertEqual([group["name"] for group in kept], ["lying"], "each group judged on its own")
 
+    def test_a_never_line_takes_out_an_act_in_any_form_and_a_place_only_as_written(self):
+        groups = [{"name": name, "words": [name], "entries": ["an entry"]} for name in ("celebration", "parking")]
+        names = lambda phrase, acts: [group["name"] for group in without_never(groups, [phrase], acts)]
+        self.assertEqual(names("celebrating", True), ["parking"])
+        self.assertEqual(names("celebrating", False), ["celebration", "parking"])
+        self.assertEqual(names("a park", False), ["celebration", "parking"])
+
     def test_a_step_that_reads_the_set_as_one_never_sees_a_random_line(self):
         lines = ["MUST: a red scarf", "random: a beach | a forest", "NEVER: rain"]
         self.assertEqual(rules.without_random(lines), ["MUST: a red scarf", "NEVER: rain"])
