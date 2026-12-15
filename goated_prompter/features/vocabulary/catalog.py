@@ -32,7 +32,8 @@ on its own: a broken file is reported with its reason and every other pack still
 
 Imported packs live in the user's own data folder, data/vocabulary/<folder>/<file>.json, in exactly the same format;
 their id is "data/<folder>/<file name without .json>" and their source is "imported" (built-in packs: "built-in").
-import_pack() checks an uploaded pack and saves it there, in the folder of its category.
+import_pack() checks an uploaded pack and saves it there, in the folder of its category; save_pack() saves
+one of them as edited in the app (pack_file() reads it), never a built-in pack.
 
 The user selects packs by hand; vocabulary_prompt() turns the selected ones into the scene writer's vocabulary
 section, grouped by category with that category's Core instruction. Only a set written straight from what it is dealt
@@ -326,7 +327,7 @@ def import_pack(filename, text, root=None, user_root=None):
     if user_root is None:
         raise ValueError("there is no folder for imported packs")
     data = _parse(text)
-    name, category, entries, description, people, groups, always, words = _checked(data)
+    name, category = _checked(data)[:2]
     categories, _ = read_categories(root)
     match = next((row for row in categories if row["id"] == category), None)
     if match is None:
@@ -334,7 +335,14 @@ def import_pack(filename, text, root=None, user_root=None):
     stem = pack_file_stem(filename, name)
     path = user_root / match["folder"] / f"{stem}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    every = data.get("people")  # saved as written: the pack's count, and an entry's own count when it differs
+    return _write_pack(path, data, match["folder"])
+
+
+def _write_pack(path, data, folder):
+    """Save checked pack data in the form an import keeps and return the pack as the catalog reads it: the pack's own
+    people count as written, and an entry's own count only where it differs."""
+    name, category, entries, description, people, groups, always, words = _checked(data)
+    every = data.get("people")
     own = lambda entry, base=every: {"text": entry, "people": people[entry]} if people.get(entry, base) != base else entry
     content = ({"groups": [{"group": group["name"], "words": group["words"],
                             "entries": [own(entry, group.get("people", every)) for entry in group["entries"]],
@@ -347,7 +355,40 @@ def import_pack(filename, text, root=None, user_root=None):
     atomic_json(path, {"name": name, "category": category, **({"description": description} if description else {}),
                        **({"people": every} if every is not None else {}), **({"words": words} if words else {}),
                        **({"always": True} if always else {}), **content})
-    return read_pack(path, category, match["folder"], USER_PREFIX)
+    return read_pack(path, category, folder, USER_PREFIX)
+
+
+def _own_pack(ident, root, user_root):
+    """(path, category row) of one of the user's own packs (id "data/<folder>/<file>"); built-in packs are the
+    project's and never edited here. Raises ValueError for any other id."""
+    root, user_root = _roots(root, user_root)
+    ident = str(ident or "")
+    if user_root is None or not ident.startswith(USER_PREFIX):
+        raise ValueError("only your own packs can be edited; built-in packs are read-only")
+    folder, _, stem = ident[len(USER_PREFIX):].rpartition("/")
+    categories, _ = read_categories(root)
+    match = next((row for row in categories if row["folder"] == folder), None)
+    path = user_root / folder / f"{stem}.json"
+    if match is None or not stem or Path(stem).name != stem or not path.is_file():
+        raise ValueError(f'there is no pack "{ident}" of yours to edit')
+    return path, match
+
+
+def pack_file(ident, root=None, user_root=None):
+    """One of the user's own packs as its file holds it (for the pack editor). Raises ValueError naming the problem."""
+    path, _ = _own_pack(ident, root, user_root)
+    return _parse(path.read_text(encoding="utf-8"))
+
+
+def save_pack(ident, data, root=None, user_root=None):
+    """Check one of the user's own packs as edited (its file's form, pack_file) and save it in place, as an import
+    saves it; it stays in its category. Returns the saved pack. Raises ValueError naming the first problem."""
+    path, match = _own_pack(ident, root, user_root)
+    if not isinstance(data, dict) or data.get("category") != match["id"]:
+        raise ValueError(f'the pack stays in its category, "{match["id"]}"')
+    if len(json.dumps(data, ensure_ascii=False).encode("utf-8")) > MAX_FILE_BYTES:
+        raise ValueError(f"a pack holds at most {MAX_FILE_BYTES // (1024 * 1024)} MB")
+    return _write_pack(path, data, match["folder"])
 
 
 def catalog_for(selection, root=None, user_root=None):

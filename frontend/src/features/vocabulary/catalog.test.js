@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanSelection, filterPacks, linkedPacks, missingLinks, packsByCategory, recordedNames, selectedNames,
+import { cleanSelection, filterPacks, linkedPacks, missingLinks, packSections, recordedNames, selectedNames,
   togglePack } from "./catalog.js";
 
 const catalog = {
@@ -13,9 +13,21 @@ const catalog = {
   problems: [],
 };
 
-test("packs are grouped under every registered category, empty ones included", () => {
-  assert.deepEqual(packsByCategory(catalog).map(({ category, packs }) => [category.id, packs.length]),
-    [["Spaces", 2], ["Lighting", 1], ["Objects", 0]]);
+test("the user's own packs are listed before the built-in ones, each in the catalog's order, without empty sections", () => {
+  const pack = (id, source) => ({ id, name: id, category: "Spaces", source, entries: ["a hall"] });
+  const packs = [pack("Spaces/A", "built-in"), pack("Spaces/B", "built-in"), pack("data/Spaces/A", "imported"),
+    pack("data/Spaces/B", "imported")];
+  assert.deepEqual(packSections(packs).map((section) => [section.title, section.packs.map(({ id }) => id)]),
+    [["Your packs", ["data/Spaces/A", "data/Spaces/B"]], ["Built-in", ["Spaces/A", "Spaces/B"]]]);
+  assert.deepEqual(packSections(packs.slice(0, 1)).map((section) => section.title), ["Built-in"]);
+  assert.deepEqual(packSections([]), []);
+});
+
+test("search finds a pack by its own tags and by its groups' tags", () => {
+  const tagged = { packs: [{ id: "a", name: "A", category: "Spaces", words: ["market"], entries: ["a hall"] },
+    { id: "b", name: "B", category: "Spaces", entries: ["a den"], groups: [{ name: "den", words: ["hideout"], entries: ["a den"] }] }] };
+  assert.deepEqual(filterPacks(tagged, "market").map(({ id }) => id), ["a"]);
+  assert.deepEqual(filterPacks(tagged, "Hideout").map(({ id }) => id), ["b"]);
 });
 
 test("search matches pack names, categories, descriptions and entry text; the category filter narrows it", () => {

@@ -1,0 +1,113 @@
+import { useCallback, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { api } from "../../api.js";
+import { ui } from "../../ui.js";
+import { isUnsaved } from "./packDrafts.js";
+import { catalogForm, entryCount, isGrouped, newGroup, packFaults, packFile } from "./packEditing.js";
+import PackGroup from "./PackGroup.jsx";
+import TagField from "./TagField.jsx";
+
+const NO_FAULTS = { entries: {}, groups: {}, total: 0 };
+const many = (amount, one, more) => `${amount} ${amount === 1 ? one : more}`;
+
+function statusText(faults, changes, saved) {
+  if (faults.total) return `Fix ${many(faults.total, "thing", "things")} before saving`;
+  if (changes) return many(changes, "unsaved change", "unsaved changes");
+  return saved ? "Saved" : "No unsaved changes";
+}
+
+/** The chosen pack: the user's own one to edit (draft, once its file is read), a built-in one to read. */
+export default function PackDetail({ pack, draft, problem, dispatch, onSaved }) {
+  const own = pack.source === "imported";
+  const form = useMemo(() => (own ? draft?.form : catalogForm(pack)), [own, draft?.form, pack]);
+  const faults = useMemo(() => (own && form ? packFaults(form) : NO_FAULTS), [own, form]);
+  const [find, setFind] = useState("");
+  const [openKey, setOpenKey] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const change = useCallback((edit, step) => dispatch({ type: "changed", id: pack.id, edit, step }), [dispatch, pack.id]);
+
+  async function save() {
+    const sent = { type: "saved", id: pack.id, form, file: packFile(form, draft.file) };
+    setSaving(true);
+    setError("");
+    try {
+      await api("/vocabulary/save", { id: pack.id, pack: sent.file });
+      dispatch(sent);
+      setSaved(true);
+      onSaved();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  function discard() {
+    if (window.confirm(`Discard your unsaved changes to ${pack.name}?`)) dispatch({ type: "discarded", id: pack.id });
+  }
+  function addGroup() {
+    const group = newGroup();
+    change((current) => ({ ...current, groups: [...current.groups, group] }));
+    setOpenKey(group.key);
+  }
+
+  const wanted = find.trim().toLowerCase();
+  const grouped = !!form && isGrouped(form);
+  const groups = (form?.groups || []).map((group) => ({ group,
+    entries: wanted ? group.entries.filter((entry) => entry.text.toLowerCase().includes(wanted)) : group.entries }))
+    .filter(({ entries }) => !wanted || entries.length);
+  const opened = openKey ?? form?.groups[0].key;
+  const changes = draft?.past.length || 0;
+  return <section className="pack-detail" aria-label="Pack">
+    <div className="pack-detail-top">
+      <div className="pack-detail-title"><h3>{pack.name}</h3>
+        {form && <span>{pack.category} · {many(entryCount(form), "entry", "entries")}
+          {form.groups.length > 1 && ` in ${form.groups.length} groups`}</span>}</div>
+      {own && problem && <div className={ui.message} role="alert"><span>{problem}</span></div>}
+      {own && !form && !problem && <p className="pack-note" role="status">Opening the pack…</p>}
+      {own && form && <>
+        <div className="pack-detail-about">
+          <label className={ui.field}><span>What this pack is for</span>
+            <input className={ui.input} value={form.description} onChange={(event) => {
+              const { value } = event.target;
+              change((current) => ({ ...current, description: value }), "description");
+            }} /></label>
+          <label className={ui.field}><span>People per entry</span>
+            <input className={ui.input} type="number" min={1} placeholder="Any" value={form.people} onChange={(event) => {
+              const { value } = event.target;
+              change((current) => ({ ...current, people: value }), "people");
+            }} /></label>
+        </div>
+        <div>
+          <TagField label="Tags for the whole pack" tags={form.words}
+            onChange={(words) => change((current) => ({ ...current, words }))} />
+          <p className="pack-hint">For Actions &amp; Poses packs: a request that says one of these words uses the pack.</p>
+        </div>
+      </>}
+      {!own && <p className="pack-note">{pack.description} This pack came with the app, so you can read it but not change it.</p>}
+      {form && <input className={ui.input} type="search" aria-label="Find in this pack" placeholder="Find in this pack"
+        value={find} onChange={(event) => setFind(event.target.value)} />}
+    </div>
+    {form && <div className="pack-groups">
+      {groups.map(({ group, entries }) => <PackGroup key={group.key} group={group} entries={entries} grouped={grouped}
+        open={!grouped || !!wanted || opened === group.key} onToggle={() => setOpenKey(opened === group.key ? "" : group.key)}
+        faults={faults} everyone={String(group.source?.people ?? form.people)} change={own ? change : undefined}
+        onRemove={form.groups.length > 1 ? () => change((current) => ({ ...current,
+          groups: current.groups.filter((item) => item.key !== group.key) })) : undefined} />)}
+      {wanted && !groups.length && <p className="pack-note">Nothing in this pack has that word.</p>}
+      {own && !wanted && <button className={`${ui.button} pack-add-group`} type="button" onClick={addGroup}>
+        <Plus size={15} aria-hidden="true" />Add group</button>}
+    </div>}
+    {own && form && <footer className="pack-save">
+      {error && <div className={ui.message} role="alert"><span>{error}</span></div>}
+      <span className="pack-status" role="status" data-state={faults.total ? "fault" : changes ? "changed" : "clean"}>
+        {statusText(faults, changes, saved)}</span>
+      <button className={ui.button} type="button" disabled={!isUnsaved(draft) || saving}
+        onClick={() => dispatch({ type: "undone", id: pack.id })}>Undo</button>
+      <button className={ui.button} type="button" disabled={!isUnsaved(draft) || saving} onClick={discard}>Discard</button>
+      <button className={ui.primaryButton} type="button" disabled={!isUnsaved(draft) || !!faults.total || saving} onClick={save}>
+        {saving ? "Saving…" : "Save pack"}</button>
+    </footer>}
+  </section>;
+}

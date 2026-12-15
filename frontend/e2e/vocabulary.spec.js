@@ -7,14 +7,52 @@ test.beforeEach(async ({ request }) => {
   expect((await request.put(path, { data: { revision: current.revision, draft: {} } })).ok()).toBe(true);
 });
 
-test("the Vocabulary tab lists every registered category and its packs", async ({ page }) => {
+// Every vocabulary request is answered here, so this test never reads or writes a pack file.
+test("the Vocabulary tab edits one of the user's own packs and only shows a built-in one", async ({ page }) => {
+  const file = { name: "Market day", category: "Spaces", words: ["market"], groups: [
+    { group: "stalls", words: ["stall"], entries: ["fruit stall", { text: "long table", people: 3 }] },
+    { group: "corners", words: ["corner"], entries: ["quiet corner"] }] };
+  const own = { id: "data/Spaces/market", name: file.name, category: "Spaces", source: "imported", words: file.words,
+    description: "", entries: ["fruit stall", "long table", "quiet corner"] };
+  const builtIn = { id: "Spaces/Halls", name: "Halls", category: "Spaces", source: "built-in", description: "Large rooms.",
+    entries: ["stone hall"] };
+  const sent = [];
+  await page.route("**/api/vocabulary/catalog", (route) => route.fulfill({ json: { ok: true, problems: [],
+    categories: [{ id: "Spaces", name: "Spaces" }], packs: [builtIn, own] } }));
+  await page.route("**/api/vocabulary/pack?*", (route) => route.fulfill({ json: { ok: true, pack: file } }));
+  await page.route("**/api/vocabulary/save", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true, pack: own } });
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Vocabulary", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Vocabulary", exact: true })).toBeVisible();
-  for (const name of ["Subjects", "Spaces", "Actions & Poses", "Effects & Atmosphere"]) {
-    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
-  }
-  await expect(page.getByRole("region", { name: "Spaces", exact: true }).getByRole("heading", { name: "Fantasy" })).toBeVisible();
+  const list = page.getByRole("region", { name: "Packs", exact: true });
+  const pack = page.getByRole("region", { name: "Pack", exact: true });
+  await expect(list.getByRole("button").first()).toContainText("Market day");
+  await expect(pack.getByRole("heading", { name: "Market day" })).toBeVisible();
+
+  await pack.getByLabel("New entries").fill("quiet corner");
+  await pack.getByLabel("New entries").press("Enter");
+  await expect(pack.getByText("Already in corners.")).toBeVisible();
+  await expect(pack.getByRole("button", { name: "Save pack" })).toBeDisabled();
+  await pack.getByRole("button", { name: "Undo" }).click();
+  await expect(pack.getByRole("status")).toHaveText("No unsaved changes");
+
+  await pack.getByLabel("Add to: Tags for the whole pack").fill("Bazaar");
+  await pack.getByLabel("Add to: Tags for the whole pack").press("Enter");
+  await pack.getByLabel("Entry", { exact: true }).nth(1).fill("long wooden table");
+  await expect(pack.getByRole("status")).toHaveText("2 unsaved changes");
+  await list.getByRole("button", { name: /Halls/ }).click();
+  await expect(pack).toContainText("you can read it but not change it");
+  await expect(pack.getByRole("button", { name: "Save pack" })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /Market day/ })).toContainText("Unsaved");
+  await list.getByRole("button", { name: /Market day/ }).click();
+  await pack.getByRole("button", { name: "Save pack" }).click();
+  await expect(pack.getByRole("status")).toHaveText("Saved");
+  expect(sent).toEqual([{ id: own.id, pack: { ...file, words: ["market", "bazaar"], groups: [
+    { ...file.groups[0], entries: ["fruit stall", { text: "long wooden table", people: 3 }] }, file.groups[1]] } }]);
+  const accessibility = await new AxeBuilder({ page }).include(".vocabulary-view").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(accessibility.violations).toEqual([]);
 });
 
 test("the Vocabulary Library searches, previews, and applies or discards a selection", async ({ page, request }) => {

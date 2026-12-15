@@ -1,8 +1,11 @@
-import { useRef, useState } from "react";
-import { Box, ChevronDown, Package, RefreshCw, Upload } from "lucide-react";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { RefreshCw, Upload } from "lucide-react";
 import { api } from "../../api.js";
 import { ui } from "../../ui.js";
-import { packsByCategory } from "./catalog.js";
+import { packSections } from "./catalog.js";
+import PackDetail from "./PackDetail.jsx";
+import { isUnsaved, packDrafts } from "./packDrafts.js";
+import PackList from "./PackList.jsx";
 import { useCatalog } from "./useCatalog.js";
 
 /** Sends each chosen file to the server, which saves it in data/vocabulary/<its category's folder>/. */
@@ -19,53 +22,64 @@ export async function importPackFiles(files, send = (body) => api("/vocabulary/i
   return results;
 }
 
-function PackCard({ pack }) {
-  return <li className="vocabulary-pack">
-    <div className="vocabulary-pack-heading">
-      <span className="vocabulary-pack-icon" aria-hidden="true"><Box size={18} /></span>
-      <div className="vocabulary-pack-title"><h4>{pack.name}</h4><span>{pack.source === "imported" ? "Imported · " : ""}{pack.id}.json</span></div>
-    </div>
-    {pack.description && <p className="vocabulary-description">{pack.description}</p>}
-    <p className="vocabulary-meta">{pack.entries.length} {pack.entries.length === 1 ? "entry" : "entries"}</p>
-    <details className="vocabulary-entries">
-      <summary>Entries<ChevronDown size={13} aria-hidden="true" /></summary>
-      <ul>{pack.entries.map((entry) => <li key={entry}>{entry}</li>)}</ul>
-    </details>
-  </li>;
-}
-
+/** The packs on the left, the chosen one on the right: the user's own to edit, a built-in one to read. */
 export default function VocabularyTab({ visible }) {
   const { catalog, error, loading, reload } = useCatalog(visible);
   const input = useRef(null);
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState([]);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const [drafts, dispatch] = useReducer(packDrafts, {});
+  const [problem, setProblem] = useState("");
+  const packs = catalog?.packs || [];
+  const pack = packs.find(({ id }) => id === selected) || packSections(packs)[0]?.packs[0];
+  const toOpen = visible && pack?.source === "imported" && !drafts[pack.id] ? pack.id : "";
+  const unsaved = Object.values(drafts).some(isUnsaved);
+
+  useEffect(() => { // catalog: a refresh tries again a pack that could not be opened
+    setProblem("");
+    if (!toOpen) return undefined;
+    let left = false;
+    api(`/vocabulary/pack?id=${encodeURIComponent(toOpen)}`)
+      .then((data) => { if (!left) dispatch({ type: "opened", id: toOpen, file: data.pack }); })
+      .catch((failure) => { if (!left) setProblem(failure.message); });
+    return () => { left = true; };
+  }, [toOpen, catalog]);
+  useEffect(() => { if (!visible) dispatch({ type: "closed" }); }, [visible]);
+  useEffect(() => {
+    if (!unsaved) return undefined;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  function refresh(ids) {
+    dispatch({ type: "closed", ids });
+    return reload();
+  }
   async function onFiles(event) {
     const files = [...(event.target.files || [])];
     event.target.value = "";
     if (!files.length) return;
     setImporting(true);
     const results = await importPackFiles(files);
+    const ids = results.filter((row) => row.ok).map((row) => row.pack.id);
     setImported(results);
     setImporting(false);
-    await reload();
+    if (ids.length) setSelected(ids[0]);
+    await refresh(ids);
   }
   return <section className="vocabulary-view" hidden={!visible} aria-label="Vocabulary" aria-busy={loading}>
     <div className={ui.pageHeading}>
-      <div><h2>Vocabulary</h2><p>Packs of optional words for the Dataset scene writer. Select them in the Dataset tab's Vocabulary Library.</p></div>
+      <div><h2>Vocabulary</h2><p>Packs of words the Dataset tab picks from. Choose one of yours to edit it.</p></div>
       <div className="flex flex-wrap gap-2">
         <input ref={input} type="file" accept=".json,application/json" multiple hidden aria-label="Vocabulary pack files"
           onChange={onFiles} />
-        <button className={ui.button} disabled={loading || importing} onClick={() => input.current?.click()}>
-          <Upload size={15} />{importing ? "Importing…" : "Import packs"}</button>
-        <button className={ui.button} disabled={loading} onClick={reload}><RefreshCw size={15} />Refresh</button>
-      </div>
-    </div>
-    <div className="vocabulary-guidance"><Package size={18} aria-hidden="true" />
-      <div>
-        <p>Import a pack: choose a JSON file such as</p>
-        <pre><code>{'{\n  "name": "Rooftops",\n  "category": "Spaces",\n  "description": "City rooftops at night",\n  "entries": ["rooftop bar", "water tower"]\n}'}</code></pre>
-        <p>The description is optional: a short note on what the pack is for and how its entries are written, which the
-          scene writer reads with the pack. It is saved in <code>data/vocabulary/</code>, in the folder of its category; importing the same file again replaces it.</p>
+        <button className={ui.button} type="button" disabled={loading || importing} onClick={() => input.current?.click()}>
+          <Upload size={15} aria-hidden="true" />{importing ? "Importing…" : "Import packs"}</button>
+        <button className={ui.button} type="button" disabled={loading} onClick={() => refresh()}>
+          <RefreshCw size={15} aria-hidden="true" />Refresh</button>
       </div>
     </div>
     {!!imported.length && <ul className="vocabulary-feedback" role="status">{imported.map((row) => <li key={row.file}>
@@ -77,12 +91,16 @@ export default function VocabularyTab({ visible }) {
       <span>Every other pack still works.</span>
       <ul>{catalog.problems.map((row, index) => <li key={`${row.file}-${index}`}><code>{row.file}</code>: {row.problem}</li>)}</ul>
     </div>}
-    {catalog && packsByCategory(catalog).map(({ category, packs }) => <section key={category.id} className="vocabulary-category"
-      aria-label={category.name}>
-      <h3>{category.name}</h3>
-      {category.description && <p className="vocabulary-description">{category.description}</p>}
-      {packs.length ? <ul className="vocabulary-packs">{packs.map((pack) => <PackCard key={pack.id} pack={pack} />)}</ul>
-        : <p className="vocabulary-empty">No {category.name} packs yet.</p>}
-    </section>)}
+    {pack && <div className="vocabulary-panes">
+      <PackList catalog={catalog} drafts={drafts} selected={pack.id} onSelect={setSelected} query={query} onQuery={setQuery} />
+      <PackDetail key={pack.id} pack={pack} draft={drafts[pack.id]} problem={problem} dispatch={dispatch} onSaved={reload} />
+    </div>}
+    <details className="vocabulary-format">
+      <summary>What a pack file looks like</summary>
+      <pre><code>{'{\n  "name": "Rooftops",\n  "category": "Spaces",\n  "description": "City rooftops at night",\n  "entries": ["rooftop bar", "water tower"]\n}'}</code></pre>
+      <p>Import packs saves a file like this in <code>data/vocabulary/</code>, in the folder of its category; importing the
+        same file again replaces it. The description is optional: a short note on what the pack is for, which the scene
+        writer reads with the pack.</p>
+    </details>
   </section>;
 }

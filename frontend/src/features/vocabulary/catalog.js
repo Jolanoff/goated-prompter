@@ -11,17 +11,21 @@ export function togglePack(ids, id) {
   return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 }
 
-/** [{ category, packs }] in registry order; every category is listed, with or without packs. */
-export function packsByCategory(catalog) {
-  return (catalog?.categories || []).map((category) => ({
-    category, packs: (catalog.packs || []).filter((pack) => pack.category === category.id) }));
+/** [{ title, note, packs }] of the packs shown: the user's own ones, then the built-in ones, without empty sections. */
+export function packSections(packs) {
+  return [
+    { title: "Your packs", note: "", packs: packs.filter((pack) => pack.source === "imported") },
+    { title: "Built-in", note: "Read-only", packs: packs.filter((pack) => pack.source !== "imported") },
+  ].filter((section) => section.packs.length);
 }
 
-/** The packs a search and category filter show: the query matches a pack's name, category, description or any entry. */
+/** The packs a search and category filter show: the query matches a pack's name, category, description, tags
+ * (its own and its groups' words) or any entry. */
 export function filterPacks(catalog, query = "", category = "") {
   const words = query.trim().toLowerCase();
   return (catalog?.packs || []).filter((pack) => (!category || pack.category === category) && (!words
-    || [pack.name, pack.category, pack.description || "", ...pack.entries].some((text) => text.toLowerCase().includes(words))));
+    || [pack.name, pack.category, pack.description || "", ...(pack.words || []),
+      ...(pack.groups || []).flatMap((group) => group.words), ...pack.entries].some((text) => text.toLowerCase().includes(words))));
 }
 
 /** The packs that work with a pack through slots: the ones its entries name in [brackets] ("uses") and the ones whose
