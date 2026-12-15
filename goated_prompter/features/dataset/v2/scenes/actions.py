@@ -169,6 +169,24 @@ def _without_people(text, brief):
     return " ".join(kept) if content_words(" ".join(kept)) else ""
 
 
+def rule_pools(groups, catalog, packs, brief, images, wider=None):
+    """{slot: groups}: each image's Actions & Poses groups chosen by its own rules (rules.per_image), searched among
+    every group the set may be dealt (wider, made fit for the cast and the act like action_plan's; else groups): the
+    groups whose words its rules say, of the run's packs whose words they say (pack_words) when they say some, else that
+    whole pack, else the set's own groups. A random option such as one position or one pack's act so decides that
+    image's entry, also one the request's own words would have left out."""
+    eligible = groups if wider is None else _eligible(brief, wider)
+    rows = [{"id": pack["id"], "words": pack_words(pack)} for pack in catalog["packs"]
+            if pack["category"] == ACTIONS_CATEGORY and pack["id"] in packs]
+    pools = {}
+    for number, own in images.items():
+        text = " ".join(own["must"])
+        chosen = {row["id"] for row in covering_search(rows, text)[0]}
+        searched = [group for group in eligible if group.get("pack") in chosen] if chosen else eligible
+        pools[number] = covering_search(searched, text)[0] or (searched if chosen else []) or groups
+    return pools
+
+
 def _act_words(brief):
     """The request's words for its one act when Understanding kept none for the action: the act it gave (the brief's
     acts), else the request without the words it uses for the other parts of the image (a place, things, light), so a
@@ -181,6 +199,16 @@ def _act_words(brief):
                     if not {word_stem(part) for part in content_words(word)} & other)
 
 
+def _eligible(brief, groups):
+    """The groups with only the entries the cast and the act allow: made for its people (_act_cast), without what the
+    request rules out, and, for an act done to someone, only those that give each their own part (distinct_roles)."""
+    pool = without_said(_act_cast(brief, groups), brief.get("avoid") or ())
+    if any(act["to"] for act in brief.get("acts") or ()):
+        pool = [kept for group in pool if (kept := {**group, "entries": [
+            entry for entry in group["entries"] if distinct_roles(entry, [group["name"], *group["words"]])]})["entries"]]
+    return pool
+
+
 def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
     """The Actions & Poses groups the images may be dealt, each with only its fitting entries; [] when none fits (see
     the module docstring). covered: the request's word stems that chose the run's packs by their words (pack_cover);
@@ -188,13 +216,9 @@ def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
     said_act: when Understanding kept no words for the action, the request's own words for its act speak for them
     (_act_words), so a set written directly is never dealt a whole pack of unrelated acts (a live guide showing a map,
     its act kept only inside the subject's words, got crates and a tablecloth)."""
-    acts = brief.get("acts") or []
-    if len(acts) > 1:
+    if len(brief.get("acts") or []) > 1:
         return []
-    pool = without_said(_act_cast(brief, groups), brief.get("avoid") or ())
-    if any(act["to"] for act in acts):
-        pool = [kept for group in pool if (kept := {**group, "entries": [
-            entry for entry in group["entries"] if distinct_roles(entry, [group["name"], *group["words"]])]})["entries"]]
+    pool = _eligible(brief, groups)
     words = _without_people(kept_words(brief).get("action") or (_act_words(brief) if said_act else ""), brief)
     if covered is not None:  # the groups whose words say most of the act beyond the packs' words, else all of them
         beyond = [frozenset().union(*covering_search([group], words)[1]) - covered for group in pool]

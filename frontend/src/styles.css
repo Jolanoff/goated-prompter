@@ -255,6 +255,7 @@
   .dataset-configuration .director-description { margin-top: 0; }
   .dataset-configuration .choice-card { padding: 14px; }
   .dataset-advanced { border-top: 1px solid var(--color-line); padding-top: 14px; }
+  .dataset-rule-kinds { display: flex; gap: 6px; margin-top: -4px; }
   .dataset-rules-indicator { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: var(--color-selected); color: var(--color-accent); font-size: 11px; font-weight: 600; }
   .dataset-config-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 26px; border-top: 1px solid var(--color-line); background: var(--raised); }
   .dataset-config-actions p { max-width: 52ch; color: var(--color-muted); font-size: 12px; }

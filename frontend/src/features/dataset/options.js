@@ -45,6 +45,10 @@ export const triggerExpansions = [["off", "Exact text"], ["on", "Meaning only"],
 export const maxTriggers = 20;
 
 export const maxSeed = 4294967295;
+// The kinds a line of the rules box may start with (options/dataset.py RULE_KINDS); each has a button.
+export const ruleKinds = ["MUST", "RANDOM", "NEVER"];
+// The rules box with a new line of that kind at its end, ready to type into.
+export const withRuleLine = (text, kind) => `${text.replace(/\s+$/, "")}${text.trim() ? "\n" : ""}${kind}: `;
 // An exact image size instead of a ratio: each side within min..max pixels, in steps of step.
 export const imageSizeLimits = { min: 256, max: 4096, step: 16 };
 

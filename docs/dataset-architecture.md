@@ -489,7 +489,17 @@ chosen so is dealt whole, though its entries say the act in other words, unless 
 some of its groups by their words (`actions.pack_cover`, `action_plan`); the cast, what the request rules out and parts
 for everyone (`distinct_roles`) are still checked, and the entries are dealt in a seeded spread. When no pack's words are
 said, the request's words decide as in every other set, and a selected pack none of whose entries says the act gives a
-note that asks for the act's words in the pack. An entry goes to the writer
+note that asks for the act's words in the pack.
+
+The rules box (`v2/rules.py`) gives each image only its own rules: a line may start with `MUST:` (every image; also a line
+without a kind), `NEVER:` (no image) or `RANDOM:` (options split by `|`, commas, `/`, "or", or "and", shared out evenly
+over the set in a seeded order, so each image gets one). The writer and the per-set act lines read an image's `rules`
+and `never`, never the whole box (a live writer copied its lines into prompts), and Understanding reads the box without
+its random lines. The rules' words also choose: each random option may bring its own pack (`with_pack_words`), an
+image's rules pick its pose among everything the set may be dealt, not only what the request's words left
+(`actions.rule_pools`), and its place among every safe place (`entries.ruled_pools`, `places.safe_places`), and a never
+line takes out every entry, pose group and place group it names (`entries.without_never`). What the request, the rules or someone's "described as" say a
+person wears or has bare holds exactly; nothing else about clothing is dealt or asked for. An entry goes to the writer
 with its pack's author note, which says who its letters are. The writer answers with who each letter is, knowing whom the
 act is done to (`done_to`), and then the prompt, so nobody's part changes from image to image. An image without an entry
 also gets how the set's earlier prompts begin, so it shows another moment.

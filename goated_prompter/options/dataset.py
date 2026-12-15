@@ -78,6 +78,9 @@ def aspect_value(value):
         raise ValueError(f"Image width and height must be {MIN_SIDE} to {MAX_SIDE} pixels, in steps of {SIDE_STEP}.")
     return f"{size[0]}x{size[1]}"
 # Like ComfyUI's control: a new seed each run, the same seed, or the last seed plus one.
+# The kinds a line of the rules box may start with (v2/rules.py): holds in every image, in none, or one option per
+# image. The box has a button for each.
+RULE_KINDS = ("MUST", "RANDOM", "NEVER")
 SEED_MODES = ("randomize", "fixed", "increment")
 # Dataset triggers: what each one stands for, and whether its exact text is placed by code ("off"), its meaning is
 # written by the model in every prompt ("on"), or both.

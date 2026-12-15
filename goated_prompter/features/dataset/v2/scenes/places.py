@@ -242,13 +242,19 @@ def fitting(found, brief, embeddings=None):
                  embeddings, ACT_Z)
 
 
+def safe_places(brief, groups):
+    """The place groups a set may be dealt: in an adult set never a place made for children (safety.child_place),
+    whichever pack holds it, nor a group named for one."""
+    if brief.get("path") != "nsfw_character":
+        return groups
+    return [{**group, "entries": entries} for group in groups if not child_place(group["name"])
+            and (entries := [entry for entry in group["entries"] if not child_place(entry)])]
+
+
 def place_plan(brief, groups, embeddings=None):
     """(groups to deal from in order, setting): the places this run deals, by the rules above, only those that suit what
-    the request does there (fitting); ([], "") for none. An adult set is never dealt a place made for children
-    (safety.child_place), whichever pack holds it."""
-    if brief.get("path") == "nsfw_character":
-        groups = [{**group, "entries": entries} for group in groups if not child_place(group["name"])
-                  and (entries := [entry for entry in group["entries"] if not child_place(entry)])]
+    the request does there (fitting); ([], "") for none, never one safe_places leaves out."""
+    groups = safe_places(brief, groups)
     found, setting = _place_plan(brief, groups, embeddings)
     return fitting(found, brief, embeddings), setting
 

@@ -162,8 +162,10 @@ class DirectSets(unittest.TestCase):
             self.assertIn("say where their legs and feet are", " ".join(calls[0].system_message.split()),
                           "a body is drawn as far down as it is named")
         rules = " ".join((DIRECT_RULES + ADULT_RULE).split()).casefold()
-        for word in ("garment", "clothing", "clothes", "undressed", "wears", "dressed", "bare"):
+        for word in ("garment", "clothing", "clothes", "undressed", "dressed"):
             self.assertNotIn(word, rules, "the set's own rules deal and ask for no clothing")
+        self.assertIn("say a person wears or has bare, all of it or only some of it, holds exactly in every image", rules,
+                      "only what the user says of it holds")
 
     def written(self, brief):
         self.calls.clear()
@@ -486,6 +488,30 @@ class DirectSets(unittest.TestCase):
         self.assertEqual(actions.action_plan(reading, groups, said_act=True), [], "never a pack of other acts")
         open_act = {**unsaid, "input": {**brief["input"], "request": "a man and a woman in a hall"}}
         self.assertEqual(len(actions.action_plan(open_act, groups, said_act=True)), 2, "an open act takes any entry")
+
+    def test_the_rules_box_gives_each_image_its_own_rules_and_entries(self):
+        brief = self.brief(constraints="MUST: a red scarf\nRANDOM: ballroom | jive\nNEVER: rain")
+        result, _ = self.write(brief)
+        options = [scene["direct"]["rules"][1] for scene in result["scenes"]]
+        self.assertEqual(sorted(options), ["ballroom", "ballroom", "jive", "jive"], "shared out evenly")
+        for scene, option in zip(result["scenes"], options):
+            self.assertEqual((scene["direct"]["rules"][0], scene["direct"]["never"]), ("a red scarf", ["rain"]))
+            self.assertIn(scene["entry"], GROUPS[0 if option == "ballroom" else 1]["entries"], "its option names its group")
+        for call in self.calls:
+            message = json.loads(call.user_message)
+            self.assertNotIn("rules", message, "never the whole box: a writer copied its lines")
+            self.assertEqual(len(message["image"]["rules"]), 2)
+        self.assertIn("rules", json.loads(self.told[0].user_message)["images"]["1"])
+
+    def test_a_random_option_finds_its_group_though_the_requests_words_left_it_out(self):
+        result = self.write_scenes(self.brief(action="dancing a waltz", constraints="RANDOM: ballroom | jive"))
+        for scene in result["scenes"]:
+            group = 0 if scene["direct"]["rules"][0] == "ballroom" else 1
+            self.assertIn(scene["entry"], GROUPS[group]["entries"], "the act's words chose only the waltz")
+
+    def test_a_never_line_takes_out_the_group_it_names(self):
+        result = self.write_scenes(self.brief(constraints="NEVER: jive"))
+        self.assertTrue({scene["entry"] for scene in result["scenes"]} <= set(GROUPS[0]["entries"]))
 
     def test_a_version_22_brief_keeps_its_stored_groups(self):
         saved = {**self.brief(), "version": 22, "action_groups": [{"pack": PACK, "group": "waltz"}]}

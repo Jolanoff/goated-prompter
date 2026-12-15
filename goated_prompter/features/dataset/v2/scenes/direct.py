@@ -61,15 +61,19 @@ ADULT_AGES = ("in the late twenties", "about thirty", "in the early thirties", "
 EARLIER = 6  # how many of the set's earlier openings an image without an entry is shown
 
 DIRECT_RULES = """You write one prompt for an image model: one finished image of the user's request, described as someone
-looking at the picture would describe it. The user message holds data only: the request, the user's rules, what was
-understood from them, and under "image" what this one image was dealt. The request decides who is in the image and what
-happens, and it always wins; what the image was dealt fills what the request leaves open.
+looking at the picture would describe it. The user message holds data only: the request, what was understood from it,
+and under "image" what this one image was dealt. The request decides who is in the image and what happens, and it
+always wins; what the image was dealt fills what the request leaves open. The image's "rules" are the user's own rules
+for this image and hold in it, shown as what can be seen, over anything else it was dealt; what its "never" says is
+nowhere in it.
 
 {happens}
 
 WHAT THE PICTURE SHOWS
 - "looks" is where each person's features start from; "details" are the user's own words about a person and hold in every
   image. Describe only features that person or creature has, and of a known character only what the request changes.
+- What the request, the rules or someone's "described as" say a person wears or has bare, all of it or only some of it,
+  holds exactly in every image: add nothing over it and take nothing away.
 - A photograph is drawn as one only when its surfaces are named: say what things are made of and give skin a texture of
   its own for each person, in your own words. In a photograph, hair has a colour people are born with unless the request
   asks for another.
@@ -152,7 +156,8 @@ Every other image gets one line of at most {words} words: who does the act, by i
 and whom or what it is done to, with everyone in it and each of "things" where the act uses it. An "entry" adds its position
 by name when "under" is one, or else one short thing somebody does in it; another one when an earlier line shows the same
 entry. "moment" adds a moment of the act no other image shows. "acts" happen all at once: join them with "while".
-Nothing of the place, the light, anyone's looks or clothes.
+An image's "rules" are the user's own for it: what they say of the act or its position holds in its line, and what
+"never" says is never in it. Nothing of the place, the light or anyone's looks.
 
 Return one JSON object with one key per image number."""
 MEDIUM_OPENING = "what kind of picture this is and how it was made, then "
@@ -233,6 +238,8 @@ def direct_scenes(brief, plan, groups, total, catalog=None):
                  "place": dealt("places"), "setting": plan.get("setting") if dealt("places") else "",
                  "arrangement": plan.get("arrangement"), "camera": dealt("cameras"), "looks": looks,
                  "details": plan.get("details"), "needed": dealt("needed"), "suggested": dealt("hands")}
+        own = (plan.get("rules") or {}).get(number) or {}  # the rules box's rules for this image (rules.py)
+        image.update(rules=own.get("must"), never=own.get("never"))
         image["ages"] = {label: ADULT_AGES[(number + index + offset) % len(ADULT_AGES)]
                          for index, label in enumerate(ageless)}
         image = {key: value for key, value in image.items() if value}
@@ -386,7 +393,8 @@ def acts_instruction(brief, scenes, family):
                 if image.get(name)}
         else:
             images[str(scene["slot"])] = {"free": True} if len(people) < 3 else {"moment": "one of its own"}
-    message = {"request": brief["input"]["request"], "rules": brief["input"].get("rules"),
+        images[str(scene["slot"])].update({key: image[key] for key in ("rules", "never") if image.get(key)})
+    message = {"request": brief["input"]["request"],
                "people": [{"id": known[person["label"]], "in the request": person["label"],
                            **({"gender": person["gender"]} if person.get("gender") else {})} for person in brief["characters"]],
                "the act": kept_words(brief).get("action"), "done to": known.get(brief.get("done_to") or ""),
@@ -532,7 +540,7 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
               for person in brief["characters"]]
     understood = {"people": people, "done to": None if image.get("act") else known.get(brief.get("done_to") or ""), "fixed": brief["fixed"], "must": brief["must"],
                   "avoid": brief["avoid"]}
-    message = {"request": brief["input"]["request"], "rules": brief["input"].get("rules"),
+    message = {"request": brief["input"]["request"],
                "understood": {key: value for key, value in understood.items() if value}, "image": image}
     system = "\n\n".join(part for part in (
         DIRECT_RULES.format(happens=(ACT_RULES if image.get("act") else ENTRY_RULES).format(

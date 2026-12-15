@@ -74,6 +74,7 @@ from ....options.dataset import CONSISTENCY_LEVELS, CONSISTENCY_PARTS, FACINGS, 
 from ...vocabulary.retrieval import base_word, content_words
 from .aspect import aspect_shape
 from .consistency import asks_same, resolve
+from .rules import box_lines, without_random
 from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference
 from .triggers import all_text, brief_triggers, data_triggers, personal_numbers
 
@@ -275,17 +276,13 @@ A character trigger that fits several people of the request equally well belongs
 person it names first."""
 
 
-def _rules(data):
-    return [line.strip() for line in str(data.get("constraints") or "").splitlines() if line.strip()]
-
-
 def _user_text(data):
-    return "\n".join([data["subject"], *_rules(data), *copied_input(data)["guided_inputs"]])
+    return "\n".join([data["subject"], *box_lines(data), *copied_input(data)["guided_inputs"]])
 
 
 def copied_input(data):
     return {"request": data["subject"].strip(), "triggers": [dict(trigger) for trigger in data_triggers(data)],
-            "rules": _rules(data),
+            "rules": box_lines(data),
             "amount": data.get("amount"), "nsfw": data.get("nsfw") is True,
             "source_mode": data.get("source_mode", "random"),
             "guided_inputs": [line.strip() for line in str(data.get("inputs") or "").splitlines() if line.strip()]
@@ -349,7 +346,8 @@ def instruction(data, family="qwen", errors=(), direct=False):
         system += DONE_TO_RULE
     if errors:
         system += "\n\nYour previous answer broke these rules. Return the complete corrected JSON:\n- " + "\n- ".join(errors)
-    user = {"request": data["subject"].strip(), "rules": _rules(data)}
+    # The rules box's random lines vary per image (rules.py): read as one set, they would hold everywhere.
+    user = {"request": data["subject"].strip(), "rules": without_random(box_lines(data)) if direct else box_lines(data)}
     if shape := aspect_shape(data.get("aspect", "Auto")):
         user["image_shape"] = f'{shape[0]} ({data["aspect"]})'
     if triggers := data_triggers(data):

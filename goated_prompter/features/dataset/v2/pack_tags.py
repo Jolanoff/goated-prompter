@@ -14,6 +14,7 @@ import re
 
 from ...vocabulary.catalog import load_catalog, slot_key
 from ...vocabulary.retrieval import covering_search, pack_words
+from .rules import box_lines, rule_words
 from .scenes.direct import direct_draft
 from .scenes.settings import ACTIONS_CATEGORY
 
@@ -52,7 +53,8 @@ def with_pack_tags(data, catalog=None):
 def with_pack_words(data, catalog=None):
     """The draft with the Actions & Poses packs whose words (retrieval.pack_words) its request says in any form and
     order, of the selected ones, or of every such pack when none is selected: those that cover the most of the
-    request's words (retrieval.covering_search), several when they cover as much. The selected Actions & Poses packs
+    request's words with the rules box's must lines (retrieval.covering_search), several when they cover as much, and
+    those each random option of the box says on its own (rules.py). The selected Actions & Poses packs
     they outrank are left out; packs of other categories stay. Each image is then dealt from the whole pack unless the
     request's other words name some of its groups (scenes/actions.py action_plan). Unchanged when no pack's words are
     said, when a selected pack is not installed (the run reports it), and for a set the scene writer writes, which
@@ -64,7 +66,11 @@ def with_pack_words(data, catalog=None):
         return data
     actions = [pack for pack in catalog["packs"] if pack["category"] == ACTIONS_CATEGORY]
     chosen = [pack for pack in actions if pack["id"] in data["vocabulary_packs"]] or actions
-    found, _ = covering_search([{"id": pack["id"], "words": pack_words(pack)} for pack in chosen], data["subject"])
+    rows = [{"id": pack["id"], "words": pack_words(pack)} for pack in chosen]
+    musts, options = rule_words(box_lines(data))  # the rules box's: each random option may bring a pack of its own
+    found = []
+    for text in (f"{data['subject']} {musts}", *options):
+        found += [row for row in covering_search(rows, text)[0] if row not in found]
     if not found:
         return data
     others = {pack["id"] for pack in actions}

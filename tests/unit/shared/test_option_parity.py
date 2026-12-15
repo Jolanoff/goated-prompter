@@ -36,6 +36,9 @@ class OptionParityTests(unittest.TestCase):
                          dataset.CONSISTENCY_LEVELS)
         self.assertEqual(exported("features/dataset/options.js", "typeConsistency"), dataset.TYPE_CONSISTENCY)
 
+    def test_dataset_rule_kinds_match_backend(self):
+        self.assertEqual(tuple(exported("features/dataset/options.js", "ruleKinds")), dataset.RULE_KINDS)
+
     def test_dataset_seed_options_match_backend(self):
         self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "seedModes")),
                          dataset.SEED_MODES)

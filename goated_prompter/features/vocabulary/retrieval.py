@@ -93,7 +93,7 @@ def pack_words(pack):
 
 
 def groups_of(catalog, category, selection):
-    """[{"name", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected"}]: the selected packs'
+    """[{"name", "pack", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected"}]: the selected packs'
     groups, then the always-on ones'. A group's words include its name; worlds and shapes are None when the group fits
     every world or image shape, kinds when it is a human's; people is {entry: how many people it needs} for the
     entries that say so."""
@@ -108,7 +108,7 @@ def groups_of(catalog, category, selection):
             own = [entry for entry in group["entries"] if key(entry) not in seen]
             seen.update(key(entry) for entry in own)
             if own:
-                rows.append({"name": group["name"],
+                rows.append({"name": group["name"], "pack": pack["id"],
                              "words": list(dict.fromkeys([group["name"].casefold(), *group["words"]])),
                              "entries": own, "worlds": tuple(group["worlds"]) if group.get("worlds") else None,
                              "shapes": tuple(group["shapes"]) if group.get("shapes") else None,

@@ -23,18 +23,21 @@ from typing import Callable
 
 from ....vocabulary.catalog import always_on
 from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
+from ..rules import per_image
 from ....vocabulary.selection import deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
-from .actions import (act_plans, action_plan, deal_actions, deal_assignments, pack_cover, suited_to_place,
+from .actions import (act_plans, action_plan, deal_actions, deal_assignments, pack_cover, rule_pools,
+                      suited_to_place,
                       with_roles)
 from .camera import CAMERA, camera_frames, deal_cameras
 from .direct import direct_applies
 from ..understanding import is_human
 from .clothing import CLOTHING, dressed, for_sex
-from .entries import (_only, deal_frames, deal_hands, deal_named, deal_per_person, entry_cap, kept_things, named_things,
-                      offered, required_frame, requested_words, said_of, _entry_key)
+from .entries import (_entry_key, _only, deal_by_pools, deal_frames, deal_hands, deal_named, deal_per_person,
+                       entry_cap, kept_things, named_things, offered, requested_words, required_frame, ruled_pools,
+                       said_of, without_never)
 from .looks import SUBJECTS, deal_looks, look_words, requested_details
-from .places import SPACES, arrangement, place_plan
+from .places import SPACES, arrangement, place_plan, safe_places
 from .props import OBJECTS
 from .request import deals_frames
 from .settings import ACTIONS_CATEGORY, EFFECTS, EXPRESSIONS, LIGHTING, MOOD
@@ -80,10 +83,17 @@ def _settle_acts(run):
 # separate acts (act_plans), each act kept with its own people and roles; with none, the writer builds the act. A set
 # written directly whose request says its packs' words may be dealt from the whole packs (pack_cover), and its act's own
 # words count when Understanding kept none for the action.
+def _nevers(run):
+    """What the rules box's never lines rule out, the same for every image (rules.per_image)."""
+    return sorted({text for own in run["plan"].get("rules", {}).values() for text in own["never"]})
+
+
 def _find_actions(run, rows):
     found = offered(rows, ACTIONS_CATEGORY, run["groups"])
+    if run["direct"]:  # what the rules box rules out is never dealt; its rules search all that is left (rules.py)
+        run["eligible"] = found = without_never(found, _nevers(run))
     run["plans"] = act_plans(run["brief"], found, run["embeddings"])
-    direct = direct_applies(run["brief"], run["guided"])
+    direct = run["direct"]
     covered = pack_cover(run["catalog"], run["selection"]["packs"], run["brief"]["input"]["request"]) if direct else None
     poses = action_plan(run["brief"], found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
         group for _, plan in run["plans"] for group in plan]
@@ -96,8 +106,11 @@ def _deal_actions(run, poses):
     held = locked(ACTIONS_CATEGORY, run)
     run["assigned"] = (with_roles(deal_assignments(run["plans"], total, run["rng"], held))
                        if run["plans"] and poses else None)
+    ruled = run["direct"] and any(own["must"] for own in run["plan"]["rules"].values())
     run["dealt"] = (_entries_text(run["assigned"]) if run["assigned"] is not None
-                    else deal_actions(poses, total, run["rng"], held) if poses else {})
+                    else deal_by_pools(rule_pools(poses, run["catalog"], run["selection"]["packs"], run["brief"],
+                                                  run["plan"]["rules"], run["eligible"]), deal_actions, run["rng"], held)
+                    if poses and ruled else deal_actions(poses, total, run["rng"], held) if poses else {})
     run["plan"].update({"entries": {_entry_key(entry): entry for entry in entries} or None,
                         "cap": total if held else entry_cap(entries, total), "used": {},
                         "dealt": {} if run["assigned"] is not None else run["dealt"]})
@@ -117,11 +130,18 @@ def _find_places(run, rows):
 
 
 def _deal_places(run, places):
-    if not places:
-        return False
     plan, held = run["plan"], locked(SPACES, run)
-    plan["places"] = deal_spread(places, run["total"], run["rng"], locked=held)
-    if run["dealt"] and not held:  # each dealt pose gets the dealt place that suits it best
+    # An image whose own rules name a place is dealt one of it, searched among every place the set may be dealt, and a
+    # never line's place is none of them (rules.py); such a set keeps each place where it is.
+    if run["direct"]:
+        places = without_never(places, _nevers(run))
+    ruled = (ruled_pools(places, plan.get("rules"), without_never(safe_places(run["brief"], run["spaces"]), _nevers(run)))
+             if run["direct"] and not held else None)
+    if not places and not ruled:
+        return False
+    plan["places"] = (deal_by_pools(ruled, deal_spread, run["rng"]) if ruled
+                      else deal_spread(places, run["total"], run["rng"], locked=held))
+    if run["dealt"] and not held and not ruled:  # each dealt pose gets the dealt place that suits it best
         plan["places"] = pair(plan["places"], run["dealt"],
                               lambda pose, entries: fit_scores(pose, entries, run["embeddings"]))
     if run["assigned"] is not None:  # an entry its image's place does not suit is dropped there, never its act
@@ -366,9 +386,11 @@ def plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided):
     run = {"brief": brief, "catalog": catalog, "selection": selection, "groups": groups, "embeddings": embeddings,
            "rng": rng, "guided": guided, "total": brief["input"]["amount"], "levels": levels(brief),
            "plans": None, "assigned": None, "dealt": {}, "spaces": [], "setting": "", "named": [], "asked": {},
-           "pools": {}, "scene": {}, "dealt_here": set(),
+           "pools": {}, "scene": {}, "dealt_here": set(), "direct": direct_applies(brief, guided),
            # The request's spatial relations go with every image, places dealt or not (scene ideas keep their own).
            "plan": {"arrangement": [] if guided else arrangement(brief)}}
+    if run["direct"]:  # each image's own rules from the rules box, read by its deal and its writer (rules.py)
+        run["plan"]["rules"] = per_image(brief["input"].get("rules"), run["total"], brief["input"].get("seed") or 0)
     applies = {policy.category: policy.applies_when(run) for policy in POLICIES}
     found = {}
     for policy in POLICIES:  # retrieval and compatibility filters: no random call

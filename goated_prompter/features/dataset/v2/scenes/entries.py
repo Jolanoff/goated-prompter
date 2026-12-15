@@ -4,7 +4,8 @@ and dealing suggestions and frames."""
 import math
 import re
 
-from ....vocabulary.retrieval import base_word, content_words, groups_of, said_entries, word_stem
+from ....vocabulary.retrieval import (base_word, content_words, covering_search, groups_of, said_entries,
+                                     without_said, word_stem)
 from ....vocabulary.selection import deal_spread
 
 from ..consistency import kept_words
@@ -164,6 +165,38 @@ def said_of(brief, part):
             if label in owners:
                 found.setdefault(label, []).append(phrase)
     return found
+
+
+def ruled_pools(groups, images, wider=None):
+    """{slot: groups} for a category dealt per image: the groups whose words an image's own rules say (rules.py
+    per_image, retrieval.covering_search), searched in wider when given (every group the run may deal, where groups are
+    only those that suit the request), else all of groups; None when no image's rules name one, so the set keeps its
+    one deal. A rule that names a place deals its image a place of it: a live set narrowed to bars and living rooms
+    for a dance kept those over "on a beach"."""
+    pools = {number: covering_search(groups if wider is None else wider, " ".join(own["must"]))[0] or groups
+             for number, own in (images or {}).items()}
+    return pools if any(pool is not groups for pool in pools.values()) else None
+
+
+def without_never(groups, phrases):
+    """The groups without what the rules box's never lines rule out (rules.py): the entries that say one
+    (retrieval.without_said) and every group whose words one says, each group judged on its own, a position or a place
+    by its name."""
+    groups = without_said(groups, phrases)
+    return [group for group in groups if not any(covering_search([group], phrase)[0] for phrase in phrases)]
+
+
+def deal_by_pools(pools, deal, rng, locked=False):
+    """{slot: entry}: the images left the same groups (rule_pools, ruled_pools) share one deal over them,
+    deal(groups, count, rng, locked) giving {1..count: entry}."""
+    shared = {}
+    for number, pool in pools.items():
+        shared.setdefault(tuple(map(id, pool)), (pool, []))[1].append(number)
+    dealt = {}
+    for pool, numbers in shared.values():
+        cards = deal(pool, len(numbers), rng, locked)
+        dealt.update({number: cards[index] for index, number in enumerate(numbers, 1) if index in cards})
+    return dealt
 
 
 def deal_per_person(pools, total, rng, fixed=False):

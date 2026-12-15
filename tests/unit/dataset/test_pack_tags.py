@@ -70,6 +70,12 @@ class PackWordTests(unittest.TestCase):
         kept = direct("two people reading", ["A/Group-Dances", "A/Cooking"])
         self.assertIs(with_pack_words(kept, WORDED), kept, "no selected pack's words are said: the selection stays")
 
+    def test_each_random_option_of_the_rules_box_may_bring_its_own_pack(self):
+        read = with_pack_words(direct("two people dancing", constraints="RANDOM: cooking together | resting"), WORDED)
+        self.assertEqual(read["vocabulary_packs"], ["A/Dances", "A/Cooking"])
+        must = with_pack_words(direct("two people", constraints="MUST: dancing"), WORDED)
+        self.assertEqual(must["vocabulary_packs"], ["A/Dances"], "a must line counts with the request")
+
     def test_a_selected_pack_that_is_not_installed_leaves_the_selection_to_the_runs_own_check(self):
         gone = direct("two people dancing", ["A/Removed"])
         self.assertIs(with_pack_words(gone, WORDED), gone, "never read as nothing selected")

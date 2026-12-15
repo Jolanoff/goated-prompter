@@ -15,7 +15,7 @@ import DatasetConsistency from "./DatasetConsistency.jsx";
 import { useCatalog } from "../vocabulary/useCatalog.js";
 import { cleanSelection, recordedNames, selectedNames } from "../vocabulary/catalog.js";
 import { RunPrompts, RunScenes } from "./DatasetRunPages.jsx";
-import { excludedDirectors, maxSeed, seedModes, triggerTypes } from "./options.js";
+import { excludedDirectors, maxSeed, ruleKinds, seedModes, triggerTypes, withRuleLine } from "./options.js";
 import { captures, styleChoices, styleFamily, styles, subStyleChoices } from "../../shared/workflow/options.js";
 import DatasetAspect from "./DatasetAspect.jsx";
 import DatasetRequest from "./DatasetRequest.jsx";
@@ -196,12 +196,21 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
                <summary><SlidersHorizontal size={14} aria-hidden="true" /><span>Advanced options</span>
                  {draft.constraints.trim() && <span className="dataset-rules-indicator">Rules added</span>}<ChevronDown size={14} aria-hidden="true" /></summary>
                <div className="dataset-config-fields mt-4">
-                 <label className={ui.field}><span>Consistency rules (optional)</span>
+                 <label className={ui.field}><span>Rules (optional)</span>
                    <textarea className={ui.notesInput} aria-label="Consistency rules" maxLength={10000}
                      value={draft.constraints} onChange={(event) => update({ constraints: event.target.value })}
-                     placeholder={"Same hairstyle and outfit\nNo outdoor scenes\nEach image shows a different mishap"} />
-                   <small className={ui.directorDescription}>One rule per line.</small>
+                     placeholder={"MUST: same hairstyle\nRANDOM: a beach | a forest | a city street\nNEVER: rain"} />
+                   <small className={ui.directorDescription}>
+                     One rule per line. MUST holds in every image, NEVER in none, and RANDOM gives each image one of its
+                     options, shared out evenly. A line without a kind is a MUST.
+                   </small>
                  </label>
+                 <div className="dataset-rule-kinds" role="group" aria-label="Add a rule">
+                   {ruleKinds.map((kind) => (
+                     <button key={kind} type="button" className={ui.button}
+                       onClick={() => update({ constraints: withRuleLine(draft.constraints, kind) })}>{kind}:</button>
+                   ))}
+                 </div>
                  <div className="dataset-subject-fields">
                    <label className={ui.field}><span>Seed</span>
                      <input className={ui.input} aria-label="Seed" type="number" min={0} max={maxSeed} step={1} value={draft.seed}
