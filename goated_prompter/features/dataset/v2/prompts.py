@@ -763,8 +763,13 @@ def act_problem(prompt, brief, scene):
     (safety.explicit_text): the act was softened or told only after everyone's looks."""
     asked = " ".join([brief["input"]["request"], *brief["input"].get("rules", ()), str(scene.get("entry") or "")])
     if brief["path"] == "nsfw_character" and explicit_text(asked) and not explicit_text(_begins(prompt)):
-        return ("The first two sentences do not say the act. Say it there plainly, with the request's own words for it, "
-                "never softer ones.")
+        # Pointed at the request alone, a retry pasted the request's words in front of the entry's position; the words
+        # come from the first that says the act: the image's entry, the request, then the rules.
+        sources = (("the image's entry", str(scene.get("entry") or "")), ("the request", brief["input"]["request"]),
+                   ("the rules", " ".join(brief["input"].get("rules", ()))))
+        words = next((name for name, text in sources if explicit_text(text)), "the request")
+        return (f"The first two sentences do not say the act. Say it plainly in the first sentence, once, with the words "
+                f"{words} uses for it, never softer ones, in one sentence that reads naturally.")
     return None
 
 

@@ -64,11 +64,11 @@ MAX_TOKENS = 1200
 EXAMPLES = 2
 EXAMPLES_RULE = (
     "EXAMPLES OF GOOD PROMPTS FOR THIS MODEL\n"
-    "These prompts show how a good prompt for this model is built. Copy their craft: how concretely each person, their "
-    "posture, the setting, the light and the camera are described, and how dense the detail is. Never copy what they "
-    "show: the people and their ages, what happens, the setting, the clothing, the medium, the palette, the camera, the "
-    "framing and the sentences come from this request and what this image was dealt. Every rule above wins over them, "
-    "the opening sentence among them. The selected length still sets roughly how long.")
+    "These prompts show how a good prompt for this model is built. Copy their craft only: how concretely each person, "
+    "their posture, the setting, the light and the camera are described, and how dense the detail is. What happens and "
+    "the words for it, the people and their ages, whether and what they wear, the setting, the medium, the palette, "
+    "the camera, the framing and the sentences come from this image's instructions, and every rule here, how to open "
+    "the prompt included, overrides the examples. The selected length still sets roughly how long.")
 # How old everyone is in an adult set when the user gives no age: with a build alone, an adult was once drawn as a child.
 ADULT_AGES = ("in the late twenties", "about thirty", "in the early thirties", "in the late thirties", "in the early forties")
 EARLIER = 6  # how many of the set's earlier openings an image without an entry is shown
@@ -86,8 +86,8 @@ WHAT THE PICTURE SHOWS
 - "looks" is where each person's features start from; "details" are the user's own words about a person and hold in every
   image. Describe only features that person or creature has, and of a known character only what the request changes.
 - What the request, the rules or someone's "described as" say a person wears or has bare, all of it or only some of it,
-  holds exactly in every image: add nothing over it and take nothing away. Choose anything else anyone wears so each
-  person can do the act as described and what it needs stays in view.
+  holds exactly in every image: add nothing over it and take nothing away. Anything else anyone wears lets each
+  person do the act as described and keeps what it needs in view.
 - A photograph is drawn as one only when its surfaces are named: say what things are made of and give skin a texture of
   its own for each person, in your own words. In a photograph, hair has a colour people are born with unless the request
   asks for another.
@@ -120,6 +120,11 @@ ACT_RULES = """WHAT HAPPENS
   and legs and feet are named when the camera shows them; leave out what you are unsure of. Go on with how each person
   looks and what their face shows.
 - Every body part is written with its owner. Never say on which side of the picture someone is."""
+# The words the first sentence of ENTRY_RULES says the act in, one source for each kind of set: an adult set's are the first
+# of the image's entry, the request and the rules that say the act (prompts.act_problem asks again in the same order).
+ENTRY_WORDS = {"sfw": "the request's own verb and words for the act",
+               "adult": "the act in the words the image's entry uses for it, or without an entry the request's own verb "
+                        "and words, or the rules' where only they say it"}
 # What happens when an image has no usable line: from its entry, or from the request alone.
 ENTRY_RULES = """WHAT HAPPENS
 - An image's "entry" is the act and the position it happens in, "called" by its everyday name: keep both and add no other
@@ -128,11 +133,12 @@ ENTRY_RULES = """WHAT HAPPENS
   "acts", every act happens at the same time, each done by its own people.
 - Without an entry, show one clear moment of the request's act that none of "earlier", the beginnings of this set's other
   prompts, shows.
-- The first sentence holds everyone and everything that happens: {opening}one person by their "call", the request's own verb
-  and words for the act, the other person by theirs, and the position by its name. Everything after it agrees with it,
+- The first sentence holds everyone and everything that happens: {opening}one person by their "call", {words}, the other
+  person by theirs, and the position by its name. Everything after it agrees with it,
   and the act is never told a second time in other words.
-- Each person has one posture. Every body part is written with its owner, and each hand does one thing. Say where people
-  are relative to each other, never on which side of the picture they are."""
+- Each person has one posture. Every body part is written with its owner, each hand does one thing, and legs and feet
+  are named when the camera shows them. Say where people are relative to each other, never on which side of the picture
+  they are."""
 # The shape of the answer, not of the prompt: sent last, after every rule about the prompt itself.
 ANSWER_RULE = """Return one JSON object with these keys, in this order.
 {letters}prompt: the finished prompt: one paragraph of plain sentences, no title, list or label, and never an entry's letter or someone's id
@@ -177,10 +183,14 @@ An image's "rules" are the user's own for it: what they say of the act or its po
 
 Return one JSON object with one key per image number."""
 MEDIUM_OPENING = "what kind of picture this is and how it was made, then "
-ADULT_RULE = ("This is an adult set and every person in it is an adult. Say the requested act directly: the request's "
-              "own verb and words for it, or the entry's where they are plainer, are the words the prompt uses. Never "
-              "soften them, hint at the act or trade them for clinical or romantic ones. It never happens in or near a "
-              "place for children.")
+ADULT_RULE = ("This is an adult set and every person in it is an adult. Say the requested act directly, once, in the "
+              "words the first sentence's rule gives. Never soften them, hint at the act or trade them for clinical or "
+              "romantic ones. Nobody wears anything, known "
+              "characters included, unless the request, the rules, someone's \"described as\" or an outfit text says so. "
+              "What those say holds exactly and comes first: an outfit text is written as given and is all its wearer "
+              "wears besides what the request or the rules add; someone they only keep covered wears the least that covers them; what "
+              "they rule out is never worn. Whatever is worn leaves bare what the act needs unless they say otherwise. "
+              "It never happens in or near a place for children.")
 WRITTEN_RULE = """EXACT WORDS: work each of these into the prompt once, spelled exactly as given, in the sentence it belongs
 to and as a natural part of it, never at the start of the prompt or as a list: {texts}."""
 # What an exact text stands for, so it lands in the right sentence (options.dataset.TRIGGER_KINDS).
@@ -567,15 +577,16 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
     message = {"request": brief["input"]["request"],
                "understood": {key: value for key, value in understood.items() if value}, "image": image}
     system = "\n\n".join(part for part in (
+        examples_section(settings["target"], seed),  # before every rule: with them last, their mild words softened acts
         DIRECT_RULES.format(happens=(ACT_RULES if image.get("act") else ENTRY_RULES).format(
-            opening=MEDIUM_OPENING if described else "")),
+            opening=MEDIUM_OPENING if described else "",
+            words=ENTRY_WORDS["adult" if brief["path"] == "nsfw_character" else "sfw"])),
         ADULT_RULE if brief["path"] == "nsfw_character" else SFW_RULE,
         creativity_adapter(settings["creativity"] or "Balanced"), director_emphasis(brief),
         resolve_target_length(canonical_target(settings["target"]), settings["length"]),
         style_section(style, settings["target"], capture), NO_COLOR_RULE if without_color(style, capture) else "",
         shape_rule(brief_aspect(brief), SHAPE_RULE), *rules,
         WRITTEN_RULE.format(texts="; ".join(f'"{text}" ({what})' for text, what in texts)) if texts else "",
-        examples_section(settings["target"], seed),
         ANSWER_RULE.format(letters=LETTERS_RULE.format(receiver=RECEIVER.format(id=known[brief["done_to"]])
                                                        if brief.get("done_to") else "") if letters else ""),
         f"Your previous answer broke a rule. Answer again correctly: {problem}" if problem else "") if part)
