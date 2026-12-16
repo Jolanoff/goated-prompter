@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Check, ChevronRight, Cloud, Image, Link, PersonStanding, Plus, Search,
   Shirt, Smile, Sparkles, Sun, Trash2, UserRound, X } from "lucide-react";
 import { ui } from "../../ui.js";
-import { cleanSelection, filterPacks, linkedPacks, missingLinks, togglePack } from "../vocabulary/catalog.js";
+import { categoryLabel, cleanSelection, linkedPacks, missingLinks, togglePack } from "../vocabulary/catalog.js";
+import { searchPacks } from "../vocabulary/packSearch.js";
 import { sortPacks } from "./vocabularyLibrary.js";
 import "./vocabulary-library.css";
 
@@ -10,10 +11,6 @@ const categoryIcons = {
   Subjects: UserRound, "Actions & Poses": PersonStanding, Clothing: Shirt, Expressions: Smile,
   "Mood & Tone": Sparkles, Spaces: Box, "Objects & Props": Image, Lighting: Sun,
   "Camera & Composition": Image, "Effects & Atmosphere": Cloud,
-};
-
-const categoryLabels = {
-  "Actions & Poses": "Poses", "Camera & Composition": "Camera", "Effects & Atmosphere": "Effects",
 };
 
 function CategoryIcon({ category, size = 16 }) {
@@ -33,7 +30,7 @@ export default function VocabularyLibrary({ open, catalog, selected, onApply, on
   const [chosen, setChosen] = useState([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [sort, setSort] = useState("name");
+  const [sort, setSort] = useState("match");
   const [previewId, setPreviewId] = useState("");
   const [expandedId, setExpandedId] = useState("");
   useEffect(() => {
@@ -42,7 +39,7 @@ export default function VocabularyLibrary({ open, catalog, selected, onApply, on
       setChosen(selection);
       setQuery("");
       setCategory("");
-      setSort("name");
+      setSort("match");
       setPreviewId(selection[0] || "");
       setExpandedId("");
       dialog.current?.showModal();
@@ -51,7 +48,8 @@ export default function VocabularyLibrary({ open, catalog, selected, onApply, on
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- staged state resets only on opening
 
   const allPacks = catalog?.packs || [];
-  const packs = sortPacks(filterPacks(catalog, query, category), sort);
+  const found = useMemo(() => searchPacks(catalog, query, category), [catalog, query, category]);
+  const packs = sortPacks(found, sort, !!query.trim());
   const preview = packs.find((pack) => pack.id === previewId) || packs[0];
   const selection = cleanSelection(catalog, chosen);
   const selectedPacks = selection.map((id) => allPacks.find((pack) => pack.id === id));
@@ -95,7 +93,7 @@ export default function VocabularyLibrary({ open, catalog, selected, onApply, on
         <button type="button" aria-pressed={!category} onClick={() => setCategory("")}>All</button>
         {(catalog?.categories || []).map((item) => <button type="button" key={item.id} aria-pressed={category === item.id}
           aria-label={item.name} title={item.name}
-          onClick={() => setCategory(item.id)}><CategoryIcon category={item.id} size={19} />{categoryLabels[item.id] || item.name}</button>)}
+          onClick={() => setCategory(item.id)}><CategoryIcon category={item.id} size={19} />{categoryLabel(item.name)}</button>)}
       </div>
     </div>
     <div className="vocabulary-library-panes">
@@ -104,7 +102,7 @@ export default function VocabularyLibrary({ open, catalog, selected, onApply, on
           <h3>Vocabulary Packs ({packs.length})</h3>
           <label className="vocabulary-library-sort">Sort by:
             <select aria-label="Sort vocabulary packs" value={sort} onChange={(event) => setSort(event.target.value)}>
-              <option value="name">Name</option><option value="category">Category</option><option value="entries">Entries</option>
+              <option value="match">Best match</option><option value="name">Name</option><option value="category">Category</option><option value="entries">Entries</option>
             </select>
           </label>
         </div>

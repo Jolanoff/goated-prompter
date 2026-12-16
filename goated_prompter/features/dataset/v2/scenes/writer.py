@@ -50,6 +50,7 @@ def _compose(session, brief, numbers, plan, inputs, earlier, checkpoint, progres
                  + (" again: " + "; ".join(f"{number}: {reasons[number][0][:70]}" for number in todo if reasons[number])
                     if round_ > 1 else "") + "...")
         images = [{"image": number, **({"input": inputs[number]} if inputs[number] else {}),
+                   **({"must": plan["options"][number]} if (plan.get("options") or {}).get(number) else {}),
                    **({"entry": plan["dealt"][number]} if plan.get("dealt") else {}),
                    **({"acts": plan["composed"][number]} if plan.get("composed") else {}),
                    **({"frame": plan["frames"][number]} if plan.get("frames") else {}),

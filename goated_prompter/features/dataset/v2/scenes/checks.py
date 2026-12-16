@@ -2,6 +2,7 @@
 
 import re
 
+from ..rules import never_texts
 from .settings import AT_LEAST_HIPS, FACES, FIELDS, KNOWN_SUBJECT_FIELDS, SECTIONS, SHOWS, SUBJECT_FIELDS
 
 
@@ -22,9 +23,10 @@ def _strings(value):
 
 
 def avoid_patterns(brief):
-    """Each avoid phrase without its "no" / "without", matched as a phrase with a flexible ending."""
+    """Each avoid phrase and each phrase a NEVER line of the rules box rules out (rules.never_texts), without its "no" /
+    "without", matched as a phrase with a flexible ending."""
     patterns = []
-    for phrase in brief["avoid"]:
+    for phrase in dict.fromkeys([*brief["avoid"], *never_texts(brief["input"].get("rules"))]):
         core = _NEGATION.sub("", phrase.strip().casefold()).strip(" .")
         words = re.findall(r"[a-z0-9]+", core)
         if words:

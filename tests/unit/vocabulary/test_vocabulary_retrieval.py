@@ -10,6 +10,8 @@ from pathlib import Path
 from goated_prompter.backends.base import BackendGenerationError
 from goated_prompter.backends.llama_cpp_process import LlamaCppEmbeddingConfig
 from goated_prompter.features.vocabulary import embeddings as vectors_module, retrieval, selection
+from goated_prompter.features.vocabulary.retrieval import (MIN_PACK_SCORE, best_packs, names_group, said_pack_groups,
+                                                           word_family)
 
 
 def group(name, words=(), entries=None, worlds=None, adult=False, selected=False):
@@ -397,6 +399,62 @@ class SpreadDeal(unittest.TestCase):
         self.assertEqual({look.rsplit(" and ", 1)[1] for look in dealt.values()}, {"tan skin", "pale skin", "olive skin"},
                          "every part the request leaves free varies, from entries that have the fixed parts")
         self.assertEqual(len(set(selection.deal_composed(pool, {}, 4, random.Random(2)).values())), 4)
+
+
+# Packs and groups by their tags (best_packs, said_pack_groups, names_group).
+DANCE = {"id": "dance", "name": "Partner Dances", "words": ["dancing"], "groups": [
+    {"name": "waltz", "words": ["waltzing"], "entries": ["A turning B"]},
+    {"name": "fast", "words": ["jive", "dancing fast"], "entries": ["A spinning B"]}]}
+GAMES = {"id": "games", "name": "Games", "words": ["playing"], "groups": [
+    {"name": "cards", "words": ["card game", "two players"], "entries": ["A dealing cards"]}]}
+PLAIN = {"id": "plain", "name": "Dances"}
+ids = lambda packs: [pack["id"] for pack in packs]
+
+
+class PackWordForms(unittest.TestCase):
+    def test_the_forms_of_a_word_are_one_family_and_words_that_look_alike_stay_apart(self):
+        for forms in ("carry carries carried carrying", "hug hugs hugged hugging", "decorate decorating decoration", "dance dancing danced"):
+            with self.subTest(forms=forms):
+                self.assertEqual(len({word_family(word) for word in forms.split()}), 1)
+        for words in ("staring star", "dancer dancing", "action station", "inn rainy rain"):
+            with self.subTest(words=words):
+                self.assertEqual(len({word_family(word) for word in words.split()}), len(words.split()))
+
+
+class PackScores(unittest.TestCase):
+    def test_a_packs_own_word_gives_two_points_and_a_groups_word_one(self):
+        self.assertEqual(ids(best_packs([DANCE, GAMES, PLAIN], "two friends waltzing at a dance", least=3)), ["dance"])
+        self.assertEqual(best_packs([DANCE], "two friends at a dance", least=MIN_PACK_SCORE), [], "one word is two points")
+        self.assertEqual(ids(best_packs([DANCE, GAMES], "waltzing")), ["dance"], "a group's word counts between picked packs")
+        self.assertEqual(best_packs([DANCE, GAMES], "waltzing", named=True), [], "but never brings a pack in alone")
+
+    def test_a_number_never_counts(self):
+        couples = {"id": "couples", "name": "Two people", "groups": [{"name": "pair", "words": ["couple", "2 people"], "entries": ["a"]}]}
+        self.assertEqual(best_packs([couples], "2 men and a couple of chairs, two", named=True), [])
+        self.assertEqual(said_pack_groups(GAMES, "two friends"), [])
+
+    def test_packs_that_score_the_same_are_all_found_and_a_word_as_written_wins(self):
+        boxing = {"id": "boxing", "name": "boxing"}
+        self.assertEqual(ids(best_packs([boxing, {"id": "box", "name": "box"}], "carrying a box")), ["box"])
+        self.assertEqual(ids(best_packs([{**DANCE, "groups": []}, {**GAMES, "words": ["dancing"], "groups": []}], "dancing")), ["dance", "games"])
+
+
+class PackGroups(unittest.TestCase):
+    def names(self, pack, text, acts=True):
+        return [group["name"] for group in said_pack_groups(pack, text, acts)]
+
+    def test_the_words_beyond_the_packs_own_choose_its_groups(self):
+        self.assertEqual(self.names(DANCE, "friends dancing a waltz"), ["waltz"])
+        self.assertEqual(self.names(DANCE, "friends at home"), [])
+
+    def test_a_place_is_named_only_as_written(self):
+        places = {"name": "Outside", "groups": [{"name": "park", "words": [], "entries": ["a park"]}]}
+        self.assertEqual(self.names(places, "a man parking a car", acts=False), [])
+        self.assertEqual(self.names(places, "in the park", acts=False), ["park"])
+
+    def test_a_phrase_names_a_group_by_its_name_or_words(self):
+        self.assertTrue(names_group(DANCE["groups"][0], "waltzes", acts=True))
+        self.assertFalse(names_group(DANCE["groups"][0], "jumping", acts=True))
 
 
 if __name__ == "__main__":

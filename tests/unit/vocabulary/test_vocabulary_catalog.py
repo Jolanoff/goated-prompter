@@ -335,7 +335,7 @@ class Library(unittest.TestCase):
                             "worlds": ["everyday", "fantasy", "everyday"], "entries": ["bedroom with a window", "attic bedroom"]},
                            {"group": "garden", "words": ["gardening"], "shapes": ["wide", "square", "wide"],
                             "entries": ["a garden"]}]}
-        name, category, entries, description, people, groups, always = catalog._checked(data)
+        name, category, entries, description, people, groups, always, _ = catalog._checked(data)
         self.assertEqual(entries, ["bedroom with a window", "attic bedroom", "a garden"], "the pack's entries are its groups'")
         self.assertEqual(groups, [{"name": "bedroom", "words": ["his room", "my room"], "adult_default": True,
                                    "worlds": ["everyday", "fantasy"], "entries": ["bedroom with a window", "attic bedroom"]},
@@ -367,6 +367,40 @@ class Library(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(ValueError):
                 catalog._checked({"name": "Places", "category": "Spaces", **({"entries": ["a"]} if "groups" not in broken
                                                                              else {}), **broken})
+
+    def test_a_pack_may_give_the_words_a_request_uses_for_all_of_it(self):
+        data = {"name": "Rooms", "category": "Spaces", "words": ["Indoors", "a quiet room", "indoors"],
+                "entries": ["attic bedroom"]}
+        self.assertEqual(catalog._checked(data)[7], ["indoors", "a quiet room"])
+        self.assertEqual(import_pack("rooms.json", json.dumps(data), self.root)["words"], ["indoors", "a quiet room"],
+                         "an import keeps them")
+        for broken in ({"words": []}, {"words": "dancing"}, {"words": [""]}, {"words": ["x"] * 101}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                catalog._checked({**data, **broken})
+
+    def test_the_editor_saves_one_of_the_users_own_packs_in_place(self):
+        data = {"name": "Rooms", "category": "Spaces", "people": 2,
+                "groups": [{"group": "attic", "words": ["attic"], "entries": ["attic bedroom", {"text": "attic hall", "people": 3}]}]}
+        ident = import_pack("rooms.json", json.dumps(data), self.root)["id"]
+        stored = catalog.pack_file(ident, self.root)
+        self.assertEqual(stored, data, "the editor gets the file as it is, per-entry counts included")
+        edited = {**stored, "words": ["indoors"], "groups": [{**stored["groups"][0], "entries": [*stored["groups"][0]["entries"], "attic stairs"]}]}
+        saved = catalog.save_pack(ident, edited, self.root)
+        self.assertEqual((saved["id"], saved["words"], saved["people"]["attic hall"], saved["people"]["attic stairs"]),
+                         (ident, ["indoors"], 3, 2))
+        self.assertEqual(catalog.pack_file(ident, self.root)["words"], ["indoors"])
+
+    def test_the_editor_never_writes_a_built_in_pack_or_anything_outside_the_users_packs(self):
+        ident = import_pack("rooms.json", json.dumps({"name": "Rooms", "category": "Spaces", "entries": ["a hall"]}),
+                            self.root)["id"]
+        for wrong in ("Spaces/Fantasy", "data/Spaces/../rooms", "data/Nowhere/rooms", "data/Spaces/missing", ""):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                catalog.save_pack(wrong, {"name": "X", "category": "Spaces", "entries": ["a"]}, self.root)
+        with self.assertRaisesRegex(ValueError, "stays in its category"):
+            catalog.save_pack(ident, {"name": "Rooms", "category": "Lighting", "entries": ["a hall"]}, self.root)
+        with self.assertRaises(ValueError):
+            catalog.save_pack(ident, {"name": "Rooms", "category": "Spaces", "entries": []}, self.root)
+        self.assertEqual(catalog.pack_file(ident, self.root)["entries"], ["a hall"], "a broken edit changes nothing")
 
 
 class Selection(unittest.TestCase):

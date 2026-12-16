@@ -1,4 +1,4 @@
-"""Dataset types, consistency, idea sources and seed modes."""
+"""Dataset types, consistency, idea sources, rule kinds and seed modes."""
 
 import re
 
@@ -50,6 +50,9 @@ KINDS = ("human", "animal", "creature", "robot", "object")
 # Which way the subjects face: toward the viewer (posing, presenting, on display), toward each other or an act between
 # them, all one way across the scene, or as the image likes.
 FACINGS = ("viewer", "each other", "one way", "free")
+# The kinds a line of the rules box may start with (features/dataset/v2/rules.py): holds in every image, gives each image
+# one of its options, or holds in none. The box has a button for each.
+RULE_KINDS = ("MUST", "RANDOM", "NEVER")
 # The shape every image of a dataset is made in (ComfyUI sets it; Auto leaves the scenes free to choose).
 ASPECT_RATIO_NAMES = ("Auto", "1:1", "4:5", "3:4", "2:3", "9:16", "5:4", "4:3", "3:2", "16:9")
 # Or an exact size, "WIDTHxHEIGHT": each side from MIN_SIDE to MAX_SIDE pixels in steps of SIDE_STEP, which every image

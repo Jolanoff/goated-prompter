@@ -33,6 +33,7 @@ from ....prompt_library import pick_references
 from ....workflow_output import ideogram_json
 from ...vocabulary.retrieval import content_words
 from .aspect import brief_aspect, shape_rule
+from .rules import brief_options, set_lines
 from .safety import adult_text, explicit_text
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
 from .understanding import GENDER_PRONOUNS, is_human, stated_gender
@@ -51,10 +52,15 @@ NOT_VISIBLE = "not visible"
 FRAME_TAGS = {"full body": "full body", "head to knees": "cowboy shot", "head to hips": "upper body",
               "head and shoulders": "portrait"}
 
+# How the scene becomes a prompt: built like the user's library templates when the run has any (the templates section
+# says how), else from the scene's own words. One of them opens SCENE_RULES (scene_rules).
+OWN_WORDS_RULE = ("Write it as one prompt for the target model by polishing and ordering the scene's own words, not by "
+                  "rewriting them: where they already say what the camera sees, keep them.")
+LIBRARY_RULE = ("Write it as one prompt for the target model, built the way the user's library templates build "
+                "theirs: their structure, order of information, how concretely each part is described and how dense "
+                "the detail is. Keep every fact the scene gives, in that build.")
 SCENE_RULES = """
-The idea is one scene of an IMAGE, already decided. Write it as one prompt for the
-target model by polishing and ordering the scene's own words, not by rewriting them: where they already say what the
-camera sees, keep them. Keep every person, their appearance, every placement, orientation, support, contact, where each one
+Keep every person, their appearance, every placement, orientation, support, contact, where each one
 looks and the action exactly as given; do not move anyone, change the action or add a touch or gaze the positions
 cannot reach. What the scene
 leaves open is chosen to suit it. The actions line is the whole action of the image: write
@@ -203,12 +209,19 @@ def plain_names(prompt, brief, scene):
     return prompt
 
 
+def scene_rules(templates):
+    """The final prompt's rules for a decided scene: built like the library templates when there are any."""
+    return ("\nThe idea is one scene of an IMAGE, already decided. " + (LIBRARY_RULE if templates else OWN_WORDS_RULE)
+            + SCENE_RULES)
+
+
 def _requirements(brief, scene):
     """The confirmed requirements for one scene's final prompt, with every person named as in that scene's idea."""
     name = lambda text: name_people(text, brief, scene)
     return ("CONFIRMED DATASET REQUIREMENTS (the scene was written from these: where the scene contradicts them, "
             "they win)\n") + json.dumps({
-        "rules": [name(rule) for rule in brief["input"]["rules"]],
+        "rules": [name(rule) for rule in [*set_lines(brief["input"]["rules"]),
+                                          *brief_options(brief).get(scene.get("slot"), [])]],
         "characters": [{**person, "label": name(person["label"])} for person in brief["characters"]],
         "people": brief["people"], "must": [name(item) for item in brief["must"]],
         "avoid": [name(item) for item in brief["avoid"]]}, ensure_ascii=False)
@@ -706,7 +719,7 @@ def write_prompts(config, request, brief, scenes, *, checkpoint=lambda: None, pr
         recovery = GenerationRecovery("dataset_v2:builder", [number], progress=progress)
         for _ in (1, 2):
             adult = ADULT_RULE if brief["path"] == "nsfw_character" else ""
-            rules = "\n\n".join(part for part in (SCENE_RULES, _known_rule(brief), adult, named,
+            rules = "\n\n".join(part for part in (scene_rules(templates), _known_rule(brief), adult, named,
                                                   shape_rule(brief_aspect(brief), SHAPE_RULE), _trigger_rule(brief), f"CORRECTION: {problem}" if problem else "")
                                 if part)
             builder_request = replace(request, idea=idea, mode="Enhance", planning_mode="Direct",

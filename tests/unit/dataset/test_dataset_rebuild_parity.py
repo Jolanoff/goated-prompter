@@ -144,8 +144,15 @@ class RebuildParityTests(unittest.TestCase):
 
     def test_the_final_writer_polishes_the_decided_scene_instead_of_rewriting_it(self):
         # Krea's own prompt-expansion guide: an input that is already detailed is lightly polished, its phrasing kept.
-        from goated_prompter.features.dataset.v2.prompts import SCENE_RULES
-        self.assertIn("by polishing and ordering the scene's own words, not by rewriting them", " ".join(SCENE_RULES.split()))
+        from goated_prompter.features.dataset.v2.prompts import scene_rules
+        self.assertIn("by polishing and ordering the scene's own words, not by rewriting them", " ".join(scene_rules(()).split()))
+
+    def test_with_library_templates_the_final_writer_builds_the_prompt_like_them(self):
+        from goated_prompter.features.dataset.v2.prompts import OWN_WORDS_RULE, SCENE_RULES, scene_rules
+        rules = " ".join(scene_rules(("a saved prompt",)).split())
+        self.assertIn("built the way the user's library templates build theirs", rules)
+        self.assertNotIn(" ".join(OWN_WORDS_RULE.split()), rules)
+        self.assertTrue(rules.endswith(" ".join(SCENE_RULES.split())), "every other rule still holds")
 
     def test_a_face_the_camera_cannot_see_never_reaches_the_final_writer(self):
         scene = {"subjects": {"reader": {"skin": "fair skin", "build": "lean build", "hair": "short red hair",

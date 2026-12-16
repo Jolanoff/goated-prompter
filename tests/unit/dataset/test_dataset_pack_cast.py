@@ -4,7 +4,7 @@ import unittest
 
 from goated_prompter.features.dataset.v2 import understanding
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft
-from goated_prompter.features.dataset.v2.scenes.actions import pack_sizes
+from goated_prompter.features.dataset.v2.pack_tags import pack_sizes
 
 
 def character(label, count=1):

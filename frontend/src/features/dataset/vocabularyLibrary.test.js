@@ -66,3 +66,15 @@ test("linked suggestions are not capped at four packs", async () => {
   ]);
   assert.equal((html.match(/aria-label="Preview linked /g) || []).length, 6);
 });
+
+test("the best match keeps the search's order, and without a search it is by name", () => {
+  assert.deepEqual(ids(sortPacks(packs, "match", true)), ids(packs));
+  assert.deepEqual(ids(sortPacks(packs, "match", false)), ids(sortPacks(packs, "name")));
+});
+
+test("the library lists every pack with its category and how many entries it has", async () => {
+  const html = await renderLibrary(packs);
+  for (const name of ["Zulu", "Gamma", "Beta", "Alpha"]) assert.match(html, new RegExp(`aria-label="Preview ${name} `));
+  assert.match(html, /Vocabulary Packs \(4\)/);
+  assert.match(html, /3 entries/);
+});

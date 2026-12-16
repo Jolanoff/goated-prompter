@@ -49,6 +49,12 @@ Every category's vocabulary is planned by one engine (policies.py plan_vocabular
 says when it takes part, when its built-in packs are used, what the scene needs without vocabulary and what its own
 functions filter and deal; the engine runs them in a fixed order, so every seed deals as before.
 
+Packs of their own (offers.py): with packs or groups of acts tagged in the request, the images are divided evenly over
+the tags and each is dealt entries of its own tag alone; an image whose RANDOM rule's option asks for a pack or a group
+is dealt entries of that, and packs an option brings are dealt to no other image. The rules box's MUST and NEVER lines
+reach the writer as written (a scene that says what a NEVER line rules out is written again, like an avoid phrase), and
+an image's options of its RANDOM lines are that image's own "must" (rules.py).
+
 Optional pack features: entries that need more people than the cast (a pack's "people") are removed before anything
 else (fit_cast), and so are entries with a slot ("holding [Kitchen-and-Dining]") that names a pack or category the run
 did not select (only_fillable). A slot that is kept stays as written: the writer sees the pack it names among the
@@ -85,7 +91,7 @@ import random
 from .....backends.factory import create_backend
 from .....contracts import effective_model_family
 from .....director_profiles import resolve_director_config
-from ....vocabulary.catalog import catalog_for, selected_vocabulary, record as selection_record, validate_selection, vocabulary_prompt
+from ....vocabulary.catalog import catalog_for, selected_vocabulary, record as selection_record, validate_selection, vocabulary_prompt, with_parts
 from ....vocabulary.embeddings import embeddings_for
 from ..understanding import validate_brief
 
@@ -105,7 +111,7 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
                  vocabulary=None, catalog=None):
     """One composed scene per image.
 
-    vocabulary: the run's selection {"packs": [pack ids]} (None: no packs).
+    vocabulary: the run's selection {"packs": [pack ids], "options"?} (pack_tags.selection_of; None: no packs).
     catalog: the vocabulary catalog (default: read from disk now, packs only when the run selects any; a pack that
     disappeared since Confirm fails the run before any inference)."""
     brief = validate_brief(brief)
@@ -115,7 +121,7 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     inputs = slot_inputs(brief)
     guided = brief["input"].get("source_mode") == "guided"
     vocabulary = None if guided else vocabulary  # the user's own scene ideas use no vocabulary
-    catalog = catalog if catalog is not None else catalog_for(vocabulary)
+    catalog = with_parts(catalog, (vocabulary or {}).get("packs")) if catalog is not None else catalog_for(vocabulary)
     selection = validate_selection(catalog, vocabulary)
     groups = only_fillable(fit_cast(selected_vocabulary(catalog, selection), cast_size(brief)))
     seed = brief["input"].get("seed")

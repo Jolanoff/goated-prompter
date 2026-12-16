@@ -1,5 +1,7 @@
 """Limits and field lists of the scene writer."""
 
+from ..pack_tags import ACTIONS_CATEGORY  # noqa: F401  (the scenes' name for it, defined once)
+
 
 BATCH = 10  # one answer holds up to ten images: a model spreads a set out best within one answer; in batches of
 # five, a live second batch copied the first one image for image from its already_used list
@@ -61,7 +63,6 @@ QWEN_FIELD_CAPS = {"expression": 250, "genitals": 150, "actions": 400, "position
 EARLIER = 25  # every earlier image of a run (25 is the largest amount)
 
 
-ACTIONS_CATEGORY = "Actions & Poses"
 EXPRESSIONS, LIGHTING, MOOD, EFFECTS = "Expressions", "Lighting", "Mood & Tone", "Effects & Atmosphere"
 
 

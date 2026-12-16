@@ -26,6 +26,11 @@ hall" is not the corridor's "hall", "a cozy bedroom" is a bedroom); without exac
 out from all the others (MATCH_Z, MATCH_LEAD). The found groups keep only the entries the text points to (narrowed:
 their name, or the details the group's words do not explain). A text no group clearly answers finds nothing: a weak
 match is never forced.
+Packs by their tags (best_packs): a pack's words are its name and its own "words", a group's its name and its "words"
+(catalog.py). A word counts in any of its regular forms (word_family: "carries" says "carrying"); a word of several
+content words is said in any order. A number never counts (COUNT_WORDS). Each word of a text scores PACK_WORD_SCORE when
+the pack's own words say it and GROUP_WORD_SCORE when its groups' do; said_pack_groups finds the groups of one pack a
+text names and names_group whether it names one group (dataset/v2/pack_tags.py, offers.py).
 requested_parts: what a text asks of each part of entries made of parts ("ginger" of the hair, "green eyes" of the
 eyes), word for word in any form, for entries too alike in meaning to tell apart by it, and the details no part holds
 (dataset/v2/scenes/looks.py).
@@ -467,3 +472,132 @@ def telling_words(groups):
             holding[word] = holding.get(word, 0) + 1
     common = {word for word, count in holding.items() if count > max(1, COMMON_SHARE * len(entries))}
     return {entry: frozenset(set(content_words(entry)) - common or content_words(entry)) for entry in entries}
+
+
+# ---------------------------------------------------------------- packs by their tags
+
+# Small words that make a verb another one ("handing over", "giving up").
+PARTICLES = frozenset("over up off out away down".split())
+
+
+def _beats(stem):
+    return len(re.findall(r"[aeiouy]+[^aeiouy]+", stem))
+
+
+def word_family(word):
+    """What every regular form of a word shares, for a tag any of them says ("carry", "carries", "carried", "carrying";
+    "decorate", "decorating", "decoration"; "hug", "hugging"). Stricter than word_stem, as one word alone chooses a
+    pack or a group here: a short word keeps its silent e ("staring" is not "star"), "-ion" goes only from a longer word
+    ("station" stays whole), and words of other kinds stay apart ("dancer", "rainy"). Irregular forms ("rode") are
+    words of their own."""
+    word = re.sub(r"ied?$", "y", base_word(word))
+    stem = re.sub(r"(?:ing|(?<!e)ed|e)$", "", word)
+    if len(stem) < 2 or not re.search(r"[aeiouy]", stem):
+        stem = word  # "ring", "red"
+    elif stem != word and not word.endswith("e"):
+        stem = re.sub(r"e$", "", stem)  # "seeing" as "see"
+    if stem != word and re.fullmatch(r"[^aeiouy]*[aeiouy][^aeiouwxy]", stem):
+        stem += "e"
+    single = re.sub(r"([^aeiouy])\1$", r"\1", stem)
+    stem = stem if single in FUNCTION_WORDS else single  # "inn" is not "in"
+    if re.search(r"[st]ion$", stem) and _beats(stem[:-3]) > 1:
+        stem = stem[:-3]
+    if stem != word and stem.endswith("at") and _beats(stem[:-2]) > 1:
+        stem = stem[:-2]  # "explore", "exploration"
+    return word if stem in FUNCTION_WORDS else stem  # "outing" is not "out"
+
+
+def pack_words(pack):
+    """The words a request uses for a whole pack: its name, then its own "words" (catalog.py), compared without case,
+    as a group's words include its name."""
+    return list(dict.fromkeys([pack["name"].casefold(), *(pack.get("words") or ())]))
+
+
+def group_words(group):
+    return list(dict.fromkeys([group["name"].casefold(), *(group.get("words") or ())]))
+
+
+def _says_form(sequence, phrase):
+    """Whether a text (word_sequence) says a word of one content word in any form (word_family), with the small
+    words that belong to it in order: "hands over" says "handing over", "hands" does not. A verb with its particle is
+    another word than the things a plural names: "handing over" is not "hands"."""
+    words = word_sequence(phrase)
+    things = len(words) == 1 and words[0] != str(phrase).strip().casefold()
+    return any(not (things and set(sequence[end:end + 1]) & PARTICLES)
+               for _, end in _spans(tuple(map(word_family, sequence)), tuple(map(word_family, words))))
+
+
+def _covers(words, text, acts):
+    """(the text's content words a list of words covers, those of them said whole). acts: the words name what people do,
+    so one of a single word is said in any form; things and places only as written ("park" is not "parking")."""
+    form = word_family if acts else word_stem
+    sequence, content = word_sequence(text), content_words(text)
+    stems, forms = {word_stem(word) for word in content}, {form(word) for word in content}
+    cover, whole = set(), set()
+    for phrase in words:
+        own = content_words(phrase)
+        own_stems, own_forms = {word_stem(word) for word in own}, {form(word) for word in own}
+        if not own:
+            continue
+        said = own_stems <= stems if len(own_stems) > 1 else bool(_spans(sequence, word_sequence(phrase)))
+        if said or acts and (own_forms <= forms if len(own_forms) > 1 else _says_form(sequence, phrase)):
+            new = {form(word) for word in content if word_stem(word) in own_stems or form(word) in own_forms}
+            cover |= new
+            whole |= new if said else set()
+    return frozenset(cover), frozenset(whole)
+
+
+# What each word of a request adds to a pack's score: said by the pack's own words (pack_words), and by the words of
+# any of its groups. A word both say adds both. A count adds nothing (COUNT_WORDS).
+PACK_WORD_SCORE, GROUP_WORD_SCORE = 2, 1
+# A request with no pack selected uses one only when its words score at least this: the cast alone ("2 friends", one word
+# of the pack's: 2) never brings in a pack; an act the pack and one of its groups say (3), or the cast and the act
+# ("2 friends dancing": 4), do.
+MIN_PACK_SCORE = 3
+# How many of something there are never names a thing.
+COUNT_WORDS = frozenset("one two three four five six seven eight nine ten both pair couple several few many".split())
+
+
+def _counted(words):
+    """The words that are not a count, in digits or words (COUNT_WORDS) in any of the forms a search reads them in
+    ("couple" is said as "coupl")."""
+    counts = {form for word in COUNT_WORDS for form in (word, word_stem(word), word_family(word))}
+    return {word for word in words if word not in counts and not word.isdigit()}
+
+
+def best_packs(packs, text, named=False, least=1):
+    """The packs a text's words score highest for, several when they score the same; [] when none is said. Every
+    content word of the text counts once for the pack's own words and once for its groups' words, however many of them
+    say it, so a pack with many words for one thing gains nothing by it. Words are said in any form; of packs that score
+    the same, those that say more words as written win ("carrying a box" is not "boxing").
+    named: only packs whose own words are said count; their groups' words then add to it. A group's words alone are
+    everyday words ("posing", "feet") that would bring in a pack nobody asked for. least: the lowest score that picks a
+    pack (MIN_PACK_SCORE for a request with no pack selected)."""
+    rows = []
+    for pack in packs:
+        own, own_whole = _covers(pack_words(pack), text, True)
+        inner, inner_whole = _covers([word for group in pack.get("groups") or () for word in group_words(group)], text, True)
+        own, inner = _counted(own), _counted(inner)  # a count says no word of a pack's, and wins no tie
+        score = PACK_WORD_SCORE * len(own) + GROUP_WORD_SCORE * len(inner)
+        rows.append((pack, (score, len(_counted(own_whole | inner_whole))) if own or not named else (0, 0)))
+    top = max((rank for _, rank in rows), default=(0, 0))
+    return [pack for pack, rank in rows if rank[0] >= least and rank == top]
+
+
+def said_pack_groups(pack, text, acts=False):
+    """The groups of a pack a text names: those whose words say most of the words that the pack's own do not already
+    say (a pack called "dancing" is not narrowed by that word), else most of the text's words at all; of those that say
+    as much, the ones said as written. [] when it names none. acts: as in _covers."""
+    own = _covers(pack_words(pack), text, acts)[0]
+    covers = [tuple(map(_counted, _covers(group_words(group), text, acts))) for group in pack.get("groups") or ()]
+    for known in (own, frozenset()):
+        ranks = [(len(cover - known), len(whole - known)) for cover, whole in covers]
+        top = max(ranks, default=(0, 0))
+        if top[0]:
+            return [group for group, rank in zip(pack["groups"], ranks) if rank == top]
+    return []
+
+
+def names_group(group, phrase, acts=False):
+    """Whether a phrase says a group by its name or one of its words (acts: as in _covers)."""
+    return bool(_counted(_covers(group_words(group), phrase, acts)[0]))

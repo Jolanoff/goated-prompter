@@ -70,6 +70,8 @@ from ....options.dataset import CONSISTENCY_LEVELS, CONSISTENCY_PARTS, FACINGS, 
 from ...vocabulary.retrieval import base_word, content_words
 from .aspect import aspect_shape
 from .consistency import asks_same, resolve
+from .pack_tags import ACT_TAGGED
+from .rules import box_lines, set_lines
 from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference
 from .triggers import all_text, brief_triggers, data_triggers, personal_numbers
 
@@ -256,17 +258,13 @@ avoid: what the user rules out, as short phrases. [] when none.
 Return only the JSON object."""
 
 
-def _rules(data):
-    return [line.strip() for line in str(data.get("constraints") or "").splitlines() if line.strip()]
-
-
 def _user_text(data):
-    return "\n".join([data["subject"], *_rules(data), *copied_input(data)["guided_inputs"]])
+    return "\n".join([data["subject"], *box_lines(data), *copied_input(data)["guided_inputs"]])
 
 
 def copied_input(data):
     return {"request": data["subject"].strip(), "triggers": [dict(trigger) for trigger in data_triggers(data)],
-            "rules": _rules(data),
+            "rules": box_lines(data),
             "amount": data.get("amount"), "nsfw": data.get("nsfw") is True,
             "source_mode": data.get("source_mode", "random"),
             "guided_inputs": [line.strip() for line in str(data.get("inputs") or "").splitlines() if line.strip()]
@@ -324,7 +322,8 @@ def instruction(data, family="qwen", errors=()):
                    "characters; a request without people (a place, an object, a style) has characters [].")
     if errors:
         system += "\n\nYour previous answer broke these rules. Return the complete corrected JSON:\n- " + "\n- ".join(errors)
-    user = {"request": data["subject"].strip(), "rules": _rules(data)}
+    # The rules box's random lines vary per image (rules.py): read as one set, they would hold everywhere.
+    user = {"request": data["subject"].strip(), "rules": set_lines(box_lines(data))}
     if shape := aspect_shape(data.get("aspect", "Auto")):
         user["image_shape"] = f'{shape[0]} ({data["aspect"]})'
     if triggers := data_triggers(data):
@@ -778,9 +777,29 @@ def act_facts(acts, items, characters, data):
     return rows
 
 
+def _tagged_cast(items, sizes):
+    """The people of a request whose tagged packs say who they are: as many as the acts are made for. An answer can add
+    up the people of every pack (three packs of two gave a live set six), or find none."""
+    if not sizes or sum(item["count"] for item in items) in sizes:
+        return items
+    cast, left = [], sizes[0]
+    for item in items or [{"label": "person", "custom": "", "gender": "", "pronoun": "", "count": 1}]:
+        if left:
+            cast.append({**item, "count": min(item["count"], left)})
+            left -= cast[-1]["count"]
+    return [*cast[:-1], {**cast[-1], "count": cast[-1]["count"] + left}]
+
+
 def apply_rules(value, data, sizes=()):
-    """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group)."""
-    nsfw = data.get("nsfw") is True
+    """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group).
+    Tagged acts differ from image to image (ACT_TAGGED), so a request that is only what the tagged packs are about fixes
+    nothing and requires only what the rules box says: it is a list of what some of the images show."""
+    nsfw, told = data.get("nsfw") is True, data.get(ACT_TAGGED)
+    if told and str(data["subject"]).endswith(told):
+        ruled = set(content_words(" ".join(set_lines(box_lines(data)))))
+        value = {**value, "characters": _tagged_cast(value["characters"], sizes) if value["characters"] else [],
+                 **({"fixed": "", "must": [item for item in value["must"] if set(content_words(item)) <= ruled]}
+                    if data["subject"] == told else {})}
     items = fit_group(value["characters"], sizes, data)
     characters = expand_characters(items, data_triggers(data), data)
     path = "non_character" if not characters else "nsfw_character" if nsfw else "sfw_character"
@@ -939,8 +958,9 @@ def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, prog
         effective, profile = resolve_director_config(config, request)
         family = effective_model_family(request, profile, effective)
         progress("Understanding your request...")
-        errors = []
-        with create_backend(effective).generation_session() as session:
+
+        def answer(session, data):
+            errors = []
             for _ in (1, 2):
                 checkpoint()
                 prompt = instruction(data, family, errors)
@@ -952,10 +972,19 @@ def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, prog
                 except ValueError as error:  # json.JSONDecodeError is a ValueError (also a reply cut off by the token limit)
                     errors = [f"Return one valid JSON object, complete and compact ({error})."]
                 if not errors:
-                    break
-            else:
-                raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
-        brief = validate_brief(apply_rules(value, data, sizes))
+                    return value
+            raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
+
+        read, told = data, data.get(ACT_TAGGED)
+        with create_backend(effective).generation_session() as session:
+            value = answer(session, data)
+            if told and not value["characters"] and data["subject"] != told:
+                # The request names nobody beside its tags ("at night"): the packs say who their acts are for. They say
+                # only that; the rest is what the request asked itself.
+                read = {**data, "subject": f'{data["subject"]}. {told}'}
+                packs = answer(session, read)
+                value = {**value, "characters": packs["characters"]}
+        brief = validate_brief({**apply_rules(value, read, sizes), "input": copied_input(data)})
     except Exception:
         recovery.finish("failed")
         raise

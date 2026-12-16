@@ -13,6 +13,7 @@ from ..aspect import brief_aspect, shape_rule
 from ..understanding import is_human
 from ..assignments import dataset_assignments
 from ..consistency import kept_words, levels, parts_at
+from ..rules import set_lines
 from ..triggers import brief_triggers, owner, run_style
 
 from .clothing import CLOTHING
@@ -170,7 +171,8 @@ def compose_message(brief, images, earlier=(), vocabulary="", entries_used=None)
     """The scene writer's user message: the request, the approved requirements, the selected vocabulary (only when
     some was selected) and the images to write. entries_used: {entry: images so far} when entries are tracked."""
     held = consistency_items(brief)
-    requirements = {"rules": brief["input"]["rules"],
+    # The rules box's RANDOM lines are each image's own "must" (writer.py), never rules of the whole set.
+    requirements = {"rules": set_lines(brief["input"]["rules"]),
                     "understanding": {**{key: brief[key] for key in ("summary", "characters", "fixed", "randomized", "must", "avoid")},
                                       **({"consistency": held} if held else {})}}
     style, capture = run_style(brief)

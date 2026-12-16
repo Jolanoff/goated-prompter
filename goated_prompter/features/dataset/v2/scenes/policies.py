@@ -19,12 +19,15 @@ so a seed gives the same images. No model call.
 """
 
 from dataclasses import dataclass
+import random
 from typing import Callable
 
 from ....vocabulary.catalog import always_on
 from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
 from ....vocabulary.selection import deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
+from ..offers import own_pools
+from ..rules import brief_options
 from .actions import act_plans, action_plan, deal_actions, deal_assignments, suited_to_place, with_roles
 from .camera import CAMERA, camera_frames, deal_cameras
 from ..understanding import is_human
@@ -91,13 +94,33 @@ def _deal_actions(run, poses):
     run["assigned"] = (with_roles(deal_assignments(run["plans"], total, run["rng"], held))
                        if run["plans"] and poses else None)
     run["dealt"] = (_entries_text(run["assigned"]) if run["assigned"] is not None
-                    else deal_actions(poses, total, run["rng"], held) if poses else {})
+                    else _deal_own(run, poses, held) if poses else {})
     run["plan"].update({"entries": {_entry_key(entry): entry for entry in entries} or None,
                         "cap": total if held else entry_cap(entries, total), "used": {},
                         "dealt": {} if run["assigned"] is not None else run["dealt"]})
     if run["assigned"] is not None:
         _settle_acts(run)
     return bool(run["dealt"])
+
+
+def _deal_own(run, poses, held):
+    """{slot: entry}: deal_actions over the whole set, unless images have pools of their own (offers.own_pools): each
+    such pool's images are dealt from its fitting entries, the other images from the entries no RANDOM option keeps for
+    its own images. A pool none of whose entries fit is dealt from all the fitting entries."""
+    pools, only = run["own"]
+    if not pools and not only:
+        return deal_actions(poses, run["total"], run["rng"], held)
+    cohorts = {}
+    for number in range(1, run["total"] + 1):
+        cohorts.setdefault(tuple(pools.get(number, ())), []).append(number)
+    dealt = {}
+    for pool, numbers in cohorts.items():
+        keep = (lambda entry: entry in set(pool)) if pool else (lambda entry: entry not in only)
+        groups = [kept for group in poses if (kept := {**group, "entries": [entry for entry in group["entries"]
+                                                                            if keep(entry)]})["entries"]]
+        part = deal_actions(groups or poses, len(numbers), run["rng"], held)
+        dealt.update({numbers[index - 1]: entry for index, entry in part.items()})
+    return dealt
 
 
 # Spaces (places.py): every image's place, from the places the request names, else the compatible ones; each paired
@@ -353,6 +376,11 @@ def _suggest(run, found):
                       for number, hand in plan["hands"].items() if set(named) & set(hand)}
 
 
+def _own_rng(brief):
+    seed = brief["input"].get("seed")
+    return random.Random(f"offers:{seed}") if isinstance(seed, int) else random.Random()
+
+
 def plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided):
     """(plan, groups, outcome): every image's dealt vocabulary for the scene writer (plan), the selected vocabulary the
     writer is offered as a list (groups) and what each category gave: "dealt", "suggested", its fallback when the
@@ -361,8 +389,12 @@ def plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided):
            "rng": rng, "guided": guided, "total": brief["input"]["amount"], "levels": levels(brief),
            "plans": None, "assigned": None, "dealt": {}, "spaces": [], "setting": "", "named": [], "asked": {},
            "pools": {}, "scene": {}, "dealt_here": set(),
-           # The request's spatial relations go with every image, places dealt or not (scene ideas keep their own).
-           "plan": {"arrangement": [] if guided else arrangement(brief)}}
+           # Images with Actions & Poses entries of their own (offers.py), on their own random stream so the rest of
+           # the set is dealt as before.
+           "own": ({}, set()) if guided else own_pools(catalog, selection, brief, _own_rng(brief)),
+           # The request's spatial relations go with every image, places dealt or not (scene ideas keep their own);
+           # each image's options of the rules box's RANDOM lines are its own "must" (rules.py).
+           "plan": {"arrangement": [] if guided else arrangement(brief), "options": brief_options(brief)}}
     applies = {policy.category: policy.applies_when(run) for policy in POLICIES}
     found = {}
     for policy in POLICIES:  # retrieval and compatibility filters: no random call

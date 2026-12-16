@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Database, Download, FileJson, Layers3, LoaderCircle } from "lucide-react";
+import { ChevronDown, Copy, Database, Download, FileJson, Layers3, LoaderCircle, Pencil } from "lucide-react";
 import { ui } from "../../ui.js";
 import { datasetCopyText } from "./datasetExport.js";
 
@@ -54,11 +54,14 @@ function Line({ label, children }) {
   return <p className="dataset-scene-source"><strong>{label}</strong><span>{children}</span></p>;
 }
 
-function SceneDetails({ scene }) {
+/** onEditEntry(text) opens the scene's vocabulary entry where it can be edited. */
+function SceneDetails({ scene, onEditEntry }) {
   return <>
     {Object.entries(scene.position).map(([label, text]) => <Line key={`position-${label}`} label={`Position · ${label}`}>{text}</Line>)}
     <Line label="Action">{scene.actions}</Line>
-    {scene.entry && <Line label="Vocabulary entry">{scene.entry}</Line>}
+    {scene.entry && <Line label="Vocabulary entry">{scene.entry}
+      {onEditEntry && <button type="button" className={`${ui.iconButton} dataset-entry-edit`} aria-label="Edit this entry in Vocabulary"
+        title="Edit in Vocabulary" onClick={() => onEditEntry(scene.entry)}><Pencil size={14} aria-hidden="true" /></button>}</Line>}
     {Object.entries(scene.subjects).map(([label, person]) => <Line key={`subject-${label}`} label={label}>
       {[person.skin, person.build, person.hair, person.detail, person.expression, person.genitals, person.clothing].filter(Boolean).join(" · ")}</Line>)}
     <Line label="Space">{scene.space}</Line>
@@ -79,6 +82,7 @@ function RunNotes({ run }) {
   const result = run.result;
   return <>
     {run.error && <p className={`${ui.warningNote} mt-3`} role="alert">{run.error}</p>}
+    {(result?.notes || []).map((note) => <p key={note} className={`${ui.warningNote} mt-3`} role="status">{note}</p>)}
     {run.status !== "running" && result && !result.complete && result.written < result.requested && <p className={`${ui.warningNote} mt-3`} role="status">
       Incomplete: {result.written} of {result.requested} scenes written. Not written: {(result.missing || []).map((item) => `image ${item.slot}`).join(", ")}. Each image below says why.</p>}
     {run.status !== "running" && result?.prompt_summary?.missing.length > 0 && <p className={`${ui.warningNote} mt-3`} role="status">
@@ -92,7 +96,7 @@ function NotWritten({ record }) {
     {record.reasons?.length ? ` ${record.reasons.join(" ")}` : ""}</p>;
 }
 
-export function RunScenes({ run, onCopy, onDownload }) {
+export function RunScenes({ run, onCopy, onDownload, onEditEntry }) {
   const scenes = run.result?.scenes || [];
   const records = runSlots(run.result);
   const writing = run.status === "running" && run.result?.stage === "writing_scenes";
@@ -120,7 +124,7 @@ export function RunScenes({ run, onCopy, onDownload }) {
           </header>
           <div className="dataset-scene-body">
             {record.input && <Line label="Input">{record.input}</Line>}
-            {record.scene ? <SceneDetails scene={record.scene} /> : <NotWritten record={record} />}
+            {record.scene ? <SceneDetails scene={record.scene} onEditEntry={onEditEntry} /> : <NotWritten record={record} />}
           </div>
         </article>)}
       </div>
@@ -128,7 +132,7 @@ export function RunScenes({ run, onCopy, onDownload }) {
   </section>;
 }
 
-export function RunPrompts({ run, onCopy, onDownload }) {
+export function RunPrompts({ run, onCopy, onDownload, onEditEntry }) {
   const result = run.result;
   const prompts = result?.prompts || [];
   const writingScenes = result?.stage === "writing_scenes";
@@ -167,7 +171,7 @@ export function RunPrompts({ run, onCopy, onDownload }) {
           </>}
           {scene && <details className="dataset-details rounded-lg border border-line p-3 text-xs">
             <summary><Layers3 size={14} aria-hidden="true" /><span>Scene {slot}</span><ChevronDown size={14} aria-hidden="true" /></summary>
-            <div className="mt-2"><SceneDetails scene={scene} /></div>
+            <div className="mt-2"><SceneDetails scene={scene} onEditEntry={onEditEntry} /></div>
           </details>}
         </article>)}
       </div>}
