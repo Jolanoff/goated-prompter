@@ -767,9 +767,12 @@ def act_problem(prompt, brief, scene):
         # come from the first that says the act: the image's entry, the request, then the rules.
         sources = (("the image's entry", str(scene.get("entry") or "")), ("the request", brief["input"]["request"]),
                    ("the rules", " ".join(brief["input"].get("rules", ()))))
-        words = next((name for name, text in sources if explicit_text(text)), "the request")
-        return (f"The first two sentences do not say the act. Say it plainly in the first sentence, once, with the words "
-                f"{words} uses for it, never softer ones, in one sentence that reads naturally.")
+        # Quoted: an image with a usable act line no longer shows the writer its entry (direct_instruction).
+        name, text = next(((name, text) for name, text in sources if explicit_text(text)), sources[1])
+        return (f"The first two sentences do not say the act. Say it plainly in the first sentence, once, never in "
+                f"softer words: take only the words for the act from {name} (\"{text}\"), write each person's \"call\" "
+                "where it has a letter, and leave out where people are placed; where an act line opens the prompt, "
+                "correct it.")
     return None
 
 

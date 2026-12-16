@@ -117,14 +117,22 @@ ACT_RULES = """WHAT HAPPENS
   is someone without a "call": write their short look there.
 - Never tell the act a second time, in its words or in others, and keep its roles, contact and support as they are.
   After that sentence, add only what can be seen of each person's posture that agrees with it: each hand does one thing,
-  and legs and feet are named when the camera shows them; leave out what you are unsure of. Go on with how each person
+  and each person's legs and feet are named when the camera shows them; leave out what you are unsure of. Go on with how each person
   looks and what their face shows.
 - Every body part is written with its owner. Never say on which side of the picture someone is."""
-# The words the first sentence of ENTRY_RULES says the act in, one source for each kind of set: an adult set's are the first
-# of the image's entry, the request and the rules that say the act (prompts.act_problem asks again in the same order).
-ENTRY_WORDS = {"sfw": "the request's own verb and words for the act",
-               "adult": "the act in the words the image's entry uses for it, or without an entry the request's own verb "
-                        "and words, or the rules' where only they say it"}
+# How the first sentence of ENTRY_RULES says the act, one way for each kind of set. An adult set says the entry's own act:
+# told its everyday name ("called"), the writer opened with that name and dropped the entry's own words, and the
+# set's plain-wording check asked again (prompts.act_problem, which looks in the same order). Only the words that say
+# the act: an entry's placements copied into the prompt drew people side by side (module docstring). Asked for "the
+# shortest phrase that says who does what to whom" instead of "up to its first comma", a live set was asked again in
+# 5 images of 10 instead of 1, and one opening lost its rider.
+ENTRY_WORDS = {"sfw": "one person by their \"call\", the request's own verb and words for the act, the other person by "
+                      "theirs, and the position by its name",
+               "adult": "the entry's own act as it says it, its words up to its first comma (the words that say the act "
+                        "when they come after it), each letter replaced by that person's \"call\" (\"A carrying B\" "
+                        "becomes \"the tall man carrying the bearded man\"); when the entry says no act, or there is no "
+                        "entry, one person by their \"call\", the request's own verb and words for the act (or the rules' "
+                        "where only they say it), the other person by theirs, and the position by its name"}
 # What happens when an image has no usable line: from its entry, or from the request alone.
 ENTRY_RULES = """WHAT HAPPENS
 - An image's "entry" is the act and the position it happens in, "called" by its everyday name: keep both and add no other
@@ -133,11 +141,10 @@ ENTRY_RULES = """WHAT HAPPENS
   "acts", every act happens at the same time, each done by its own people.
 - Without an entry, show one clear moment of the request's act that none of "earlier", the beginnings of this set's other
   prompts, shows.
-- The first sentence holds everyone and everything that happens: {opening}one person by their "call", {words}, the other
-  person by theirs, and the position by its name. Everything after it agrees with it,
+- The first sentence holds everyone and everything that happens: {opening}{words}. Everything after it agrees with it,
   and the act is never told a second time in other words.
-- Each person has one posture. Every body part is written with its owner, each hand does one thing, and legs and feet
-  are named when the camera shows them. Say where people are relative to each other, never on which side of the picture
+- Each person has one posture. Every body part is written with its owner, each hand does one thing, and each person's
+  legs and feet are named when the camera shows them. Say where people are relative to each other, never on which side of the picture
   they are."""
 # The shape of the answer, not of the prompt: sent last, after every rule about the prompt itself.
 ANSWER_RULE = """Return one JSON object with these keys, in this order.
@@ -188,7 +195,7 @@ ADULT_RULE = ("This is an adult set and every person in it is an adult. Say the 
               "romantic ones. Nobody wears anything, known "
               "characters included, unless the request, the rules, someone's \"described as\" or an outfit text says so. "
               "What those say holds exactly and comes first: an outfit text is written as given and is all its wearer "
-              "wears besides what the request or the rules add; someone they only keep covered wears the least that covers them; what "
+              "wears besides what the request, the rules or their \"described as\" add; someone they only keep covered wears the least that covers them; what "
               "they rule out is never worn. Whatever is worn leaves bare what the act needs unless they say otherwise. "
               "It never happens in or near a place for children.")
 WRITTEN_RULE = """EXACT WORDS: work each of these into the prompt once, spelled exactly as given, in the sentence it belongs
