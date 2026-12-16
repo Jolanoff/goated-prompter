@@ -163,7 +163,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
           </header>
           <fieldset disabled={disabled} className="dataset-config-fields">
             <DatasetRequest value={draft.subject} onChange={(subject) => update({ subject })} catalog={vocabulary.catalog}
-              guided={draft.source_mode === "guided"} />
+              guided={draft.source_mode === "guided"} amount={draft.amount} />
             <label className={ui.choiceCard}>
               <input type="checkbox" className="mt-0.5" aria-label="NSFW"
                 checked={draft.nsfw === true} onChange={(event) => update({ nsfw: event.target.checked })} />
@@ -202,7 +202,8 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
                      placeholder={"MUST: same hairstyle\nRANDOM: a beach | a forest | a city street\nNEVER: rain"} />
                    <small className={ui.directorDescription}>
                      One rule per line. MUST holds in every image, NEVER in none, and RANDOM gives each image one of its
-                     options, shared out evenly. A line without a kind is a MUST.
+                     options, shared out evenly. Start the options with “sometimes” to leave some images without any.
+                     A line without a kind is a MUST.
                    </small>
                  </label>
                  <div className="dataset-rule-kinds" role="group" aria-label="Add a rule">

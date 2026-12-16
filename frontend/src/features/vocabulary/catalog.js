@@ -8,6 +8,13 @@ export function cleanSelection(catalog, ids) {
   return [...new Set((ids || []).filter((id) => known.has(id)))];
 }
 
+const categoryLabels = {
+  "Actions & Poses": "Poses", "Camera & Composition": "Camera", "Effects & Atmosphere": "Effects",
+};
+
+/** A category's short name, for lists and buttons. */
+export const categoryLabel = (category) => categoryLabels[category] || category;
+
 export function togglePack(ids, id) {
   return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 }
@@ -18,28 +25,6 @@ export function packSections(packs) {
     { title: "Your packs", note: "", packs: packs.filter((pack) => pack.source === "imported") },
     { title: "Built-in", note: "Read-only", packs: packs.filter((pack) => pack.source !== "imported") },
   ].filter((section) => section.packs.length);
-}
-
-/** The start every form of a typed word shares, so a search for any of them finds a tag ("carrying", "carried": "carr").
- * Looser than the request's own matching (retrieval.py word_family): a search may show a pack too many. */
-function wordStart(word) {
-  const start = word.replace(/(?:(?<=[^aeiou])(?:ying|ied|ies|y)|ing|ion|ed|es|e|s)$/, "").replace(/([^aeiou])\1$/, "$1");
-  return start.length > 2 && /[aeiouy]/.test(start) ? start : word;
-}
-
-function saysTag(tags, words) {
-  const said = tags.flatMap((tag) => tag.toLowerCase().split(/\s+/));
-  return words.split(/\s+/).map(wordStart).every((start) => said.some((word) => word.startsWith(start)));
-}
-
-/** The packs a search and category filter show: the query matches a pack's name, category, description, any entry, or
- * its tags (its own and its groups' words) in any form. */
-export function filterPacks(catalog, query = "", category = "") {
-  const words = query.trim().toLowerCase();
-  const tags = (pack) => [...(pack.words || []), ...(pack.groups || []).flatMap((group) => group.words)];
-  return (catalog?.packs || []).filter((pack) => (!category || pack.category === category) && (!words
-    || [pack.name, pack.category, pack.description || "", ...tags(pack), ...pack.entries]
-      .some((text) => text.toLowerCase().includes(words)) || saysTag(tags(pack), words)));
 }
 
 /** The packs that work with a pack through slots: the ones its entries name in [brackets] ("uses") and the ones whose

@@ -118,7 +118,7 @@ test("the Vocabulary Library searches, previews, and applies or discards a selec
   const library = page.getByRole("dialog", { name: "Vocabulary Library" });
   await expect(library).toBeVisible();
   await library.getByLabel("Search vocabulary").fill("floating castle");
-  await expect(library.getByRole("checkbox")).toHaveCount(1);
+  await expect(library.getByRole("checkbox").first()).toHaveAccessibleName("Select Fantasy (Spaces)");
   await library.getByRole("button", { name: "Preview Fantasy (Spaces)" }).click();
   await expect(library.getByRole("region", { name: "Pack Preview" })).toContainText("floating castle");
   await expect(library.getByRole("checkbox", { name: "Select Fantasy (Spaces)" })).not.toBeChecked();
@@ -188,7 +188,7 @@ test("the library sorts, expands entries, browses linked packs and clears staged
   await library.getByRole("checkbox", { name: "Select Fantasy (Spaces)" }).check();
   await library.getByRole("button", { name: "Clear all" }).click();
   await expect(library.getByRole("heading", { name: "Selected Packs (0)" })).toBeVisible();
-  await library.getByLabel("Search vocabulary").fill("no matching vocabulary pack");
+  await library.getByLabel("Search vocabulary").fill("zzqxvv");
   await expect(library.getByText("No packs match your search.")).toBeVisible();
   await expect(preview).toContainText("Choose another search or category to find a pack.");
   await library.getByRole("button", { name: "Reset filters" }).click();
@@ -204,7 +204,99 @@ test("the library sorts, expands entries, browses linked packs and clears staged
   await expect(library.getByLabel("Search vocabulary")).toHaveValue("");
   await library.getByRole("button", { name: "Apply (0)", exact: true }).click();
   await expect(page.getByRole("region", { name: "Vocabulary", exact: true }).locator(".pack-picker-help"))
-    .toHaveText("Add a pack by typing [ in the Request (it suggests packs as you type), or pick packs in the Vocabulary Library.");
+    .toHaveText("Add a pack or one of its groups by typing [ in the Request (it suggests them as you type), or pick packs in the Vocabulary Library. A tag replaces the library's packs of its category.");
+});
+
+for (const [width, theme] of [[1448, "dark"], [1448, "light"], [390, "dark"]]) {
+  test(`the tag list is readable and accessible at ${width}px in the ${theme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await page.getByRole("button", { name: "Dataset", exact: true }).click();
+    const field = page.getByRole("combobox", { name: "Request" });
+    await field.click();
+    for (const typed of ["[", "kitchen"]) {
+      await field.pressSequentially(typed);
+      const list = page.locator(".tag-picker");
+      await expect(list).toBeVisible();
+      const box = await list.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      const card = await page.locator(".dataset-configuration").boundingBox();
+      expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height); // the card would cut it off
+      expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      const accessibility = await new AxeBuilder({ page }).include(".tag-picker").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      expect(accessibility.violations).toEqual([]);
+    }
+  });
+}
+
+test("the request tags a pack or one group of it, and a tag replaces the library's packs of its category", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Dataset", exact: true }).click();
+  await page.getByRole("button", { name: "Vocabulary Library" }).click();
+  const library = page.getByRole("dialog", { name: "Vocabulary Library" });
+  await library.getByLabel("Search vocabulary").fill("boxng"); // a typing mistake still finds it
+  await library.getByRole("checkbox", { name: "Select Combat (Actions & Poses)" }).check();
+  await library.getByRole("button", { name: "Apply (1)", exact: true }).click();
+  const used = page.getByRole("region", { name: "Vocabulary", exact: true });
+  await expect(used).toContainText("Picked in the library: Combat");
+
+  const field = page.getByRole("combobox", { name: "Request" });
+  const packs = page.getByRole("listbox", { name: "Packs", exact: true });
+  const tags = page.getByRole("list", { name: "How the 12 images share your tags" });
+  await field.click();
+  await field.pressSequentially("[");
+  await expect(page.getByRole("button", { name: /^Built-in/ })).toHaveAttribute("aria-pressed", "true"); // no own packs here
+  await field.press("ArrowLeft");
+  await expect(page.locator(".tag-picker")).toContainText("No packs here yet");
+  await field.press("ArrowLeft");
+  await expect(page.getByRole("button", { name: /^Built-in/ })).toHaveAttribute("aria-pressed", "true");
+  await field.pressSequentially("da");
+  await expect(packs.getByRole("option", { name: /^Romance/ })).toContainText("dancing");
+  await packs.getByRole("option", { name: /^Romance/ }).hover(); // resting on a pack opens it, its keys stay in the request
+  await expect(page.getByRole("listbox", { name: "Use of Romance" })).toBeVisible();
+  await expect(field).toBeFocused();
+  await field.press("Control+A");
+  await field.pressSequentially("[Romance: da");
+  await expect(page.getByRole("listbox", { name: "Use of Romance" }).getByRole("option", { selected: true })).toContainText("dancing");
+  await field.press("Enter");
+  await expect(field).toHaveValue("[Romance: dancing] ");
+  await expect(packs).toHaveCount(0);
+  for (const key of ["ArrowLeft", "ArrowLeft", "Enter"]) await field.press(key); // into the finished tag, and the same again
+  await expect(field).toHaveValue("[Romance: dancing] ");
+  await expect(packs).toHaveCount(0);
+  await field.press("End");
+
+  await field.pressSequentially("[solo activities");
+  await field.press("ArrowRight");
+  await field.press("ArrowDown");
+  const chosen = page.getByRole("listbox", { name: "Use of Solo Activities" }).getByRole("option", { selected: true });
+  const second = await chosen.locator("span").textContent();
+  await field.press("ArrowLeft");
+  await field.press("ArrowRight");
+  await field.press("ArrowDown");
+  await field.press("Tab");
+  await expect(field).toHaveValue(`[Romance: dancing] [Solo Activities: ${second}] `);
+  await expect(tags.getByRole("listitem")).toHaveCount(2);
+  await expect(tags).toContainText("may be left out");
+  await page.getByRole("button", { name: `Remove Solo Activities: ${second}` }).click();
+  await expect(field).toHaveValue("[Romance: dancing] ");
+  await expect(tags).toContainText("Romance: dancing 12 images");
+
+  await field.click();
+  await field.press("End");
+  await field.pressSequentially("[everyday places");
+  await page.getByRole("option", { name: /^Use the whole pack/ }).click();
+  await expect(field).toHaveValue("[Romance: dancing] [Everyday Places] ");
+  await expect(field).toBeFocused();
+  await field.pressSequentially("[");
+  await field.press("Escape");
+  await expect(packs).toHaveCount(0);
+  await field.pressSequentially("hairstyling mistake] ");
+  await expect(tags).toContainText("[hairstyling mistake] names no pack or category");
+  await expect(used).toContainText("Tagged in your request: Romance: dancing, Everyday Places");
+  await expect(used).not.toContainText("Picked in the library");
 });
 
 for (const width of [1448, 1024, 768, 390, 320]) {

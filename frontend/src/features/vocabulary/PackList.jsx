@@ -1,11 +1,14 @@
+import { useMemo } from "react";
 import { ui } from "../../ui.js";
-import { filterPacks, packSections } from "./catalog.js";
+import { packSections } from "./catalog.js";
 import { isUnsaved } from "./packDrafts.js";
 import { entryCount } from "./packEditing.js";
+import { searchPacks } from "./packSearch.js";
 
-/** The packs to choose from, the user's own first, with a search over names, tags and entries. */
+/** The packs to choose from, the user's own first, with a search over names, tags and entries (best match first). */
 export default function PackList({ catalog, drafts, selected, onSelect, query, onQuery }) {
-  const sections = packSections(filterPacks(catalog, query));
+  const found = useMemo(() => searchPacks(catalog, query), [catalog, query]);
+  const sections = packSections(found);
   return <section className="pack-list" aria-label="Packs">
     <input className={ui.input} type="search" aria-label="Search packs, tags and entries" placeholder="Search packs, tags and entries"
       value={query} onChange={(event) => onQuery(event.target.value)} />

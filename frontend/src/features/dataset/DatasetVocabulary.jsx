@@ -5,13 +5,15 @@ import { selectedNames } from "../vocabulary/catalog.js";
 import { requestTags } from "./packTags.js";
 import VocabularyLibrary from "./VocabularyLibrary.jsx";
 
-/** The packs the run uses: those tagged in the request and those picked in the Vocabulary Library. Every image is
- * dealt its own entry from each of them. */
+/** The packs the run uses: those tagged in the request, then those picked in the Vocabulary Library of the categories
+ * no tag takes over (goated_prompter/features/dataset/v2/pack_tags.py). */
 export default function DatasetVocabulary({ catalog, selected, request = "", onChange, disabled, error, guided = false }) {
   const [open, setOpen] = useState(false);
-  const picked = selectedNames(catalog, selected);
-  const tagged = [...new Set(requestTags(catalog, request).flatMap(({ packs }) => packs)
-    .filter((pack) => !selected.includes(pack.id)).map((pack) => pack.name))];
+  const tags = requestTags(catalog, request).flatMap(({ packs }) => packs);
+  const tagged = [...new Set(tags.map((pack) => pack.name))];
+  const replaced = new Set(tags.map((pack) => pack.category));
+  const category = new Map((catalog?.packs || []).map((pack) => [pack.id, pack.category]));
+  const picked = selectedNames(catalog, selected.filter((id) => !replaced.has(category.get(id))));
   return <section className="pack-picker" aria-label="Vocabulary">
     <div className="pack-picker-heading">
       <h4>Vocabulary</h4>
@@ -22,11 +24,11 @@ export default function DatasetVocabulary({ catalog, selected, request = "", onC
       : error ? <p className="pack-picker-problem" role="alert">{error}</p>
       : <>
         {(tagged.length > 0 || picked.length > 0) && <p className="pack-picker-help">
-          This run uses every entry of these packs, and each image is dealt its own entry from each one:</p>}
+          Each image is dealt its own entry from these packs. Several of one category share the images evenly:</p>}
         {tagged.length > 0 && <p className="pack-picker-help"><strong>Tagged in your request:</strong> {tagged.join(", ")}</p>}
         {picked.length > 0 && <p className="pack-picker-help"><strong>Picked in the library:</strong> {picked.join(", ")}</p>}
-        <p className="pack-picker-help">Add a pack by typing [ in the Request (it suggests packs as you type), or pick
-          packs in the Vocabulary Library.</p>
+        <p className="pack-picker-help">Add a pack or one of its groups by typing [ in the Request (it suggests them as you
+          type), or pick packs in the Vocabulary Library. A tag replaces the library&apos;s packs of its category.</p>
       </>}
     {catalog && <VocabularyLibrary open={open} catalog={catalog} selected={selected}
       onApply={(ids) => { onChange(ids); setOpen(false); }} onCancel={() => setOpen(false)} />}
