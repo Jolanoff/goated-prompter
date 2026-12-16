@@ -1,32 +1,53 @@
-import { useRef, useState } from "react";
-import { Tag, TriangleAlert } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Tag, TriangleAlert, X } from "lucide-react";
 import { ui } from "../../ui.js";
-import { insertTag, openTag, requestTags, tagSuggestions, tagWords } from "./packTags.js";
+import { insertTag, openTag, removeTag, requestTags, tagChoices, tagRows, tagSections, tagShares } from "./packTags.js";
+import TagPicker from "./TagPicker.jsx";
 
-/** The Dataset request. Typing "[" suggests vocabulary packs; a tagged pack is used whole for the run and every image
- * is dealt its own entry from it. The tags found are listed under the field, with any that name no pack. */
-export default function DatasetRequest({ value, onChange, catalog, guided }) {
+const PICKER = "dataset-tag-picker";
+const START = { pack: "", zone: "", index: -1 }; // where the keys stand: nowhere yet, so the best match is open
+
+/** The Dataset request. Typing "[" opens the packs and their categories (TagPicker); every image is dealt an entry of
+ * one of the tagged ones. The tags found are listed under the field with the images they get. */
+export default function DatasetRequest({ value, onChange, catalog, guided, amount }) {
   const area = useRef(null);
+  const [placed, setPlaced] = useState(null); // { at }: where the caret goes once the text just written is in the field
   const [caret, setCaret] = useState(null);
-  const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const typing = caret === null || dismissed ? null : openTag(value, caret);
-  const suggestions = typing && catalog ? tagSuggestions(catalog, typing.query) : [];
-  const tags = catalog ? requestTags(catalog, value) : [];
-  const shown = Math.min(active, Math.max(0, suggestions.length - 1));
+  const [source, setSource] = useState("");
+  const [cursor, setCursor] = useState(START);
+  const typing = !catalog || caret === null || dismissed ? null : openTag(value, caret);
+  const query = typing?.query.trim() ?? "";
+  const rows = useMemo(() => (typing ? tagRows(catalog, query) : []), [catalog, query, !!typing]); // eslint-disable-line react-hooks/exhaustive-deps -- typing only says whether the list is open
+  const counts = useMemo(() => {
+    const own = (catalog?.packs || []).filter((pack) => pack.source === "imported").length;
+    return { imported: own, "built-in": (catalog?.packs || []).length - own };
+  }, [catalog]);
+  const shown = source || (counts.imported ? "imported" : "built-in");
+  const sections = typing ? tagSections(catalog, rows, query, shown) : [];
+  const list = sections.flatMap((section) => section.rows);
+  const row = list.find(({ pack }) => pack.id === cursor.pack) || list[0];
+  const choices = row ? tagChoices(row) : [];
+  const zone = cursor.zone || (row?.first ? "groups" : "packs");
+  const index = cursor.index >= 0 ? Math.min(cursor.index, choices.length - 1) : Math.max(0, choices.findIndex(({ name }) => name && name === row?.first));
+  const shares = catalog ? guided ? requestTags(catalog, value).map(({ tag, packs: [pack] }) => ({ tag, name: pack?.name || tag, text: "read as words only" }))
+    : tagShares(catalog, value, amount) : [];
+
+  useLayoutEffect(() => { // before the next key arrives, or it would be typed in front of the tag
+    if (!placed) return;
+    area.current?.focus();
+    area.current?.setSelectionRange(placed.at, placed.at);
+  }, [placed]);
 
   function place(next) {
     onChange(next.text);
+    setPlaced({ at: next.caret });
     setCaret(next.caret);
-    setActive(0);
-    requestAnimationFrame(() => {
-      area.current?.focus();
-      area.current?.setSelectionRange(next.caret, next.caret);
-    });
+    setCursor(START);
   }
 
-  function pick(pack) {
-    place(insertTag(value, typing.start, caret, pack.name));
+  function pick(item) {
+    place(insertTag(value, typing.start, caret, item.name));
   }
 
   function startTag() {
@@ -36,62 +57,68 @@ export default function DatasetRequest({ value, onChange, catalog, guided }) {
     place({ text: `${value.slice(0, at)}${gap}[${value.slice(at)}`, caret: at + gap.length + 1 });
   }
 
-  function keys(event) {
-    if (!suggestions.length) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((shown + step + suggestions.length) % suggestions.length);
-    } else if (event.key === "Enter" || event.key === "Tab") {
-      event.preventDefault();
-      pick(suggestions[shown]);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      setDismissed(true);
-    }
+  const openPack = (pack) => setCursor({ pack: pack.id, zone: "packs", index: -1 });
+  function move(step) {
+    if (zone === "groups") setCursor({ pack: row.pack.id, zone, index: (index + step + choices.length) % choices.length });
+    else openPack(list[(list.indexOf(row) + step + list.length) % list.length].pack);
   }
 
-  const track = (event) => setCaret(event.target.selectionStart);
+  function keys(event) {
+    if (!typing || event.nativeEvent.isComposing) return;
+    const take = {
+      ArrowDown: () => row && move(1),
+      ArrowUp: () => row && move(-1),
+      ArrowRight: () => zone === "packs" && row && setCursor({ pack: row.pack.id, zone: "groups", index: choices.length > 1 ? 1 : 0 }),
+      ArrowLeft: () => {
+        if (zone === "groups" && row) openPack(row.pack);
+        else if (!query) {
+          setSource(shown === "imported" ? "built-in" : "imported");
+          setCursor(START);
+        }
+      },
+      Enter: () => row && pick(zone === "groups" ? choices[index].item : row.pack),
+      Escape: () => setDismissed(true),
+    };
+    take.Tab = row && !event.shiftKey ? take.Enter : undefined;
+    if (!take[event.key] || event.ctrlKey || event.metaKey || event.altKey || (!row && !["Escape", "ArrowLeft"].includes(event.key))) return;
+    event.preventDefault();
+    take[event.key]();
+  }
+
+  const track = (event) => {
+    if (event.target.selectionStart !== caret) setCursor(START);
+    setCaret(event.target.selectionStart);
+  };
+  const active = row && (zone === "groups" ? `${PICKER}-choice-${index}` : `${PICKER}-${row.pack.id}`);
   return <div className={ui.field}>
     <span className="flex items-center justify-between gap-2"><label htmlFor="dataset-request">Request</label>
       <button type="button" className={ui.textButton} disabled={!catalog} onClick={startTag}>
         <Tag size={13} aria-hidden="true" />Tag a vocabulary pack</button></span>
-    <div className="relative">
+    <div>
       <textarea ref={area} id="dataset-request" className={ui.ideaInput} aria-label="Request" maxLength={10000}
-        role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length > 0} aria-controls="dataset-pack-tags"
-        aria-activedescendant={suggestions.length ? `dataset-pack-tag-${shown}` : undefined}
+        role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={!!typing} aria-controls={typing ? `${PICKER}-packs ${PICKER}-choices` : undefined}
+        aria-activedescendant={typing && active ? active : undefined}
         value={value} onKeyDown={keys} onKeyUp={track} onClick={track} onBlur={() => setCaret(null)}
         onChange={(event) => {
           onChange(event.target.value);
           setCaret(event.target.selectionStart);
           setDismissed(false);
-          setActive(0);
+          setCursor(START);
         }}
         placeholder="A woman doing funny stuff · a dog going on small adventures · a knight doing office work in [Workspaces]" />
-      {suggestions.length > 0 && <ul id="dataset-pack-tags" role="listbox" aria-label="Vocabulary packs"
-        className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-lg border border-line bg-[var(--color-surface)] p-1 shadow-lg">
-        {suggestions.map((pack, index) => {
-          const words = tagWords(catalog, pack);
-          return <li key={pack.id} id={`dataset-pack-tag-${index}`} role="option" aria-selected={index === shown}
-            className={`cursor-pointer rounded-md px-2.5 py-1.5 text-xs ${index === shown ? "bg-[var(--color-selected)]" : ""}`}
-            onMouseEnter={() => setActive(index)} onMouseDown={(event) => { event.preventDefault(); pick(pack); }}>
-            <strong>{pack.name}</strong>
-            <span className="text-muted"> · {pack.category} · {pack.entries.length} {pack.entries.length === 1 ? "entry" : "entries"}</span>
-            {words && <small className="block text-muted">Each image gets {words} from it</small>}
-          </li>;
-        })}
-      </ul>}
+      {typing && <TagPicker id={PICKER} sections={sections} row={row} choices={choices} zone={zone} index={index} query={query}
+        source={shown} counts={counts} onPack={openPack} onPick={pick}
+        onSource={(next) => { setSource(next); setCursor(START); }} />}
     </div>
-    {tags.length > 0 && <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Packs tagged in the request">
-      {tags.map(({ tag, packs }) => packs.length
-        ? <li key={tag} className="rounded-full border border-line px-2.5 py-1 text-[11px]">
-          <strong>{packs[0].name}</strong><span className="text-muted"> · {packs[0].category}
-            {tagWords(catalog, packs[0]) && ` · each image gets ${tagWords(catalog, packs[0])}`}</span></li>
-        : <li key={tag} className="inline-flex items-center gap-1 rounded-full border border-[var(--color-warning)] px-2.5 py-1 text-[11px]">
-          <TriangleAlert size={12} aria-hidden="true" />{tag} names no pack</li>)}
-    </ul>}
-    <small className="text-xs leading-relaxed text-muted">{guided
+    {shares.length > 0 && <div className="tag-shares" data-covered={!!typing || undefined}>
+      <span id="dataset-tag-shares">{guided ? "Tags in your request" : `How the ${amount === 1 ? "image uses" : `${amount} images share`} your tags`}</span>
+      <ul aria-labelledby="dataset-tag-shares">{shares.map(({ tag, name, text, problem }) => <li key={tag} data-problem={problem || undefined}>
+        {problem && <TriangleAlert size={14} aria-hidden="true" />}<span><strong>{name}</strong> {text}</span>
+        <button type="button" aria-label={`Remove ${name}`} onClick={() => onChange(removeTag(value, tag))}><X size={14} aria-hidden="true" /></button>
+      </li>)}</ul>
+    </div>}
+    <small className="tag-help" data-covered={!!typing || undefined}>{guided
       ? "Your own scene ideas use no vocabulary, so tagged packs are read as words only."
-      : "Type [ to tag a vocabulary pack: the run uses the whole pack and deals each image its own entry from it."}</small>
+      : "Type [ to tag a vocabulary pack or one category of it. A request can be tags alone."}</small>
   </div>;
 }

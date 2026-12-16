@@ -1,0 +1,66 @@
+/* The tag list under the Dataset request: packs on the left, the open pack's categories on the right. It is as wide as
+ * the whole configuration card (.dataset-config-grid holds it), not only the request's column. */
+.dataset-config-grid { position: relative; }
+.tag-picker { position: absolute; z-index: 20; inset-inline: 26px; margin-top: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1.5; box-shadow: 0 24px 60px -20px var(--shadow), var(--lift); }
+.tag-picker { scroll-margin-block: 16px; }
+.tag-picker p { margin: 0; }
+.tag-picker-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 60px; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.tag-picker-sources { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--canvas); }
+.tag-picker-sources button { min-height: 32px; padding: 0 12px; border-radius: 7px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.tag-picker-sources button:hover { background: var(--hover); }
+.tag-picker-sources button[aria-pressed=true] { background: var(--raised); box-shadow: var(--edge); }
+.tag-picker-sources span { font-weight: 500; color: var(--muted); }
+
+.tag-picker-panes { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 1.75fr); }
+.tag-picker-packs, .tag-picker-pack-open { box-sizing: border-box; max-height: 388px; }
+.tag-picker-packs, .tag-picker-choices { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+.tag-picker-packs { padding: 0 8px 8px; border-right: 1px solid var(--line); }
+.tag-picker-heading { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; padding: 12px 10px 6px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
+.tag-picker-pack { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 9px; cursor: pointer; scroll-margin-top: 40px; }
+.tag-picker-pack > span { min-width: 0; }
+.tag-picker-pack strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.tag-picker-pack small { color: var(--muted); font-size: 12px; }
+.tag-picker-pack > small { flex: none; }
+.tag-picker-pack:hover { background: var(--hover); }
+.tag-picker-pack[aria-selected=true] { background: var(--selected); }
+.tag-picker-note { padding: 12px 10px; color: var(--muted); font-size: 13px; }
+
+.tag-picker-pack-open { display: flex; min-width: 0; flex-direction: column; padding: 18px 12px 8px 20px; }
+.tag-picker-title { padding-right: 8px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; color: var(--muted); font-size: 13px; }
+.tag-picker-title strong { color: var(--ink); font-family: var(--font-display); font-size: 20px; font-weight: 700; letter-spacing: -.4px; line-height: 1.25; overflow-wrap: anywhere; }
+.tag-picker .tag-picker-about { display: -webkit-box; max-width: 65ch; margin-top: 4px; overflow: hidden; color: var(--muted); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tag-picker-choices { display: grid; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); align-content: start; gap: 6px; margin-top: 14px; padding: 0 8px 10px 0; }
+.tag-picker-whole, .tag-picker-group { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 12px; border-radius: 10px; cursor: pointer; }
+.tag-picker-whole { grid-column: 1 / -1; margin-bottom: 8px; padding-inline: 14px; background: var(--action); color: var(--on-action); font-weight: 600; }
+.tag-picker-whole:hover { background: var(--action-hover); }
+.tag-picker-whole small { font-size: 13px; font-weight: 500; }
+.tag-picker-group { border: 1px solid var(--line); font-weight: 500; }
+.tag-picker-group > span { min-width: 0; overflow-wrap: anywhere; }
+.tag-picker-group small { flex: none; color: var(--muted); font-size: 12px; }
+.tag-picker-group:hover { background: var(--hover); }
+.tag-picker-group[data-hit] { border-color: var(--select-border); background: var(--selected); }
+.tag-picker [data-active=true] { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tag-picker-whole[data-active=true] { outline-color: var(--on-action); outline-offset: -5px; }
+.tag-picker-keys { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.tag-picker-keys b { color: var(--ink); }
+
+.tag-help { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.tag-help[data-covered], .tag-shares[data-covered] { visibility: hidden; } /* behind the open list, where its corners would show them */
+.tag-shares { display: grid; gap: 8px; color: var(--muted); font-size: 13px; }
+.tag-shares ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tag-shares li { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 4px 4px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.tag-shares li > span { min-width: 0; overflow-wrap: anywhere; }
+.tag-shares strong { color: var(--ink); font-weight: 600; }
+.tag-shares li[data-problem] { border-color: var(--warning); background: var(--warning-bg); color: var(--warning); }
+.tag-shares li > svg { flex: none; }
+.tag-shares button { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink); }
+.tag-shares button:hover { background: var(--hover); }
+
+@media (width <= 960px) {
+  .tag-picker { inset-inline: 18px; }
+}
+@media (width <= 720px) {
+  .tag-picker-panes { grid-template-columns: minmax(0, 1fr); }
+  .tag-picker-packs { max-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .tag-picker-keys { display: none; }
+}

@@ -26,6 +26,11 @@ async function renderLibrary(packs) {
     onApply() {}, onCancel() {} }));
 }
 
+test("the best match keeps the search's order, and without a search it is by name", () => {
+  assert.deepEqual(ids(sortPacks(packs, "match", true)), ids(packs));
+  assert.deepEqual(ids(sortPacks(packs, "match", false)), ids(sortPacks(packs, "name")));
+});
+
 test("the library sorts by name, category or entry count without changing the catalog", () => {
   assert.deepEqual(ids(sortPacks(packs, "name")), ["Spaces/A", "Spaces/B", "Lighting/A", "Spaces/Z"]);
   assert.deepEqual(ids(sortPacks(packs, "category")), ["Lighting/A", "Spaces/A", "Spaces/B", "Spaces/Z"]);

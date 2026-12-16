@@ -186,7 +186,7 @@ class Understanding(unittest.TestCase):
 
     def test_understanding_never_chooses_vocabulary(self):
         result, calls = self.understand([TWO_MEN], subject="2 adult men in an explicit scene", nsfw=True)
-        self.assertEqual(result["version"], 21)
+        self.assertEqual(result["version"], understanding.VERSION)
         self.assertNotIn("intent", result)
         self.assertEqual(set(calls[0].json_schema["properties"]), set(understanding.MODEL_FIELDS))
         for word in ("pack", "vocabulary"):
@@ -303,7 +303,7 @@ class Understanding(unittest.TestCase):
 
     def test_a_saved_version_10_brief_with_intent_stays_readable(self):
         result, _ = self.understand([MAGICAL_SECOND])
-        saved = {**{key: value for key, value in result.items() if key not in ("kept", "consistency", "kept_words", "acts", "places", "framing")},
+        saved = {**{key: value for key, value in result.items() if key not in ("kept", "consistency", "kept_words", "acts", "action_groups", "done_to", "places", "framing")},
                  "version": 10, "intent": {"elements": [], "relations": []}}
         self.assertEqual(understanding.validate_brief(saved), saved)
 

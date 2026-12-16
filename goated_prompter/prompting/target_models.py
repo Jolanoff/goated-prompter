@@ -198,6 +198,172 @@ QWEN21_EDIT_EXAMPLE = (
 )
 
 
+# Worked generation prompts kept per target: the owner's own Krea 2 library prompts (2026-12-16), rewritten in neutral
+# wording with the same structure, order, length and detail. A writer that reads no library shows a few of them.
+TARGET_EXAMPLES = {
+    "Krea 2": (
+        "A candid smartphone photograph with harsh direct flash, taken at a small kitchen party late at night. "
+        "A tall man in his thirties with a shaved head, warm brown skin, a short black beard and dark "
+        "brown eyes stands by the counter; he wears a faded olive bomber jacket over a white T-shirt, black slim jeans and "
+        "scuffed white canvas sneakers. Leaning in against his left shoulder stands a short woman in her twenties "
+        "with a messy copper bob, pale freckled skin and green eyes; she wears an oversized cream knit sweater "
+        "over a black pleated skirt, black tights and chunky brown boots. He keeps his weight on his right leg and holds "
+        "his phone out at chest height in his right hand, his left hand resting on his hip. She stands with her weight "
+        "on her left foot, her right hand on his forearm and her left index finger pointing at the phone screen. Both of "
+        "them look down at the screen: he laughs with his mouth wide open and his eyes creased, while she presses her "
+        "lips together to hold back a grin, her eyebrows raised. Behind them a white tiled wall carries a sagging string "
+        "of warm fairy lights, and a counter along the back wall holds an open pizza box, three green glass bottles and "
+        "a stack of paper plates. The flash flattens their faces and throws hard dark shadows onto the tiles behind "
+        "them, while the fairy lights add small warm highlights to her hair. Shot from chest height at a slight "
+        "three-quarter angle, both full bodies visible from head to shoes and both faces visible, his outstretched arm "
+        "slightly blurred. Coarse grain, slightly overexposed skin, an unposed end-of-night moment.",
+
+        "A documentary photograph on 35mm film of a woman in her sixties repairing a bicycle in a narrow courtyard. "
+        "She has cropped silver hair, tanned weathered skin with deep smile lines, small dark eyes "
+        "behind round tortoiseshell glasses and a lean, wiry build. She wears a sun-faded navy work shirt with the "
+        "sleeves rolled to the elbow, grey canvas trousers with oil-stained knees and worn black leather boots. She "
+        "kneels on her left knee beside the upturned bicycle, her right foot planted flat, her left hand steadying the "
+        "rear wheel by its tyre and her right hand turning a small wrench on the axle nut, her head tilted down toward "
+        "it and her lips pressed together in concentration. The bicycle rests upside down on its saddle and handlebars "
+        "on uneven grey cobblestones, a red metal toolbox stands open on the ground at her right side, and behind her a "
+        "peeling yellow wall holds a row of potted geraniums under a green wooden shutter. Low late-afternoon sun comes "
+        "from the left, raking across the cobbles and lighting the dust in the air, and leaves the right side of her "
+        "face in soft shadow. Shot at eye level from about three metres, her whole body visible from her head to her "
+        "boots, her face in three-quarter view. Fine grain, muted warm colour, the fingers of her right hand dark with "
+        "grease.",
+
+        "An editorial dance photograph in a bare rehearsal studio. A tall, broad-shouldered man in "
+        "his late twenties with close-cropped black hair, dark brown skin and a calm, focused face holds a slender woman "
+        "in her twenties with a long auburn braid, fair skin and freckles across her nose above his head in an overhead "
+        "lift. He stands with his feet hip-width apart and his knees soft, both arms straight up, his right hand under "
+        "her hip and his left hand under her shoulder blades. She lies face down across his hands in one long "
+        "horizontal line, her back arched, her arms reaching forward past his head and her legs stretched out behind "
+        "her with pointed feet, her chin lifted and her mouth relaxed. He wears a fitted black sleeveless top, loose "
+        "charcoal joggers and bare feet; she wears a sleeveless dusty-rose leotard, pale pink tights and bare feet. "
+        "Behind them a plain pale grey wall carries a wooden barre at waist height, and pale sprung floorboards stretch "
+        "beneath them. Soft daylight from tall windows at camera left lights their left sides, a white "
+        "bounce fills the shadows on the right, and a thin rim of light outlines her arms against the darker wall. Shot "
+        "from just below his waist height at a three-quarter angle, both full bodies visible from her outstretched "
+        "hands to his feet and both faces visible. Fine grain, a cool grey palette with warm skin, a held moment of "
+        "balance and trust.",
+
+        "A low-angle, amateur phone picture of a man in his early twenties sitting in the front passenger seat of a car. "
+        "He has short, dark brown hair with a wet, tousled look on top, and a closely shaved undercut. The hair on the "
+        "sides and back is very short, with a smooth gradient from dark brown to a lighter color. He has clear skin with "
+        "freckles on his nose bridge. His bright hazel eyes stare directly into the camera lens without any glasses or "
+        "distinguishing scars. He has a lean, slim build with narrow shoulders. He has an enthusiastic facial expression "
+        "with his head tilted slightly to the left, mouth open and the tip of his tongue sticking out playfully. He is "
+        "sitting upright on the car seat with his spine straight but relaxed. In his right hand he holds a half-eaten "
+        "burger in its paper wrapper. His left arm is bent at the elbow to flex a defined bicep toward the viewer. He "
+        "wears a faded red tank top. The interior of a compact sedan during midday in a parking lot, featuring a faded "
+        "grey fabric seat and the closed car door behind him. Flat daylight streams through the windshield with a slight "
+        "motion blur on his flexed arm and flat colors across the dashboard. Shot from a low angle looking up at him from "
+        "the driver's side, a waist-up view that keeps his face and flexed arm centered.",
+
+        "A woman in her twenties with fair skin and long, tousled blonde hair sits on a mossy ground beneath a large, "
+        "arching tree branch adorned with out-of-focus red and white string lights that create a bokeh effect; she is "
+        "angled slightly to her right but looks directly at the camera with a neutral expression, her gaze steady and "
+        "eyes open wide revealing dark irises, lips closed and unsmiling, wearing a light blue Victorian-style dress with "
+        "puffed sleeves and lace trim around the neckline and hem, the skirt ending just above her knees, paired with "
+        "white patterned thigh-high stockings featuring crisscross straps that extend down to her ankles where she wears "
+        "dark shoes; one hand rests on her knee while the other supports her weight as she leans forward slightly; "
+        "behind her, a misty atmosphere diffuses the light from an overhead source casting cool blue tones across her "
+        "face and upper body contrasted by warm red highlights from the lights around her; the ground beneath her is "
+        "covered in dark moss speckled with glitter-like particles reflecting the ambient lighting.",
+
+        "The woman lies on a thick, striped blanket with alternating gray and white horizontal bands, the fabric's "
+        "texture clearly visible under soft, diffused indoor lighting. Her dark hair, long and straight, frames her face "
+        "as she rests her head on her arm, her gaze fixed directly at the camera with an expression that is both calm "
+        "and deliberate. She wears an oversized white T-shirt and loose grey cotton shorts. The room behind her features "
+        "a tall, black shelving unit filled with small figurines, books, and decorative objects, creating a sense of "
+        "depth against the neutral-toned walls. To the right, a modern wooden cabinet with vertical slats adds contrast "
+        "to the scene, while the ceiling's recessed circular lights cast gentle highlights across her arms and face "
+        "without harsh shadows. Her bare leg rests in the foreground, bent at the knee, the smooth skin of her shin and "
+        "knee captured in crisp detail; the natural curvature and subtle contours are emphasized by the even lighting. "
+        "The camera angle is low, almost at eye level with the blanket, creating an intimate, immersive perspective that "
+        "draws focus to her and the surrounding environment. She wears no jewelry, allowing the viewer's attention to "
+        "remain on the textures of the fabric and the materials around her. The overall aesthetic is casual yet "
+        "intentional, reminiscent of a personal smartphone shot with minimal post-processing, capturing a quiet moment "
+        "within a lived-in space. The dominant colors are muted grays, blacks, and soft whites, contributing to a "
+        "subdued, contemplative mood.",
+
+        "Photorealistic mirror selfie of a college football player in his early twenties inside a sleek modern "
+        "elevator, accompanied by his college friend, also in his early twenties. "
+        "The football player is tall, handsome, muscular and athletic, with broad shoulders, defined arms, a strong "
+        "jawline, styled dark hair and a confident, playful expression. He gives the camera a subtle mischievous smirk "
+        "and relaxed confidence. He wears a fitted college football training shirt, athletic shorts and white "
+        "sneakers. "
+        "Kneeling beside him is his shorter, slim, non-muscular nerdy friend, with a noticeably smaller frame and "
+        "narrower shoulders. He has fair skin, slightly messy brown hair, round glasses, a clean-shaven face and an "
+        "awkward, bashful expression. His cheeks are visibly flushed as he gathers a pile of dropped textbooks from the "
+        "floor on his knees, one hand pressing a notebook to his chest, creating a humorous contrast with his confident "
+        "football-player friend. He wears a casual college hoodie, T-shirt and jeans, looking at the mirror "
+        "embarrassed. "
+        "Large elevator mirror, brushed stainless-steel walls, polished floor, warm overhead lighting, realistic "
+        "reflections. The football player holds the smartphone for the selfie while both friends are clearly visible in "
+        "the mirror. Natural candid body language, playful friendship dynamic, authentic social-media selfie "
+        "composition, realistic skin texture, subtle photographic grain, cinematic lighting, photorealistic "
+        "high-resolution photography, contemporary college atmosphere.",
+
+        "Photorealistic vertical shot of two athletic male dancers in an acrobatic lift: one man stands steady, arms "
+        "wrapped around the waist of the slender man who is held upside down facing him, legs held straight up, "
+        "creating a dynamic silhouette. The upside-down man braces his hands on the brawny man's thighs. The standing "
+        "man is a brawny, stocky dancer in his twenties, short brown hair, stubble, a handsome roundish face and hairy "
+        "forearms; he wears a grey tank top and black training shorts. The upside-down man is a slender, short blond "
+        "dancer in his twenties, his longish pale blond hair hanging down, an angular face with high cheekbones, "
+        "clean-shaven; he wears a fitted white T-shirt and black leggings. Strong backlight from tall mullioned windows "
+        "floods the scene with soft high-key daylight, producing delicate rim light and warm highlights on the skin "
+        "while preserving subtle shadow detail. Muted gray interior of a modern ballet studio, intimate studio feel. "
+        "Emphasize muscular anatomy, tension, balance, and quiet trust between the figures; capture motion frozen in a "
+        "single elegant moment. Cinematic shallow depth of field, soft filmic color grading with warm highlights and "
+        "cool midtones, natural skin tones, gentle contrast, and a slight grain for texture. A full-body vertical "
+        "composition from a slightly low camera angle to accentuate height and lines, the main light behind them, a soft "
+        "fill from the front to retain detail and a reflector bounce to sculpt the muscles, shot at a 50mm equivalent "
+        "with a wide aperture and a fast shutter that freezes the motion.",
+
+        "A photograph of a woman in her twenties with light brown hair and glasses reading a paperback in bed. She is "
+        "lying on her side on the bed and leaning forward, her chin propped on one hand while her other hand holds the "
+        "book open toward a man standing beside the bed, who points at a line on the page. Soft bright "
+        "natural light from a large window in the background creates a backlight effect and highlights the skin. The "
+        "composition is a horizontal close-up centered on her face and the open book. White bed sheets and a metal bed "
+        "frame are visible. High photographic detail on the skin texture, the paper grain and the folds of the sheets.",
+
+        "A man in his early twenties with a skinny body sits on the edge of a couch. His expression is overwhelmed with "
+        "laughter, eyes half-closed, head raised. Both arms rest loosely at the sides of his body. He wears a black "
+        "T-shirt rolled up to his ribs, grey sweatpants and canvas low-top shoes. A 45-year-old man, suntanned with "
+        "tan lines on his forearms and graying salt-and-pepper hair, sits behind him on the couch, leaned back, legs "
+        "spread, in a white linen shirt and khaki shorts, one hand on the younger man's shoulder from behind. "
+        "A 47-year-old man with light, receding hair kneels low on the floor in front of them in a navy polo shirt and "
+        "jeans, tying the younger man's shoelace with both hands. Natural daylight and studio-style lighting providing "
+        "warm even lighting and realistic gentle shadows illuminating a professionally shot scene. Photorealistic, "
+        "cinematic lighting, sharp focus.",
+
+        "A woman with short dark hair and red nail polish sits cross-legged on a man's back as extra weight while he "
+        "holds a push-up position; she wears a black long-sleeved top and leopard-print shorts, paired with high-heeled "
+        "ankle-strap shoes featuring matching animal-print straps, while he braces beneath her on what appears to be a "
+        "patterned rug against a plain wall backdrop where the faint outline of green foliage shows high on the "
+        "wall.",
+
+        "Pale Slavic woman in her twenties, almost translucent skin, soft features, long ash-blonde hair. POV from "
+        "above: a cat's paw is pressed against her cheek and eye, squishing her face. She looks up with one visible eye, "
+        "expression of mild annoyance mixed with reluctant amusement: furrowed brows, lips pressed together, but her "
+        "free hand still holds the cat close. Dim warm bedside lamp + soft blue LED from a phone on the nightstand, "
+        "heavy shadows, phone photo quality, realistic skin compression, amateur night photo.",
+
+        "Candid mirror selfie taken by a slim, athletic man in his early twenties with short brown tousled hair. "
+        "He lies back on his side in a soft upholstered chair, holding up his phone for the mirror selfie, his legs "
+        "pulled up onto the chair and a bowl of cereal balanced on his knee; he wears a faded blue hoodie, grey "
+        "sweatpants and mismatched socks. Soft warm indoor lighting, plain wall with a power outlet in the background, "
+        "casual candid angle, shallow depth of field.",
+    ),
+}
+
+
+def target_examples(name):
+    """The worked generation prompts kept for a target (TARGET_EXAMPLES), or () when it has none."""
+    return TARGET_EXAMPLES.get(canonical_target(name), ())
+
+
 def library_reference_section(references, *, continuation=False):
     """Present user library prompts as templates for how a good prompt is built, not for its look."""
     if not references:

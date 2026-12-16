@@ -68,6 +68,63 @@ def scene(look, space, extras="a lamp"):
             "space": space, "extras": extras, "actions": "they talk"}
 
 
+class PeopleAndTriggerChecks(unittest.TestCase):
+    """What reading the prompts of live sets found and no check saw: packs left unused, texts put in front of the prompt,
+    people told apart by order, the act told late."""
+
+    scene = {"actions": "guest hands reader a cup of tea", "position": {}, "subjects": {"reader": {}, "guest": {}}}
+
+    def values(self, prompts, *, case=None, scene=None):
+        row = dataset_row([{**(scene or self.scene), "slot": n} for n in range(1, len(prompts) + 1)], prompts,
+                          characters=[{"label": "reader"}, {"label": "guest"}])
+        row["case"].update(case or {})
+        return checks.case_checks(row)
+
+    def test_the_act_counts_as_late_when_the_opening_has_none_of_its_words(self):
+        early = "A film photo. The guest hands the reader a cup of tea. The reader has short grey hair."
+        late = "A film photo of a quiet room. The reader has short grey hair. The guest holds out a cup of tea."
+        self.assertEqual(self.values([early, late, "Handing a cup over."])["act_late"], .333)
+
+    def test_a_pack_counts_as_used_only_where_an_image_has_its_entry(self):
+        packs = {"vocabulary_packs": ["data/Actions & Poses/Tea"]}
+        self.assertEqual(self.values(["One."], case=packs)["entries_used"], 0.0)
+        self.assertEqual(self.values(["One."], case=packs, scene={**self.scene, "entry": "A pouring"})["entries_used"], 1.0)
+        self.assertIsNone(self.values(["One."])["entries_used"], "no such pack is selected")
+
+    def test_an_exact_text_is_in_its_sentence_and_first_only_when_pinned(self):
+        text = lambda start: {"triggers": [{"text": "wool coat", "kind": "outfit", "expand": "off", "start": start}]}
+        for prompt, pinned, wrong in (("The guest in a wool coat pours tea.", False, 0.0),
+                                      ("wool coat, The guest pours tea.", False, 1.0),
+                                      ("wool coat, The guest pours tea.", True, 0.0),
+                                      ("The guest pours tea.", False, 1.0),
+                                      ("The guest in a wool coat coat pours tea.", False, 1.0)):
+            self.assertEqual(self.values([prompt], case=text(pinned))["trigger_misplaced"], wrong, prompt)
+
+    def test_people_are_not_told_apart_by_order_or_by_a_packs_letters(self):
+        for prompt, stray in (("The second man pours tea.", 1.0), ("The another guest smiles.", 1.0),
+                              ("A hand on B's shoulder.", 1.0), ("A guest pours tea at table B.", 0.0),
+                              ("A guest with red hair pours tea.", 0.0)):
+            self.assertEqual(self.values([prompt])["stray_names"], stray, prompt)
+
+    def test_the_opening_says_the_act_in_the_requests_own_words(self):
+        said = checks._own_words(["A photo of a guest carrying a reader piggyback.", "A guest performs a piggyback on a reader."],
+                                 "carrying another reader", ["guest", "reader"])
+        self.assertEqual(said, .5)
+        self.assertIsNone(checks._own_words(["A photo."], "", ["guest"]), "the request keeps no act")
+
+    def test_everyone_is_named_below_the_waist(self):
+        self.assertEqual(self.values(["A guest in a shirt and jeans serves a reader in a skirt and boots.",
+                                      "A guest in a shirt serves a reader in a red top."])["below_waist"], .5)
+
+    def test_a_scene_that_places_nobody_in_words_has_no_gap_to_report(self):
+        self.assertIsNone(self.values(["One."])["pose_act_gap"])
+
+    def test_stock_phrases_count_what_half_the_set_repeats_without_the_labels(self):
+        prompts = [f"A grainy film photo of two people in room {number}. The reader smiles." for number in range(4)]
+        self.assertEqual(checks._stock_phrases(prompts, ["reader"]), 5.0)
+        self.assertIsNone(checks._stock_phrases(prompts[:3], []), "too few prompts to tell")
+
+
 class Checks(unittest.TestCase):
     def test_repeats_labels_and_ruled_out_words_are_counted(self):
         row = dataset_row([scene("fair", "a quiet kitchen"), scene("fair", "a quiet kitchen"), scene("olive", "a pier")],

@@ -45,6 +45,8 @@ coverage/
 /tests/eval/*.json
 /tests/evaluation/*RESULTS*.md
 /tests/evaluation/*results*.json
+# Local research notes and experiment scripts; nothing in the app uses them
+/research/
 # Historical evaluation captures and coverage notes are local-only
 /tests/eval/fixtures/model_outputs/
 /tests/eval/fixtures/FAILURE_COVERAGE.md

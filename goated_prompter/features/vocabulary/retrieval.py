@@ -16,8 +16,11 @@ entries that have no group words ("one riding the other" finds the entries that 
 decide: a group whose words the text says in any form ("reads" says reading: said_groups), or an entry that says
 them, and closeness in meaning alone finds nothing (an act is not shown by an entry that is only near it in
 meaning). A group word of several words is then said in any form and order (covering_search: "brushing her friend's
-hair" says "brushing hair"), one of a single word still whole, and meaning only settles groups that compete for different words
-of the text.
+hair" says "brushing hair"), one of a single word whole, and meaning only settles groups that compete for different
+words of the text; when none is said so, the act's own word counts in any form (_said_act: "carries" says
+"carrying") before the entries do.
+Word forms: word_family for what people do, where one word alone chooses a group or a whole pack (covering_search with
+acts: a pack's words, the rules box's); word_stem, which is looser, where words only count together.
 Scoring (relevance): each group's closeness in meaning to the text (embeddings.py), compared with the other groups,
 plus its share of the text's content words.
 match: the groups a text names, or none. Exact words decide when they explain every content word of the text; a
@@ -49,6 +52,8 @@ above below behind beside between near across along around through about against
 their its my your our him them it he she they we you i me is are was were be been being has have had do does did this
 that these those there here one two some any each every all both other another while who whom which what where when
 how as so than then just very too also only not no together""".split())
+# Small words that make a verb another one ("handing over", "giving up").
+PARTICLES = frozenset("over up off out away down".split())
 
 
 def base_word(word):
@@ -70,6 +75,33 @@ def word_stem(word):
     return stem if len(stem) >= 2 else word
 
 
+def _beats(stem):
+    return len(re.findall(r"[aeiouy]+[^aeiouy]+", stem))
+
+
+def word_family(word):
+    """What every regular form of a word shares, for a tag any of them says ("carry", "carries", "carried", "carrying";
+    "decorate", "decorating", "decoration"; "hug", "hugging"). Stricter than word_stem, as one word alone chooses a
+    group here: a short word keeps its silent e ("staring" is not "star"), "-ion" goes only from a longer word
+    ("station" stays whole), and words of other kinds stay apart ("dancer", "rainy"). Irregular forms ("rode") are
+    words of their own."""
+    word = re.sub(r"ied?$", "y", base_word(word))
+    stem = re.sub(r"(?:ing|(?<!e)ed|e)$", "", word)
+    if len(stem) < 2 or not re.search(r"[aeiouy]", stem):
+        stem = word  # "ring", "red"
+    elif stem != word and not word.endswith("e"):
+        stem = re.sub(r"e$", "", stem)  # "seeing" as "see"
+    if stem != word and re.fullmatch(r"[^aeiouy]*[aeiouy][^aeiouwxy]", stem):
+        stem += "e"
+    single = re.sub(r"([^aeiouy])\1$", r"\1", stem)
+    stem = stem if single in FUNCTION_WORDS else single  # "inn" is not "in"
+    if re.search(r"[st]ion$", stem) and _beats(stem[:-3]) > 1:
+        stem = stem[:-3]
+    if stem != word and stem.endswith("at") and _beats(stem[:-2]) > 1:
+        stem = stem[:-2]  # "explore", "exploration"
+    return word if stem in FUNCTION_WORDS else stem  # "outing" is not "out"
+
+
 def content_words(text):
     """The words of a text that say what it is about (FUNCTION_WORDS left out), plural endings aside."""
     return [word for word in word_sequence(text) if word not in FUNCTION_WORDS]
@@ -86,30 +118,39 @@ def _spans(said, phrase):
             if phrase and said[start:start + len(phrase)] == phrase]
 
 
+def pack_words(pack):
+    """The words a request uses for a whole pack: its name, then its own "words" (catalog.py), compared without case,
+    as a group's words include its name."""
+    return list(dict.fromkeys([pack["name"].casefold(), *(pack.get("words") or ())]))
+
+
 def groups_of(catalog, category, selection):
-    """[{"name", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected"}]: the selected packs'
-    groups, then the always-on ones'. A group's words include its name; worlds and shapes are None when the group fits
+    """[{"name", "pack", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected", "picked"}]: the
+    selected packs' groups, then the always-on ones', or only the tagged ones when the request tags any of the category. A group's words include its name; worlds and shapes are None when the group fits
     every world or image shape, kinds when it is a human's; people is {entry: how many people it needs} for the
-    entries that say so."""
+    entries that say so; picked is true for a group the request tags, itself or with its pack (catalog.with_parts)."""
     chosen = set(selection.get("packs") or ())
     packs = [pack for pack in catalog["packs"] if pack["category"] == category and pack["id"] in chosen]
-    packs += [pack for pack in always_on(catalog, category) if pack["id"] not in chosen]
+    packs = [pack for pack in packs if pack.get("part")] or [
+        *packs, *(pack for pack in always_on(catalog, category) if pack["id"] not in chosen)]
     rows, seen = [], set()
     key = lambda entry: " ".join(entry.split()).casefold()
     for pack in packs:
+        seen = set() if pack.get("part") else seen  # a tagged group keeps its entries when its pack is tagged too
         for group in pack.get("groups") or [{"name": entry_name(entry), "words": [], "entries": [entry]}
                                             for entry in pack["entries"]]:
             own = [entry for entry in group["entries"] if key(entry) not in seen]
             seen.update(key(entry) for entry in own)
             if own:
-                rows.append({"name": group["name"],
+                rows.append({"name": group["name"], "pack": pack["id"],
                              "words": list(dict.fromkeys([group["name"].casefold(), *group["words"]])),
                              "entries": own, "worlds": tuple(group["worlds"]) if group.get("worlds") else None,
                              "shapes": tuple(group["shapes"]) if group.get("shapes") else None,
                              "kinds": tuple(group["kinds"]) if group.get("kinds") else None,
                              "people": {entry: count for entry, count in (pack.get("people") or {}).items()
                                         if entry in own},
-                             "adult": bool(group.get("adult_default")), "selected": pack["id"] in chosen})
+                             "adult": bool(group.get("adult_default")), "selected": pack["id"] in chosen,
+                             "picked": bool(pack.get("part"))})
     return rows
 
 
@@ -186,12 +227,12 @@ def exact_hits(groups, text):
 
 
 def said_groups(groups, text):
-    """The groups one of whose words the text says in any form (word_stem: "reads" says "reading", "cleans the house"
-    says "cleaning"), every content word of it; [] when none."""
-    said = {word_stem(word) for word in content_words(text)}
-    return [group for group in groups
-            if any((stems := {word_stem(word) for word in content_words(phrase)}) and stems <= said
-                   for phrase in group["words"])]
+    """The groups one of whose words the text says in any form (word_stem or word_family: "reads" says "reading",
+    "cleans the house" says "cleaning"), every content word of it; [] when none."""
+    content = content_words(text)
+    said = [(form, {form(word) for word in content}) for form in (word_stem, word_family)]
+    return [group for group in groups if any(own and any({form(word) for word in own} <= words for form, words in said)
+                                             for own in map(content_words, group["words"]))]
 
 
 def exact_search(groups, text):
@@ -201,24 +242,79 @@ def exact_search(groups, text):
     return [group for number, group in enumerate(groups) if top and hits.get(number) == top]
 
 
-def _covered(phrase, said, sequence):
-    """The text's word stems a group word covers: a word of several content words said in any form and order, other
-    words between them allowed ("brushing her friend's hair" says "brushing hair"); a word of one said whole, as exact_hits reads
-    it ("handing over" is not "hands"); empty when the text does not say it."""
-    stems = {word_stem(word) for word in content_words(phrase)}
-    if len(stems) > 1:
-        return frozenset(stems) if stems <= said else frozenset()
-    return frozenset(stems) if stems and _spans(sequence, word_sequence(phrase)) else frozenset()
+def _says_form(sequence, phrase):
+    """Whether a text (word_sequence) says a group word of one content word in any form (word_family), with the small
+    words that belong to it in order: "hands over" says "handing over", "hands" does not. A verb with its particle is
+    another word than the things a plural names: "handing over" is not "hands"."""
+    words = word_sequence(phrase)
+    things = len(words) == 1 and words[0] != str(phrase).strip().casefold()
+    return any(not (things and set(sequence[end:end + 1]) & PARTICLES)
+               for _, end in _spans(tuple(map(word_family, sequence)), tuple(map(word_family, words))))
 
 
-def covering_search(groups, text):
-    """([group], [the text's words each covers]): the groups whose words the text says (_covered), those whose said
-    words cover the most of the text's content words ("drawing his sword" names "drawing a sword" over the "sword" of
-    another group); ([], []) when it says none."""
-    said, sequence = {word_stem(word) for word in content_words(text)}, word_sequence(text)
-    covers = [frozenset().union(*(_covered(phrase, said, sequence) for phrase in group["words"])) for group in groups]
-    top = max(map(len, covers), default=0)
-    found = [(group, cover) for group, cover in zip(groups, covers) if top and len(cover) == top]
+def _covers(words, text, acts):
+    """(the text's content words a list of words covers, those of them said whole), read as covering_search says."""
+    form = word_family if acts else word_stem
+    sequence, content = word_sequence(text), content_words(text)
+    stems, forms = {word_stem(word) for word in content}, {form(word) for word in content}
+    cover, whole = set(), set()
+    for phrase in words:
+        own = content_words(phrase)
+        own_stems, own_forms = {word_stem(word) for word in own}, {form(word) for word in own}
+        if not own:
+            continue
+        said = own_stems <= stems if len(own_stems) > 1 else bool(_spans(sequence, word_sequence(phrase)))
+        if said or acts and (own_forms <= forms if len(own_forms) > 1 else _says_form(sequence, phrase)):
+            new = {form(word) for word in content if word_stem(word) in own_stems or form(word) in own_forms}
+            cover |= new
+            whole |= new if said else set()
+    return frozenset(cover), frozenset(whole)
+
+
+# What each word of a request adds to a pack's score: said by the pack's own words (pack_words), and by the words of
+# any of its groups. A word both say adds both.
+PACK_WORD_SCORE, GROUP_WORD_SCORE = 2, 1
+
+
+def said_packs(packs, text):
+    """The packs whose own words (pack_words) the text says, in any form."""
+    return [pack for pack in packs if _covers(pack_words(pack), text, True)[0]]
+
+
+def best_packs(packs, text, named=False):
+    """The packs a request's words score highest for, several when they score the same; [] when none is said. Every
+    content word of the text counts once for the pack's own words and once for its groups' words, however many of them
+    say it, so a pack with many words for one thing gains nothing by it. Acts are said in any form; of packs that score
+    the same, those that say more words as written win ("carrying a box" is not "boxing").
+    named: only packs whose own words are said count; their groups' words then add to it. A group's words alone are
+    everyday words ("posing", "feet") that would bring in a pack nobody asked for."""
+    rows = []
+    for pack in packs:
+        own, own_whole = _covers(pack_words(pack), text, True)
+        inner, inner_whole = _covers([word for group in pack.get("groups") or ()
+                                      for word in (group["name"], *group["words"])], text, True)
+        score = PACK_WORD_SCORE * len(own) + GROUP_WORD_SCORE * len(inner)
+        rows.append((pack, (score, len(own_whole | inner_whole)) if own or not named else (0, 0)))
+    top = max((rank for _, rank in rows), default=(0, 0))
+    return [pack for pack, rank in rows if rank[0] and rank == top]
+
+
+def covering_search(groups, text, acts=False):
+    """([group], [the text's words each covers]): the groups whose words the text says, those whose said words cover
+    the most of the text's content words ("drawing his sword" names "drawing a sword" over the "sword" of another
+    group); ([], []) when it says none. A word of several content words is said in any form and order, other words
+    between them allowed ("brushing her friend's hair" says "brushing hair"); a word of one is said whole, as
+    exact_hits reads it.
+    acts: the groups are named by what people do, so a word of one is said in any form too (_says_form), and of the
+    groups that cover as much, those said whole win ("carrying a box" is not "boxing"). Things and places are not:
+    a "park" is not "parking"."""
+    covers, ranks = [], []
+    for group in groups:
+        cover, whole = _covers(group["words"], text, acts)
+        covers.append(cover)
+        ranks.append((len(cover), len(whole) if acts else 0))
+    top = max(ranks, default=(0, 0))
+    found = [(group, cover) for group, cover, rank in zip(groups, covers, ranks) if cover and rank == top]
     return [group for group, _ in found], [cover for _, cover in found]
 
 
@@ -381,12 +477,20 @@ def _standout(groups, text, embeddings):
     return [groups[index]] if top >= MATCH_Z and top - runner_up >= MATCH_LEAD else []
 
 
+def _said_act(groups, text):
+    """The groups whose words say the text's act, its first content word, in another form ("carries" of "carries a box"
+    names "carrying"); one that only says what the act is done with ("boxing") is left to the entries."""
+    act = {word_family(word) for word in content_words(text)[:1]}
+    found, covers = covering_search(groups, text, acts=True)
+    return [group for group, cover in zip(found, covers) if act & cover]
+
+
 def match(groups, text, embeddings=None, entry_words=False):
     """The groups the text names (see the module docstring), the user's selected packs' groups first, each with only
     the entries the text points to (narrowed); [] when no group clearly answers it. With entry_words, the entries that
     say the text's words (said_entries, any share) take the place of meaning: meaning alone finds nothing. With
-    entry_words, the groups are found by their words in any form and order (covering_search), and meaning judges them
-    only when they compete: the found groups cover different words of the text and leave some unexplained ("fixing
+    entry_words, the groups are found by their words (covering_search), then by the act's own word in another form
+    (_said_act), and meaning judges the first ones only when they compete: the found groups cover different words of the text and leave some unexplained ("fixing
     his old bike" says one group's "fixing" and another's "bike"). A group found alone stays, however many other
     groups are offered."""
     if not groups or not str(text or "").strip():
@@ -409,8 +513,8 @@ def match(groups, text, embeddings=None, entry_words=False):
         if meaning is not None:
             scores = dict(zip(map(id, groups), zscores(meaning)))
             hits = [group for group in hits if scores[id(group)] >= MATCH_AGREE]
-    found = hits or ((said_entries(groups, text, share=1) or said_groups(groups, text)) if entry_words
-                     else _standout(groups, text, embeddings))
+    found = hits or ((_said_act(selected, text) or _said_act(groups, text) or said_entries(groups, text, share=1)
+                      or said_groups(groups, text)) if entry_words else _standout(groups, text, embeddings))
     return narrowed(found, text, embeddings) if found else []
 
 

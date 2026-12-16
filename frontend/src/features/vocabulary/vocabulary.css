@@ -1,33 +1,100 @@
-/* Vocabulary tab: installed packs per Core category. */
+/* Vocabulary tab: the packs on the left, the chosen one to edit or read on the right. */
 .vocabulary-view { padding-bottom: 32px; }
 .vocabulary-view[hidden] { display: none; }
-.vocabulary-guidance { display: flex; gap: 12px; align-items: start; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 20px; background: color-mix(in srgb, var(--surface) 60%, transparent); box-shadow: var(--edge); }
-.vocabulary-guidance > svg { margin-top: 2px; color: var(--accent); }
-.vocabulary-guidance > div { display: grid; gap: 10px; min-width: 0; }
-.vocabulary-guidance p { margin: 0; max-width: 90ch; font-size: 13px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
-.vocabulary-guidance pre { width: fit-content; max-width: 100%; margin: 0; overflow-x: auto; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--control); color: var(--ink); font-family: var(--font-code); font-size: 12px; line-height: 1.6; }
-.vocabulary-guidance p code { padding: 1px 6px; border-radius: 6px; background: var(--raised); color: var(--ink); }
-.vocabulary-guidance code, .vocabulary-problems code { font-size: 12px; }
-.vocabulary-feedback, .vocabulary-empty { color: var(--muted); font-size: 13px; }
+.vocabulary-feedback { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
 .vocabulary-problems { border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 14px; padding: 12px 14px; margin-bottom: 20px; font-size: 13px; }
 .vocabulary-problems > span { color: var(--muted); margin-left: 8px; }
 .vocabulary-problems ul { margin: 8px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
-.vocabulary-category { margin-bottom: 28px; }
-.vocabulary-category h3 { font-family: var(--font-display); font-size: 18px; margin: 0 0 4px; }
-.vocabulary-category h3 small { font-family: inherit; font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
-.vocabulary-packs { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.vocabulary-pack { border: 1px solid var(--line); border-radius: 16px; padding: 16px; min-width: 0; background: var(--surface); box-shadow: var(--edge), var(--lift); animation: rise-in 360ms cubic-bezier(.2, .7, .3, 1); transition: border-color .2s; }
-.vocabulary-pack:hover { border-color: color-mix(in srgb, var(--glow) 28%, var(--line)); }
-.vocabulary-pack-heading { display: flex; align-items: center; gap: 10px; }
-.vocabulary-pack-icon { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: var(--selected); color: var(--accent); }
-.vocabulary-pack-title { min-width: 0; flex: 1; }
-.vocabulary-pack-title h4 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
-.vocabulary-pack-title span { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-.vocabulary-description { font-size: 13px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
-.vocabulary-meta { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
-.vocabulary-entries { margin-top: 8px; font-size: 12px; }
-.vocabulary-entries summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
-.vocabulary-entries ul { margin: 8px 0 0; padding-left: 16px; max-height: 260px; overflow-y: auto; line-height: 1.5; overflow-wrap: anywhere; }
+.vocabulary-problems code { font-size: 12px; }
+.vocabulary-panes { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); align-items: start; gap: 20px; }
+.vocabulary-format { margin-top: 24px; font-size: 13px; color: var(--muted); }
+.vocabulary-format summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.vocabulary-format pre { width: fit-content; max-width: 100%; margin: 12px 0; overflow-x: auto; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--control); color: var(--ink); font-family: var(--font-code); font-size: 12px; line-height: 1.6; }
+.vocabulary-format p { max-width: 80ch; margin: 0; line-height: 1.6; }
+
+.pack-list, .pack-detail { min-width: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--edge), var(--lift); }
+.pack-list { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 14px; }
+.pack-list ul, .tag-list, .pack-entries { list-style: none; margin: 0; padding: 0; }
+.pack-list ul { display: grid; gap: 4px; }
+.pack-list-heading { display: flex; justify-content: space-between; gap: 12px; padding: 18px 8px 8px; font-size: 13px; color: var(--muted); }
+.pack-list-heading h3 { margin: 0; font-weight: 600; color: var(--ink); }
+.pack-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; }
+.pack-row:hover { border-color: var(--control-border); }
+.pack-row[aria-current=true] { background: var(--selected); border-color: var(--select-border); }
+.pack-row-name { flex: 1; min-width: 0; }
+.pack-row-name strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.pack-row-name small { display: block; font-size: 12px; color: var(--muted); }
+.pack-row-unsaved { font-size: 12px; font-weight: 600; color: var(--warning); }
+.pack-count { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pack-note { margin: 0; max-width: 65ch; padding-block: 8px; color: var(--muted); }
+.pack-list .pack-note { padding: 24px 8px; }
+
+.pack-detail-top { display: grid; gap: 20px; padding: 24px 24px 20px; }
+.pack-detail-top .message { margin-bottom: 0; }
+.pack-detail-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; color: var(--muted); }
+.pack-detail-title h3 { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -.6px; line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
+.pack-detail-about { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 14px; }
+.pack-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.pack-hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.pack-fault { margin: 0; font-size: 12px; color: var(--danger); }
+
+.tag-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tag-field .input { width: 190px; height: 36px; }
+.tag-list { display: contents; }
+.tag-list li { display: inline-flex; align-items: center; min-width: 0; padding-left: 12px; border-radius: 999px; background: var(--selected); color: var(--accent); font-size: 13px; font-weight: 600; }
+.tag-list li span { min-width: 0; overflow-wrap: anywhere; }
+.tag-list[data-quiet=true] li { background: var(--raised); color: var(--ink); font-weight: 500; }
+.tag-list button { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 0; border-radius: 999px; background: none; color: inherit; }
+.tag-list button:hover { background: var(--hover); }
+
+.pack-groups { display: grid; gap: 10px; padding: 0 24px 24px; }
+.pack-group { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--control); }
+.pack-group-heading { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; border-radius: 14px; background: transparent; color: var(--ink); text-align: left; }
+button.pack-group-heading:hover { background: var(--hover); }
+.pack-group-heading > svg { color: var(--muted); transition: transform .15s; }
+.pack-group-heading[aria-expanded=true] > svg { transform: rotate(90deg); }
+.pack-group-name { font-weight: 600; overflow-wrap: anywhere; }
+.pack-group-tags { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.pack-group-body { display: grid; gap: 14px; padding: 6px 16px 16px; }
+.pack-group-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px 20px; }
+.pack-group-fields .input { height: 40px; }
+.pack-group-fields .tag-field .input { width: 130px; }
+.pack-entry-columns { display: flex; justify-content: space-between; padding: 0 54px 6px 12px; font-size: 12px; color: var(--muted); }
+.pack-entry { padding: 3px 0; border-top: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 47px; }
+.pack-entry[data-located] { border-radius: 10px; background: var(--selected); }
+.pack-entry-fields { display: flex; align-items: center; gap: 6px; }
+.pack-entry-fields input { flex: 1; min-width: 0; width: 0; height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); font-size: 14px; }
+.pack-entry-fields input[type=number] { flex: none; width: 68px; text-align: right; }
+.pack-entry-fields input::placeholder { color: var(--placeholder); opacity: 1; }
+.pack-entry-fields:hover input { background: var(--hover); }
+.pack-entry-fields input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+.pack-entry-fields input[aria-invalid=true] { border-color: var(--danger-border); }
+.pack-entry-text { display: flex; gap: 12px; padding: 7px 54px 7px 12px; overflow-wrap: anywhere; }
+.pack-entry-text span:first-child { flex: 1; min-width: 0; }
+.pack-entry-text span:last-child { color: var(--muted); }
+.pack-entry .pack-fault { padding: 0 12px 8px; }
+.pack-group-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.pack-group-add textarea { flex: 1 1 260px; width: 0; min-height: 40px; height: 40px; padding: 9px 12px; resize: vertical; }
+.pack-group-add .pack-group-remove { background: transparent; color: var(--danger); }
+.pack-add-group { justify-self: start; }
+
+.pack-save { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; background: var(--raised); }
+.pack-save .message { flex: 1 1 100%; margin-bottom: 0; }
+.pack-save .button-primary { margin-top: 0; }
+.pack-status { flex: 1 1 180px; font-weight: 600; }
+.pack-status[data-state=clean] { color: var(--muted); }
+.pack-status[data-state=fault] { color: var(--danger); }
+
+@media (max-width: 960px) {
+  .vocabulary-panes { grid-template-columns: minmax(0, 1fr); }
+  .pack-list { position: static; max-height: 340px; }
+}
+@media (max-width: 720px) {
+  .pack-detail-top, .pack-groups { padding-inline: 16px; }
+  .pack-detail-about, .pack-group-fields { grid-template-columns: minmax(0, 1fr); }
+  .pack-entry-fields input { font-size: 16px; }
+  .pack-save { padding-inline: 16px; }
+}
 
 /* Dataset tab: the selected packs and the Vocabulary Library modal. */
 .pack-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; min-width: 0; }

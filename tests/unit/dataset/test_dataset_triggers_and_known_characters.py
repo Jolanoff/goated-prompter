@@ -65,10 +65,36 @@ class TriggerPlacement(unittest.TestCase):
         triggers = [trigger("clo21", "character"), trigger("mystyle", "style"), trigger("ohwx", start=True)]
         brief = brief_for("Krea 2", triggers=triggers, cast=mara(1))
         placed = prompts.place_triggers("A dim room. Mara kneels by the window; Mara smiles.", brief)
-        self.assertEqual(placed, "ohwx, mystyle, A dim room. clo21 Mara kneels by the window; Mara smiles.")
+        self.assertEqual(placed, "ohwx, A dim room. clo21 Mara kneels by the window; Mara smiles. mystyle")
         self.assertIsNone(prompts.trigger_problem(placed, brief))
-        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, clo21, mystyle, A woman kneels.")
+        self.assertEqual(prompts.place_triggers("A woman kneels.", brief), "ohwx, A woman kneels. clo21, mystyle")
         self.assertIsNotNone(prompts.trigger_problem("mystyle, ohwx, clo21 Mara kneels.", brief), "pinned goes first")
+
+    def test_only_a_pinned_text_starts_the_prompt(self):
+        # Every outfit, style, object and other text led the prompt, pinned or not.
+        prose = "A photograph of Mara by a window. She smiles."
+        for kind in ("outfit", "style", "object", "other"):
+            with self.subTest(kind=kind):
+                loose = brief_for("Krea 2", triggers=[trigger("wool coat", kind)], cast=mara(*[1] * (kind == "outfit")))
+                self.assertEqual(prompts.place_triggers(prose, loose), prose + " wool coat")
+                said = "A photograph of Mara in her wool coat by a window."
+                self.assertEqual(prompts.place_triggers(said, loose), said, "already said where it belongs")
+                pinned = brief_for("Krea 2", triggers=[trigger("wool coat", kind, start=True)],
+                                   cast=mara(*[1] * (kind == "outfit")))
+                self.assertEqual(prompts.place_triggers(prose, pinned), "wool coat, " + prose)
+
+    def test_a_trigger_that_ends_with_its_persons_word_takes_its_place(self):
+        # "a tall dark man man" in a live prompt: the text's own noun followed by the person's.
+        men = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1, "triggers": [1]}]
+        brief = brief_for("Krea 2", triggers=[trigger("tall dark man", "character")], cast=men, subject="a man reads")
+        self.assertEqual(prompts.place_triggers("A photograph of a man reading.", brief),
+                         "A photograph of a tall dark man reading.")
+        own = brief_for("Krea 2", triggers=[trigger("a tall dark man", "character")], cast=men, subject="a man reads")
+        self.assertEqual(prompts.place_triggers("A man reads.", own), "a tall dark man reads.", "one article")
+
+    def test_an_exact_text_counts_only_as_words_of_its_own(self):
+        brief = brief_for("Krea 2", triggers=[trigger("art", "style")], cast=mara())
+        self.assertEqual(prompts.place_triggers("Mara pushes a cart.", brief), "Mara pushes a cart. art")
 
     def test_a_role_noun_or_numbered_person_gets_the_trigger_at_its_mention(self):
         woman = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1, "triggers": [1]},
@@ -175,7 +201,7 @@ class TriggerCast(unittest.TestCase):
     def test_an_exact_character_trigger_makes_its_person_known_and_a_meaning_one_does_not(self):
         brief = brief_for()
         self.assertEqual([(person["known"], person["triggers"]) for person in brief["characters"]], [(True, [1]), (True, [2])])
-        self.assertEqual(brief["version"], 21)
+        self.assertEqual(brief["version"], understanding.VERSION)
         self.assertEqual(understanding.validate_brief(brief), brief)
         meaning = brief_for(triggers=[trigger("red-haired elf girl", "character", expand="on")], cast=mara(1))
         self.assertEqual([person["known"] for person in meaning["characters"]], [False])
@@ -212,7 +238,7 @@ class KnownCharacters(unittest.TestCase):
         self.assertEqual([person["known"] for person in named["characters"]], [True, False])
 
     def test_older_briefs_stay_valid_and_keep_their_single_trigger(self):
-        brief = {key: value for key, value in brief_for().items() if key not in ("kept", "consistency", "kept_words", "acts", "places", "framing")}
+        brief = {key: value for key, value in brief_for().items() if key not in ("kept", "consistency", "kept_words", "acts", "action_groups", "done_to", "places", "framing")}
         brief["version"] = 11
         for person in brief["characters"]:
             del person["known"], person["triggers"], person["appearance"], person["kind"]

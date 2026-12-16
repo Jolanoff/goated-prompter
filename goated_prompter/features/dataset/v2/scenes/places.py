@@ -48,16 +48,19 @@ a group the request's place words found is left out when an idea puts the act ou
 none of its rooms; with nothing left, nothing is, and the writer follows the request's words.
 The groups go in a varied order (selection.diverse_order) and the set is dealt across them (selection.deal_spread); a
 locked place is one for every image. The places are then paired with the dealt Actions & Poses entries
-(selection.pair with retrieval.fit_scores). No model call: code finds, deals and pairs.
+(selection.pair with retrieval.fit_scores). Images with acts tagged in the request, which can have nothing in common,
+each choose among the places that suit their own act instead (deal_by_act). No model call: code finds, deals and pairs.
 """
 
+from collections import Counter
 import re
 
 from ....vocabulary.embeddings import dot
-from ....vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name, exact_search, group_vectors, in_world,
-                                      match, related, word_sequence, word_stem, zscores)
+from ....vocabulary.retrieval import (FUNCTION_WORDS, content_words, entry_name, exact_search, fit_scores,
+                                      group_vectors, in_world, match, related, word_sequence, word_stem, zscores)
 from ....vocabulary.selection import diverse_order
 from ..consistency import kept_words, levels
+from ..safety import child_place
 
 SPACES = "Spaces"
 # An entry this many deviations farther from every idea than the pool's entries are is no place for the request, nor
@@ -65,6 +68,7 @@ SPACES = "Spaces"
 # out shop interiors for an act the ideas put in a yard and indoor rooms for an act outside, and no place of a forest
 # for an act any forest suits.
 IDEA_Z, ACT_Z, FIT_POOL = -1.0, -1.5, 5
+ACT_PLACES = 5  # how many of the places that suit an image's own act best it is dealt from, at least (deal_by_act)
 # The words that place what follows them outside the subjects ("near a station", "beside a lake"), as a relation whose
 # within is false does; "along a beach" or "in a park" are on or in it.
 OUTSIDE = frozenset("near beside behind above below under beneath over around outside before by across beyond opposite "
@@ -241,11 +245,44 @@ def fitting(found, brief, embeddings=None):
                  embeddings, ACT_Z)
 
 
+def safe_places(brief, groups):
+    """The place groups a set may be dealt: in an adult set never a place made for children (safety.child_place),
+    whichever pack holds it, nor a group named for one."""
+    if brief.get("path") != "nsfw_character":
+        return groups
+    return [{**group, "entries": entries} for group in groups if not child_place(group["name"])
+            and (entries := [entry for entry in group["entries"] if not child_place(entry)])]
+
+
 def place_plan(brief, groups, embeddings=None):
     """(groups to deal from in order, setting): the places this run deals, by the rules above, only those that suit what
-    the request does there (fitting); ([], "") for none."""
+    the request does there (fitting); ([], "") for none, never one safe_places leaves out."""
+    groups = safe_places(brief, groups)
+    if tagged := [group for group in groups if group.get("picked")]:
+        return tagged, ""  # the request says exactly which places it wants
     found, setting = _place_plan(brief, groups, embeddings)
     return fitting(found, brief, embeddings), setting
+
+
+def deal_by_act(places, acts, rng, embeddings=None):
+    """{slot: place} for images whose acts have nothing in common (acts: {slot: its words}): a random one of the places
+    that suit the image's own act best (ACT_PLACES, or twice its images), of the groups the act goes with at least as
+    well as with the average place, taking those of the user's packs, then those places, dealt least so far. Dealt
+    without the acts and only swapped between the images afterwards, a set of three tagged acts had archery and caving
+    in kitchens: one act's places were most of the pool."""
+    pool, suited, used = [place for group in places for place in group["entries"]], {}, Counter()
+    for act, images in Counter(acts.values()).items():
+        fits = dict(zip(pool, zscores(fit_scores(act, pool, embeddings))))
+        rows = [(place, group.get("pack") if group.get("selected") else "", sum(fits[own] for own in group["entries"]))
+                for group in places for place in group["entries"]]
+        above = min(-1e-9, max(mean for *_, mean in rows))  # rounding never leaves an act without a place
+        suited[act] = sorted((row for row in rows if row[2] >= above), key=lambda row: -fits[row[0]])[:max(ACT_PLACES, 2 * images)]
+    dealt = {}
+    for number, act in sorted(acts.items()):
+        place, pack, _ = min(suited[act], key=lambda row: (used["pack", row[1]], used[row[0]], rng.random()))
+        dealt[number] = place
+        used.update((place, ("pack", pack)))
+    return dealt
 
 
 def _place_plan(brief, groups, embeddings):

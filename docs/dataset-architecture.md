@@ -9,6 +9,9 @@ one part of `goated_prompter/features/dataset/v2/`:
 | 2. [Scenes](#scenes) (`scenes/`) | Code deals every image its place, looks, camera and vocabulary entries from the run's seed, with no model call; for two or more people without an Actions & Poses pack, one short call plans the [staging](#staging) dealt to each image; the scene writer turns them into one scene per image (people, act, positions, extras, space, camera). | staging: 1 (one retry); scenes: 1 per batch of up to 10 images, up to 3 rounds for the images still missing |
 | 3. [Prompts](#prompts) (`prompts.py`) | The Builder writes each scene as a final prompt in the target model's format; code places the triggers. | 1 per image, asked again once for a leftover label or a lost number |
 
+A Krea 2 set takes a shorter way ([Direct sets](#direct-sets)): no scene writer and no staging, what each image was dealt
+goes straight into the one call that writes its prompt.
+
 **Generate** runs all three without stopping: the tab confirms the understood request on its own, and a single-use
 ticket (`tickets.py`) binds the run to exactly the request Understanding read. There is no review step. **Generate
 scenes only** stops after step 2. Nothing is saved to disk (see [Runs](#runs)).
@@ -16,7 +19,7 @@ scenes only** stops after step 2. Nothing is saved to disk (see [Runs](#runs)).
 The rest of this page goes part by part. In the order a run uses them: [Understanding](#understanding),
 [Consistency](#consistency), [Triggers](#triggers), [Vocabulary](#vocabulary) and its [engine](#vocabulary-engine),
 [Places](#places), [Spatial relations](#spatial-relations), [Requested details](#requested-details), [Looks](#looks),
-[Cameras](#cameras), [Scenes](#scenes), [Prompts](#prompts) and [Seeds](#seeds). [Owners](#owners) says which file
+[Cameras](#cameras), [Scenes](#scenes), [Direct sets](#direct-sets), [Prompts](#prompts) and [Seeds](#seeds). [Owners](#owners) says which file
 owns what.
 
 This is the only Dataset workflow; the
@@ -44,7 +47,9 @@ Each file is read on its own: one that cannot be read is reported with its reaso
 `GET /api/vocabulary/catalog` returns categories, packs and problems. Adding a category is one entry in each Core file
 plus its folder. Packs carry no compatibility data. Instead of `entries` a pack may hold `groups`:
 `[{"group", "words": [up to MAX_WORDS], "entries", "worlds"?, "shapes"?, "adult_default"?}]` (worlds from
-`options.dataset.WORLDS`, every world when none; shapes from `options.dataset.SHAPES`, every image shape when none), each entry in one group only; the pack's entries are all its groups' entries. A built-in pack may be `"always": true`: it is
+`options.dataset.WORLDS`, every world when none; shapes from `options.dataset.SHAPES`, every image shape when none), each entry in one group only; the pack's entries are all its groups' entries. A pack may give `"words"`: the words a
+request uses for the whole pack (its name counts as one), which choose Actions & Poses packs for a Direct set
+([Direct sets](#direct-sets)). A built-in pack may be `"always": true`: it is
 loaded for every run, selected or not (`always_on`). The always-on packs are the places of `vocabulary/Spaces/`
 (Everyday-Places, Fantasy-Places, Outer-Space, Backdrops, Fun-and-Creative-Places: groups of 20 to 50, each group's
 places fitting every one of its words), the looks of `vocabulary/Subjects/` (Female and Male, one group each,
@@ -204,7 +209,9 @@ varies; whole cameras that already hold the fixed parts come first (the suiting 
 any group's), and only when none does is a part put into the dealt ones (`deal_composed`). A kept camera whose words
 fix no part and name no body part ("from behind") is the request's own: none is dealt. Images that lead to the same
 groups share one deal over those groups split by how much of a subject the shot shows (`deal_spread`), so a set
-spreads over cameras and from far to close; a locked camera is one camera for every image. Each image in IMAGES
+spreads over cameras and from far to close; a locked camera is one camera for every image. Groups that hold fewer
+cameras than the images they serve also take the cameras for any pose, which fit every pose (a range of one shot size
+leaves two full shots per group). Each image in IMAGES
 carries its `camera`, the writer gets `CAMERA_RULE` (keep the shot, height and side; what each shot size shows; keep
 everyone and everything the request needs in view; the request's own camera words first) and no check asks a scene
 again for it. A known character's dealt frame is the dealt shot's (`camera_frames`). With the user's own Camera &
@@ -240,17 +247,43 @@ vocabulary packs; a selected Actions & Poses pack still takes precedence.
 
 Selection: the Dataset tab's Vocabulary Library selects packs by hand (search, category filter, preview,
 Apply/Cancel); the selected ids are the draft's `vocabulary_packs`, saved with the other Dataset settings. They are
-not part of the approval ticket's signature, so changing them needs no new Understanding. Confirm checks them against the
+not part of the approval ticket's signature, so changing them needs no new Understanding (groups it judged in a pack
+that is no longer selected are ignored, and the request's words decide). Confirm checks them against the
 catalog. Vocabulary is used only when scenes are invented (source `random`); with the user's own scene ideas
 (`guided`) no vocabulary is sent and the selection is ignored.
 
 ### Pack tags
 
 Pack tags (`v2/pack_tags.py`): a pack can also be tagged in the request as `[Pack name]` (or its file name, compared
-like a slot). The request field suggests packs while a tag is typed. Understanding and Confirm read the draft with
-every tagged pack added to `vocabulary_packs` and the request with each tag replaced by its category's `tag_words`
-(`vocabulary/core/category_definitions.json`, such as "a place"), since each image is dealt its own entry from the
-pack. A tag that names no pack stops the run with a message.
+like a slot), and one group of it as `[Pack name: group name]`. While a tag is typed, a list opens under the request
+(`TagPicker.jsx`, its content from `packTags.js`): the user's own or the built-in packs by category, or the best matches
+of both for what is typed, with the open pack's groups beside them. The request keeps the focus and the keys. Under the
+field, every tag says what it gets (`tagShares`): the number of images for poses and places, which packs share evenly, or
+that it may be left out because its acts are made for another number of people than the other tags'.
+
+- What is tagged is all its category deals: the library's packs of that category, the always-on ones and the request's
+  other words choose nothing there. Tags are kept in `vocabulary_packs` as `<pack id>#` or `<pack id>#<group>`, and
+  `catalog.with_parts` gives the run a pack for each.
+- The images are divided evenly over the packs the user chose, tagged or selected, the rest going to random ones
+  (`selection.deal_shares`); each pack spreads its share over its own groups. Actions & Poses entries still have to fit
+  the set's one cast, so packs made for different numbers of people do not all take part.
+- Understanding and Confirm read the request with each tag replaced by its category's `tag_words`
+  (`vocabulary/core/category_definitions.json`, such as "a place"). Tagged acts differ from image to image, so the
+  request says nothing of them (`understanding.ACT_TAGGED`; an act the user writes beside a tag is kept, with who it is
+  done to): each prompt says its own entry's act, no act lines are asked for, and each place is paired with the act and its group's name. A request that names
+  nobody gets the number of people the acts are made for.
+- A request of tags alone is told in the packs' own words instead: the number of people its acts are made for, each name
+  and the first sentence of the pack's description (its first entries without one), without the entries' letters. The
+  rest of a description is notes for the writer, sent with the entries.
+- A tag that names no pack or group stops the run with a message.
+
+### Pack search
+
+The Vocabulary tab, the Vocabulary Library and the request's suggestions share one ranked search
+(`frontend/src/features/vocabulary/packSearch.js`). Each word of the query gives a pack 2 points for its own name and tags, 1
+for its groups' and half for its description, category and entries; the points add up, and a word few packs say counts for
+more. A word is found in any form, while it is typed, inside a longer word, written apart or as one, and, when nothing says
+it, with a typing mistake. Packs that answer much less than the best one does are left out.
 
 ## Triggers
 
@@ -289,11 +322,14 @@ and `facing` (`FACINGS`: viewer, each other, one way, free); each "" when unknow
 act stays under action, as the whole interaction (every character's act with who it is done to and what for, never
 only a piece of it). The brief's `acts` (version 21) give each separate act with `who` does it, the user's words for
 the `act`, and `to` whom it is done or for when they take another part than the doer (the brief's own character
-labels; acts whose words the user did not write are dropped, `act_facts`). The model fills the parts in `KEPT_ORDER` (who and what happens first), and code
+labels; acts whose words the user did not write are dropped, `act_facts`). Its `done_to` (asked only for a Direct set) is
+the one character the request's act is done to, "" when everyone takes the same part. Version 22 briefs also hold
+`action_groups`, the model's pick of the selected packs' groups, kept as stored and no longer read: in a live run with a
+fitting pack it named none, and the packs' own words decide it now (version 23). The model fills the parts in `KEPT_ORDER` (who and what happens first), and code
 drops words quoted for clothing or expression that are only the subject's or the action's, and any other part that
 repeats them exactly (`_own_words`). It never reads
-vocabulary. It links every character and outfit trigger (by
-number) to exactly one person, the character's `triggers` (code checks it before any scene is written; a character
+vocabulary entries of any other category. It links every character and outfit trigger (by
+number) to exactly one person, one that fits several people alike to the person the request names first, the character's `triggers` (code checks it before any scene is written; a character
 trigger is one person, count 1). Each character carries `known`: its looks come from its name or an
 exact-text character trigger, so no step invents them. Version 9 to 15 briefs in saved runs stay readable.
 
@@ -334,8 +370,9 @@ call (`v2/scenes/actions.py` `action_plan`): the entries made for the number of 
 (`retrieval.for_cast`: a pair gets entries for two, a group entries for a group, an entry for fewer people only when
 the packs have none for the cast, judged over every group that places that many characters; a group without `kinds` places only humans, so an animal is never counted as a
 person, and an act with a character no group can place gets none of them), without those that say what the request rules out (`retrieval.without_said`), and, when the request keeps
-an action, only those that show it (`retrieval.match` with `entry_words`: a group's trigger words, then the entries
-that say the action's own words in any form, then a group whose words it says in any form, `said_groups`: "reads"
+an action, only those that show it (`retrieval.match` with `entry_words`: a group's trigger words, then the
+groups whose trigger word is another form of the act's own word, its first (`_said_act`: "carries" finds `carrying`, while
+"lifting a box" does not find `boxing`), then the entries that say the action's own words in any form, then a group whose words it says in any form, `said_groups`: "reads"
 is reading; closeness in meaning alone never finds one). The request's act comes before the vocabulary. Several acts
 are planned act by act (`act_plans`: each on its own people and words, by every rule here), and each image gets one
 assignment per act, in order (`deal_assignments`: the act, who does it, to whom, and its entry or none; `with_roles`: the
@@ -462,6 +499,74 @@ an entry or a dealt frame never is: variety comes from the prompt and the vocabu
 see earlier images field by field. Missing images are retried, then reported; the last round keeps an image rather
 than lose it.
 
+## Direct sets
+
+Direct sets (`v2/scenes/direct.py`): a set whose target is in `DIRECT_TARGETS` (Krea 2), with invented scenes, someone in
+them and no locked part is written without a scene writer. Code turns what each image was dealt into its scene
+(`direct_scenes`, no model call), and one call per image (`dataset_v2:direct`, `prompts.write_direct_prompts`) writes the
+prompt from the request, what was understood and those choices, under one short set of rules (`DIRECT_RULES`): the act and
+its position in the first two sentences, one posture per person, people placed relative to each other and never by side of
+the picture, only what can be seen.
+
+What happens in an image comes only from the request and the user's packs. A pack's own `"words"` choose it
+(`pack_tags.with_pack_words`, at Understanding and at Confirm): of the selected Actions & Poses packs, or of all of them
+when none is selected, the packs the request scores highest for, several on a tie (`retrieval.best_packs`): each of its
+words gives 2 points when the pack's own words say it and 1 when its groups' do. With none selected, a pack needs one of
+its own words said: groups' words are everyday ones ("posing") that would bring in a pack nobody asked for. Words for
+acts count in every regular form (`retrieval.covering_search` with `acts`, `word_family`: a pack's `celebration` is said by
+"celebrating" and "celebrate"), in the rules box's lines too; one said as it is written wins over another form. Words for
+places and things are said as written, a plural aside (a "park" is not `parking`). Irregular forms ("rode") need their own
+word in the pack. A pack
+chosen so is dealt whole, though its entries say the act in other words, unless the act's words beyond the pack's name
+some of its groups by their words (`actions.pack_cover`, `action_plan`); the cast, what the request rules out and parts
+for everyone (`distinct_roles`) are still checked, and the entries are dealt in a seeded spread. When no pack's words are
+said, the request's words decide as in every other set, and a selected pack none of whose entries says the act gives a
+note that asks for the act's words in the pack.
+
+One scene of several acts (`actions.one_scene`): acts that share a person ("handing a plate to one while the other lifts
+him") are one arrangement of the whole cast. Every image gets a pose that shows all of them at once (`scene_poses`), so
+the act stays the same and the pose varies. An act almost no pose shows is left to the writer (`ALSO_RULE`). The poses come
+from every pack that may join (`joining_packs`): those whose own words the request says, or the ones the user picked, and
+in an adult set those made for one number of people; they share the images evenly. Without such a pose the packs are chosen
+by score as usual. Tagged packs are used as they are.
+
+What the user fixes for every image, in the request or a rule, is checked in each prompt (`prompts.detail_problem`): one
+that leaves it out is asked again once, with the user's own words.
+
+The rules box (`v2/rules.py`) gives each image only its own rules: a line may start with `MUST:` (every image; also a line
+without a kind), `NEVER:` (no image) or `RANDOM:` (options split by `|`, commas, `/`, "or", or "and", with "sometimes" in front also none of them, shared out evenly
+over the set in a seeded order, so each image gets one). The writer and the per-set act lines read an image's `rules`
+and `never`, never the whole box (a live writer copied its lines into prompts), and Understanding reads the box without
+its random lines. The rules' words also choose: each random option may bring its own pack (`with_pack_words`), an
+image's rules pick its pose among everything the set may be dealt, not only what the request's words left
+(`actions.rule_pools`), and its place among every safe place (`entries.ruled_pools`, `places.safe_places`), and a never
+line takes out every entry, pose group and place group it names (`entries.without_never`). What the request, the rules or someone's "described as" say a
+person wears or has bare holds exactly; nothing else about clothing is dealt or asked for. An entry goes to the writer
+with its pack's author note, which says who its letters are. The writer answers with who each letter is, knowing whom the
+act is done to (`done_to`), and then the prompt, so nobody's part changes from image to image. An image without an entry
+also gets how the set's earlier prompts begin, so it shows another moment.
+
+Code works out what each person is called in the prompt (`calls`: the words of their character trigger, else what they are
+with the first part of their dealt look), the writer knows people only by neutral ids (`ids`), and an answer that still
+writes an id or an entry's letter is asked again once. In the Realistic style a dealt look loses a hair colour nobody is
+born with unless the user names it (`looks.natural_hair`), and a request that leaves the camera open is also dealt shots
+nearer than Understanding's range (`nearer`).
+
+An entry goes to the writer with what it is called (`actions.entry_names`: the words before its own colon, else its group's
+name), said in the first sentence: in renders a named position is drawn as that position, while the same one given only as
+placements came out as people standing side by side.
+
+A person with an exact-text character trigger is called by words that hold it (`named_triggers`). Every other exact text
+that is not pinned is worked into the sentence it belongs to by the writer (`written_texts`), and a meaning-only character
+note goes to its person as `described as`, its numbers kept in digits or words. A prompt without them is asked again once, as is one with a numbered label, copied trigger wording or a lost number. In every set,
+direct or not, a prompt of adult content that makes someone younger than 18 is asked again once and then fails
+(`minor_problem`). A direct adult set also gives everyone whose age the user leaves open an adult one (`ADULT_AGES`), and a
+prompt whose first two sentences leave the act out is asked again once (`act_problem`). When both answers break a rule,
+the first usable one is kept.
+
+When selected Actions & Poses packs give no image an entry, the run says why (`unused_packs`: no entry for that many
+people, or none that shows the act) in its progress and in the result's `notes`, which the tab shows.
+
 ## Prompts
 
 Prompts (`v2/prompts.py`): the existing Builder writes each final prompt from the decided scene (`decided_scene`):
@@ -476,8 +581,9 @@ and choose only what it leaves open, and describe people rather than labels; kno
 
 The Builder is told what exact-text triggers
 carry (never describe it) and which meanings to write; an exact style trigger turns the Style and Capture settings off. Code places
-every exact text itself (`place_triggers`): pinned ones first in list order, the rest by type in the Anima tag line,
-at its person's first mention in prose, or in an Ideogram element's description, `style_description.aesthetics` or
+every exact text itself (`place_triggers`): pinned ones first in list order, the rest by type in the Anima tag line; in
+prose a character's at its person's first mention (in its place when the text ends with that word) and any other at the
+end unless a sentence already holds it, so only a pinned text ever starts a prompt; or in an Ideogram element's description, `style_description.aesthetics` or
 `high_level_description`. The scene writer hears meaning triggers (`trigger_notes`). Final prompts use the run's Creativity setting.
 
 ### People in the final prompt
@@ -529,7 +635,8 @@ happens, never what it is: an entry showing a different act does not fit.
 | Vocabulary categories, pack discovery and the vocabulary prompt section | `features/vocabulary/catalog.py` |
 | Optional pack features (people count, slots) | `features/vocabulary/catalog.py`, `v2/scenes/entries.py` `fit_cast`, `features/vocabulary/retrieval.py` `for_cast`, `v2/scenes/slots.py` |
 | Scene composition | `v2/scenes/` (`texts.py` instructions, `request.py` what the writer is asked, `policies.py` one `VocabularyPolicy` per vocabulary category and `plan_vocabulary`, the engine that plans every image's vocabulary in a fixed order, `entries.py` vocabulary offered and suggestions dealt, `actions.py` Actions & Poses, `props.py` Objects & Props, `places.py`, `looks.py`, `camera.py`, `checks.py` scene checks, `writer.py` batch and retries, `settings.py` limits; `write_scenes` in `__init__.py`) |
-| Final prompts through the Builder | `v2/prompts.py` |
+| Direct sets: which take it, their dealt scenes, writing rules and request | `v2/scenes/direct.py` |
+| Final prompts through the Builder, and the writing loop of direct sets | `v2/prompts.py` |
 
 ## Seeds
 
