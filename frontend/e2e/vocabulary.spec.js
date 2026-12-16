@@ -64,7 +64,7 @@ test("the Vocabulary Library searches, previews, and applies or discards a selec
   await library.getByLabel("Search vocabulary").fill("floating castle");
   await expect(library.getByRole("checkbox")).toHaveCount(1);
   await library.getByRole("button", { name: "Preview Fantasy (Spaces)" }).click();
-  await expect(library.getByRole("region", { name: "Pack Preview" })).toContainText("enchanted forest");
+  await expect(library.getByRole("region", { name: "Pack Preview" })).toContainText("floating castle");
   await expect(library.getByRole("checkbox", { name: "Select Fantasy (Spaces)" })).not.toBeChecked();
   await library.getByRole("checkbox", { name: "Select Fantasy (Spaces)" }).check();
   await library.getByLabel("Search vocabulary").fill("");
@@ -76,21 +76,24 @@ test("the Vocabulary Library searches, previews, and applies or discards a selec
   await expect(library.getByRole("button", { name: "Remove Fantasy (Spaces)" })).toBeVisible();
   await library.getByRole("button", { name: "Apply (2)", exact: true }).click();
   await expect(library).not.toBeVisible();
-  const selection = page.getByRole("region", { name: "Vocabulary", exact: true }).locator(".pack-picker-help");
-  await expect(selection).toHaveText("Selected: Fantasy, Cinematic");
+  const selection = page.getByRole("region", { name: "Vocabulary", exact: true }).locator(".pack-picker-help")
+    .filter({ hasText: "Picked in the library" });
+  await expect(selection).toHaveText("Picked in the library: Fantasy, Cinematic");
 
   await page.getByRole("button", { name: "Vocabulary Library" }).click();
   await library.getByRole("checkbox", { name: "Select Fantasy (Spaces)" }).uncheck();
   await library.getByRole("button", { name: "Cancel" }).click();
   await expect(library).not.toBeVisible();
-  await expect(selection).toHaveText("Selected: Fantasy, Cinematic");
+  await expect(selection).toHaveText("Picked in the library: Fantasy, Cinematic");
   await expect.poll(async () => {
     const record = await (await request.get("/api/workspace/settings/dataset")).json();
     return record.draft.vocabulary_packs;
   }).toEqual(["Spaces/Fantasy", "Lighting/Cinematic"]);
 });
 
-test("the library sorts, expands entries, browses linked packs and clears staged selections", async ({ page }) => {
+test("the library sorts, expands entries, browses linked packs and clears staged selections", async ({ page, request }) => {
+  const { packs } = await (await request.get("/api/vocabulary/catalog")).json();
+  const names = (shown) => shown.map((pack) => pack.name).sort((a, b) => a.localeCompare(b));
   await page.route("**/api/vocabulary/catalog", async (route) => {
     const response = await route.fetch();
     const catalog = await response.json();
@@ -107,7 +110,7 @@ test("the library sorts, expands entries, browses linked packs and clears staged
   await library.getByRole("button", { name: "Spaces", exact: true }).click();
   await library.getByLabel("Sort vocabulary packs").selectOption("name");
   const rows = library.getByRole("region", { name: "Available Packs" }).getByRole("listitem");
-  await expect(rows.first()).toContainText("Fantasy");
+  await expect(rows.locator(".vocabulary-library-pack-name")).toHaveText(names(packs.filter((pack) => pack.category === "Spaces")));
   await library.getByRole("button", { name: "Preview Fantasy (Spaces)" }).click();
   const preview = library.getByRole("region", { name: "Pack Preview" });
   await expect(preview.getByText("Showing 12 of 20", { exact: true })).toBeVisible();
@@ -133,10 +136,10 @@ test("the library sorts, expands entries, browses linked packs and clears staged
   await expect(library.getByText("No packs match your search.")).toBeVisible();
   await expect(preview).toContainText("Choose another search or category to find a pack.");
   await library.getByRole("button", { name: "Reset filters" }).click();
-  await expect(library.getByRole("checkbox")).toHaveCount(63);
+  await expect(library.getByRole("checkbox")).toHaveCount(packs.length);
   await library.getByRole("checkbox", { name: "Select Humans (Subjects)" }).check();
   await library.getByLabel("Sort vocabulary packs").selectOption("entries");
-  await expect(rows.first()).toContainText("Humans");
+  await expect(rows.first()).toContainText(`${Math.max(...packs.map((pack) => pack.entries.length))} entries`);
   await page.keyboard.press("Escape");
   await expect(library).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Vocabulary Library" })).toBeFocused();
