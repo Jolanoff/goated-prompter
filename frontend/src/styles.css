@@ -71,6 +71,8 @@
     --scrollbar: #4a4944;
     --shadow: #00000059;
     --focus: #d4ff3a;
+    --edge: inset 0 1px 0 #ffffff0d;
+    --lift: 0 1px 2px #0000004d, 0 18px 40px -22px #000000b3;
     /* The rail stays dark in both themes */
     --rail-ink: #f2f0ea;
     --rail-muted: #a8a59c;
@@ -121,6 +123,8 @@
     --scrollbar: #c4c0b5;
     --shadow: #1a1a171a;
     --focus: #4a6400;
+    --edge: inset 0 1px 0 #ffffffcc;
+    --lift: 0 1px 2px #1a1a170d, 0 18px 40px -24px #1a1a1740;
     color-scheme: light;
   }
   body { margin: 0; min-width: 320px; font-size: 14px; }
@@ -228,6 +232,7 @@
   .dataset-configuration .director-description { margin-top: 0; }
   .dataset-configuration .choice-card { padding: 14px; }
   .dataset-advanced { border-top: 1px solid var(--color-line); padding-top: 14px; }
+  .dataset-rule-kinds { display: flex; gap: 6px; margin-top: -4px; }
   .dataset-rules-indicator { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: var(--color-selected); color: var(--color-accent); font-size: 11px; font-weight: 600; }
   .dataset-config-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 26px; border-top: 1px solid var(--color-line); background: var(--raised); }
   .dataset-config-actions p { max-width: 52ch; color: var(--color-muted); font-size: 12px; }
@@ -251,6 +256,7 @@
   .dataset-scene-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 22px; }
   .dataset-scene-body > [role=note], .dataset-scene-body > details, .dataset-scene-source { grid-column: 1 / -1; }
   .dataset-scene-source { color: var(--color-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+  .dataset-scene-source .dataset-entry-edit { width: 26px; height: 26px; margin-left: 6px; border-radius: 8px; vertical-align: middle; }
   @container scene-card (min-width: 820px) {
     .dataset-scene-body { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 22px; }
   }

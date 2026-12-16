@@ -1,5 +1,5 @@
 // Dataset types, seed modes, Directors Dataset does not offer and identity-policy labels.
-// Keep triggerTypes, seedModes, maxSeed, excludedDirectors, triggerKinds, triggerExpansions and maxTriggers in sync with goated_prompter/options/dataset.py
+// Keep triggerTypes, seedModes, maxSeed, excludedDirectors, triggerKinds, triggerExpansions, maxTriggers and ruleKinds in sync with goated_prompter/options/dataset.py
 // (checked by tests/unit/shared/test_option_parity.py).
 
 export const triggerTypes = ["Character", "Multiple characters", "Animal", "Object / product", "Visual style",
@@ -14,6 +14,11 @@ export const triggerKinds = [["character", "Character"], ["style", "Style"], ["o
 export const triggerExpansions = [["off", "Exact text"], ["on", "Meaning only"], ["both", "Exact text + meaning"]];
 
 export const maxTriggers = 20;
+
+// The kinds a line of the rules box may start with; each has a button.
+export const ruleKinds = ["MUST", "RANDOM", "NEVER"];
+/** The rules box with a new line of that kind at its end, ready to type into. */
+export const withRuleLine = (text, kind) => `${text.replace(/\s+$/, "")}${text.trim() ? "\n" : ""}${kind}: `;
 
 export const maxSeed = 4294967295;
 

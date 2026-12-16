@@ -150,16 +150,13 @@ test("confirmation sends no separate vocabulary: the packs travel in the reviewe
   assert.deepEqual(payload.input.vocabulary_packs, ["Spaces/Fantasy"]);
 });
 
-test("review lists the selected vocabulary packs, or says none were selected", async () => {
+test("review lists the packs the run would use, also the ones the request's words found, or says there are none", async () => {
   const Modal = await loadReviewModal();
-  const catalog = { categories: [{ id: "Spaces", name: "Spaces" }],
-    packs: [{ id: "Spaces/Fantasy", name: "Fantasy", category: "Spaces", entries: ["enchanted forest"] }], problems: [] };
-  const markup = renderToStaticMarkup(createElement(Modal, { catalog, review: { status: "ready", confirmation_token: "t",
-    input: { vocabulary_packs: ["Spaces/Fantasy"] }, brief: brief() } }));
-  assert.match(markup, /<li[^>]*>Fantasy<\/li>/);
-  const none = renderToStaticMarkup(createElement(Modal, { catalog, review: { status: "ready", input: {}, confirmation_token: "t",
-    brief: brief() } }));
-  assert.match(none, /No packs selected/);
+  const review = { status: "ready", confirmation_token: "t", input: { vocabulary_packs: [] }, brief: brief() };
+  const markup = renderToStaticMarkup(createElement(Modal, { review: { ...review,
+    vocabulary: { packs: [{ id: "Spaces/Fantasy", name: "Fantasy", category: "Spaces", entries: 1 }] } } }));
+  assert.match(markup, /<li[^>]*>Fantasy \(Spaces\)<\/li>/);
+  assert.match(renderToStaticMarkup(createElement(Modal, { review: { ...review, vocabulary: { packs: [] } } })), /No packs: nothing is picked/);
   assert.doesNotMatch(markup, /Visual direction|Structured details/);
 });
 

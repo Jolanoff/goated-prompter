@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Download, LoaderCircle, X } from "lucide-react";
 import { ui } from "../../ui.js";
 import { canConfirmDatasetReview } from "./datasetState.js";
-import { selectedNames } from "../vocabulary/catalog.js";
+import { recordedNames } from "../vocabulary/catalog.js";
 import { triggerExpansions, triggerKinds } from "./options.js";
 
 // Rebuild (issue 106): the modal shows only the new Understanding brief.
@@ -47,7 +47,7 @@ function SceneReview({ brief }) {
   </>;
 }
 
-export default function DatasetConfirmationModal({ review, busy, catalog, directorLabel, onConfirm, onCancel, onExport }) {
+export default function DatasetConfirmationModal({ review, busy, directorLabel, onConfirm, onCancel, onExport }) {
   const dialog = useRef(null);
   useEffect(() => {
     if (review && !dialog.current?.open) dialog.current?.showModal();
@@ -84,8 +84,8 @@ export default function DatasetConfirmationModal({ review, busy, catalog, direct
         <h3>Guided inputs</h3><ol>{brief.input.guided_inputs.map((item, index) => <li key={index}>{item}</li>)}</ol>
       </section>}
       <section className="dataset-review-list" aria-label="Vocabulary"><h3>Vocabulary</h3>
-        {review.input?.vocabulary_packs?.length ? <ul>{selectedNames(catalog, review.input.vocabulary_packs).map((name) =>
-          <li className="wrap-anywhere" key={name}>{name}</li>)}</ul> : <p>No packs selected</p>}
+        {review.vocabulary?.packs.length ? <ul>{recordedNames(review.vocabulary).map((name) =>
+          <li className="wrap-anywhere" key={name}>{name}</li>)}</ul> : <p>No packs: nothing is picked or tagged, and your request names none</p>}
       </section>
       <details className="dataset-review-details">
       <summary>Output settings</summary>

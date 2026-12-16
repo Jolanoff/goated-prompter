@@ -98,7 +98,7 @@ export function useDatasetConfirmation({ draft, job, busy, onGenerate, onConfirm
       pending.current = null;
       setUnderstanding({ ...item, status: "confirmed" });
       setConfirmation(null);
-      setRun({ jobId: accepted.id, brief: item.brief, vocabulary: [...(item.input.vocabulary_packs || [])], status: "running", result: null, error: "" });
+      setRun({ jobId: accepted.id, brief: item.brief, vocabulary: item.vocabulary, status: "running", result: null, error: "" });
     } catch (err) {
       setConfirmation({ ...item, status: "ready", error: err.message });
     }

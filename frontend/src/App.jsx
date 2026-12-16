@@ -98,6 +98,7 @@ function App() {
       },
     );
   const [view, setView] = useState("builder");
+  const [vocabularyEntry, setVocabularyEntry] = useState(null); // { text, at }: the entry the Dataset tab asked to edit
   const [refineInput, setRefineInput] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -669,7 +670,8 @@ function App() {
             engineLabel={configuredBackend ? `Configured backend (${bootstrap.backend})` : selectedProfile?.label}
             presets={bootstrap.presets.presets} targets={bootstrap.inputs.target_model[0]}
             lengths={bootstrap.inputs.prompt_length[0]} onGenerate={startWorkflow}
-             onCancel={endGeneration} onCopy={copy} />}
+             onCancel={endGeneration} onCopy={copy}
+             onEditEntry={(text) => { setVocabularyEntry({ text, at: Date.now() }); navigate("vocabulary"); }} />}
           {active && view !== "builder" && view !== "refine" && view !== "minimax" && view !== "dataset" && (
             <div className={`${ui.panel} mb-5 flex flex-wrap items-center justify-between gap-3`} role="status">
               <span>{job.progress || "Generating prompt…"}</span>
@@ -680,7 +682,7 @@ function App() {
           {bootstrap && <PromptLibraryTab visible={view === "library"}
             targets={bootstrap.inputs.target_model[0]} initialTarget={settings.target_model}
             onNotice={setNotice} />}
-          {bootstrap && <VocabularyTab visible={view === "vocabulary"} />}
+          {bootstrap && <VocabularyTab visible={view === "vocabulary"} locate={vocabularyEntry} />}
           {view === "refine" || view === "minimax" || view === "dataset" || view === "library" || view === "vocabulary" ? null : view === "saved" ? (
             <SavedPromptsTab records={saved} ready={storageReady} busy={busy}
               deletingDisabled={!storageReady || promptsBusy || dialogBusy}

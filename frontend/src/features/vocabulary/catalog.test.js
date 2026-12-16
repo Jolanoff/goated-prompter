@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanSelection, filterPacks, packsByCategory, recordedNames, selectedNames, togglePack } from "./catalog.js";
+import { cleanSelection, packSections, packWithEntry, recordedNames,
+  selectedNames, togglePack } from "./catalog.js";
 
 const catalog = {
   categories: [{ id: "Spaces", name: "Spaces" }, { id: "Lighting", name: "Lighting" }, { id: "Objects", name: "Objects" }],
@@ -12,20 +13,22 @@ const catalog = {
   problems: [],
 };
 
-test("packs are grouped under every registered category, empty ones included", () => {
-  assert.deepEqual(packsByCategory(catalog).map(({ category, packs }) => [category.id, packs.length]),
-    [["Spaces", 2], ["Lighting", 1], ["Objects", 0]]);
+test("the user's own packs are listed before the built-in ones, each in the catalog's order, without empty sections", () => {
+  const pack = (id, source) => ({ id, name: id, category: "Spaces", source, entries: ["a hall"] });
+  const packs = [pack("Spaces/A", "built-in"), pack("Spaces/B", "built-in"), pack("data/Spaces/A", "imported"),
+    pack("data/Spaces/B", "imported")];
+  assert.deepEqual(packSections(packs).map((section) => [section.title, section.packs.map(({ id }) => id)]),
+    [["Your packs", ["data/Spaces/A", "data/Spaces/B"]], ["Built-in", ["Spaces/A", "Spaces/B"]]]);
+  assert.deepEqual(packSections(packs.slice(0, 1)).map((section) => section.title), ["Built-in"]);
+  assert.deepEqual(packSections([]), []);
 });
 
-test("search matches pack names, categories, descriptions and entry text; the category filter narrows it", () => {
-  const ids = (packs) => packs.map((pack) => pack.id);
-  assert.deepEqual(ids(filterPacks(catalog)), ["Spaces/Fantasy", "Spaces/Horror", "Lighting/Cinematic"]);
-  assert.deepEqual(ids(filterPacks(catalog, "cinem")), ["Lighting/Cinematic"]);
-  assert.deepEqual(ids(filterPacks(catalog, "spaces")), ["Spaces/Fantasy", "Spaces/Horror"]);
-  assert.deepEqual(ids(filterPacks(catalog, "CASTLE")), ["Spaces/Fantasy"]);
-  assert.deepEqual(ids(filterPacks(catalog, "film-set")), ["Lighting/Cinematic"]);
-  assert.deepEqual(ids(filterPacks(catalog, "", "Lighting")), ["Lighting/Cinematic"]);
-  assert.deepEqual(ids(filterPacks(catalog, "forest", "Lighting")), []);
+test("an entry is found in the pack that holds it, the user's own pack first, case and spacing ignored", () => {
+  assert.equal(packWithEntry(catalog, "  Floating   CASTLE ")?.id, "Spaces/Fantasy");
+  assert.equal(packWithEntry(catalog, "floating"), undefined, "part of an entry is not the entry");
+  assert.equal(packWithEntry(null, "rim lighting"), undefined);
+  const own = { id: "data/Spaces/Mine", name: "Mine", category: "Spaces", source: "imported", entries: ["foggy graveyard"] };
+  assert.equal(packWithEntry({ packs: [...catalog.packs, own] }, "foggy graveyard")?.id, own.id);
 });
 
 test("toggling never mutates, and the sent selection drops packs that are gone", () => {

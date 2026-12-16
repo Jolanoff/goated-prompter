@@ -1,5 +1,6 @@
 // The Vocabulary catalog (GET /vocabulary/catalog) and the Dataset's selection of it, as plain data.
 // A selection is a list of pack ids (the Dataset draft's vocabulary_packs); the server checks it again on Confirm.
+import { sameText } from "./packEditing.js";
 
 /** The selected ids the catalog still has, in the order chosen, without repeats. */
 export function cleanSelection(catalog, ids) {
@@ -7,21 +8,31 @@ export function cleanSelection(catalog, ids) {
   return [...new Set((ids || []).filter((id) => known.has(id)))];
 }
 
+const categoryLabels = {
+  "Actions & Poses": "Poses", "Camera & Composition": "Camera", "Effects & Atmosphere": "Effects",
+};
+
+/** A category's short name, for lists and buttons. */
+export const categoryLabel = (category) => categoryLabels[category] || category;
+
 export function togglePack(ids, id) {
   return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 }
 
-/** [{ category, packs }] in registry order; every category is listed, with or without packs. */
-export function packsByCategory(catalog) {
-  return (catalog?.categories || []).map((category) => ({
-    category, packs: (catalog.packs || []).filter((pack) => pack.category === category.id) }));
+/** [{ title, note, packs }] of the packs shown: the user's own ones, then the built-in ones, without empty sections. */
+export function packSections(packs) {
+  return [
+    { title: "Your packs", note: "", packs: packs.filter((pack) => pack.source === "imported") },
+    { title: "Built-in", note: "Read-only", packs: packs.filter((pack) => pack.source !== "imported") },
+  ].filter((section) => section.packs.length);
 }
 
-/** The packs a search and category filter show: the query matches a pack's name, category, description or any entry. */
-export function filterPacks(catalog, query = "", category = "") {
-  const words = query.trim().toLowerCase();
-  return (catalog?.packs || []).filter((pack) => (!category || pack.category === category) && (!words
-    || [pack.name, pack.category, pack.description || "", ...pack.entries].some((text) => text.toLowerCase().includes(words))));
+/** The pack that holds an entry with this text (sameText), the user's own packs before the built-in ones; undefined when
+ * none does. */
+export function packWithEntry(catalog, text) {
+  const wanted = sameText(text);
+  return packSections(catalog?.packs || []).flatMap((section) => section.packs)
+    .find((pack) => pack.entries.some((entry) => sameText(entry) === wanted));
 }
 
 /** The names of the selected packs, for "Selected: Fantasy, Cinematic". */

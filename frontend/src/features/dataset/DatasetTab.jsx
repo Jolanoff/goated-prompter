@@ -11,9 +11,10 @@ import DatasetConfirmationModal from "./DatasetConfirmationModal.jsx";
 import DatasetVocabulary from "./DatasetVocabulary.jsx";
 import DatasetTriggers from "./DatasetTriggers.jsx";
 import { useCatalog } from "../vocabulary/useCatalog.js";
-import { cleanSelection, recordedNames, selectedNames } from "../vocabulary/catalog.js";
+import { cleanSelection, recordedNames } from "../vocabulary/catalog.js";
 import { RunPrompts, RunScenes } from "./DatasetRunPages.jsx";
-import { excludedDirectors, maxSeed, seedModes } from "./options.js";
+import { excludedDirectors, maxSeed, ruleKinds, seedModes, withRuleLine } from "./options.js";
+import DatasetRequest from "./DatasetRequest.jsx";
 import { captures, styleChoices, styles } from "../../shared/workflow/options.js";
 
 const datasetPages = [["configure", "Configure"], ["scenes", "Scenes"], ["dataset", "Dataset"]];
@@ -45,7 +46,7 @@ function download(name, content, type) {
 }
 
 export default function DatasetTab({ visible, job, busy, active, noEngine, engineLabel, presets,
-  targets, lengths, onGenerate, onCancel, onCopy }) {
+  targets, lengths, onGenerate, onCancel, onCopy, onEditEntry }) {
   const preferences = useWorkflowSettings("dataset");
   const { draft, update } = preferences;
   const [page, setPage] = useState("configure");
@@ -57,8 +58,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
     confirmation, understanding, run, cancelConfirmation, confirmRequest } = useDatasetWorkflow({ preferences, job, busy, active, noEngine,
       director, onGenerate });
   // A run shows the vocabulary it was confirmed with, never the library's current choice.
-  const runPacks = run && (run.result?.vocabulary?.selection ? recordedNames(run.result.vocabulary.selection)
-    : selectedNames(vocabulary.catalog, run.vocabulary));
+  const runPacks = run && recordedNames(run.result?.vocabulary?.selection || run.vocabulary);
   const recordedPacks = run && <section className="pack-picker-record" aria-label="Vocabulary for this run">
     <h3>Vocabulary for this run</h3>
     <p>{runPacks.length ? runPacks.join(", ") : "No packs selected"}</p>
@@ -155,11 +155,8 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
             <h3>Dataset configuration</h3><p>The subject, concept, and rules for your batch.</p>
           </header>
           <fieldset disabled={disabled} className="dataset-config-fields">
-            <label className={ui.field}><span>Request</span>
-              <textarea className={ui.ideaInput} aria-label="Request" maxLength={10000}
-                value={draft.subject} onChange={(event) => update({ subject: event.target.value })}
-                placeholder="A woman doing funny stuff · a dog going on small adventures · a knight doing office work" />
-            </label>
+            <DatasetRequest value={draft.subject} onChange={(subject) => update({ subject })} catalog={vocabulary.catalog}
+              guided={draft.source_mode === "guided"} amount={draft.amount} />
             <label className={ui.choiceCard}>
               <input type="checkbox" className="mt-0.5" aria-label="NSFW"
                 checked={draft.nsfw === true} onChange={(event) => update({ nsfw: event.target.checked })} />
@@ -183,9 +180,19 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
                  <label className={ui.field}><span>Consistency rules (optional)</span>
                    <textarea className={ui.notesInput} aria-label="Consistency rules" maxLength={10000}
                      value={draft.constraints} onChange={(event) => update({ constraints: event.target.value })}
-                     placeholder={"Same hairstyle and outfit\nNo outdoor scenes\nEach image shows a different mishap"} />
-                   <small className={ui.directorDescription}>One rule per line.</small>
+                     placeholder={"MUST: same hairstyle\nRANDOM: a beach | a forest | a city street\nNEVER: rain"} />
+                   <small className={ui.directorDescription}>
+                     One rule per line. MUST holds in every image, NEVER in none, and RANDOM gives each image one of its
+                     options, shared out evenly. Start the options with “sometimes” to leave some images without any.
+                     A line without a kind is a MUST.
+                   </small>
                  </label>
+                 <div className="dataset-rule-kinds" role="group" aria-label="Add a rule">
+                   {ruleKinds.map((kind) => (
+                     <button key={kind} type="button" className={ui.button}
+                       onClick={() => update({ constraints: withRuleLine(draft.constraints, kind) })}>{kind}:</button>
+                   ))}
+                 </div>
                  <div className="dataset-subject-fields">
                    <label className={ui.field}><span>Seed</span>
                      <input className={ui.input} aria-label="Seed" type="number" min={0} max={maxSeed} step={1} value={draft.seed}
@@ -269,7 +276,8 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
             </fieldset>
 
             <div className="mt-5 border-t border-line pt-4">
-              <DatasetVocabulary catalog={vocabulary.catalog} selected={selectedPacks} guided={draft.source_mode === "guided"}
+              <DatasetVocabulary catalog={vocabulary.catalog} selected={selectedPacks} request={draft.subject}
+                guided={draft.source_mode === "guided"}
                 onChange={(ids) => update({ vocabulary_packs: ids })} disabled={disabled} error={vocabulary.error} />
             </div>
 
@@ -290,7 +298,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
       </div>
 
       <div id="dataset-scenes" role="tabpanel" aria-labelledby="dataset-tab-scenes" tabIndex={0} hidden={page !== "scenes"}>
-      {page === "scenes" && run && <>{recordedPacks}<RunScenes run={run} onCopy={onCopy} onDownload={download} /></>}
+      {page === "scenes" && run && <>{recordedPacks}<RunScenes run={run} onCopy={onCopy} onDownload={download} onEditEntry={onEditEntry} /></>}
       {page === "scenes" && !run && <section className={`${ui.panel} dataset-scenes-panel`} aria-label="Scenes">
         <div className={`${ui.emptyState} dataset-empty`}>
           <Layers3 size={34} aria-hidden="true" /><h3>{workflowActive ? "Preparing scenes…" : "No scenes yet"}</h3>
@@ -301,7 +309,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
       </div>
 
       <div id="dataset-dataset" role="tabpanel" aria-labelledby="dataset-tab-dataset" tabIndex={0} hidden={page !== "dataset"}>
-      {page === "dataset" && run && <>{recordedPacks}<RunPrompts run={run} onCopy={onCopy} onDownload={download} /></>}
+      {page === "dataset" && run && <>{recordedPacks}<RunPrompts run={run} onCopy={onCopy} onDownload={download} onEditEntry={onEditEntry} /></>}
       {page === "dataset" && !run && <section aria-label="Dataset results">
         <div className={`${ui.emptyState} dataset-empty`}>
           <Database size={34} aria-hidden="true" /><h3>No prompts yet</h3>
@@ -311,7 +319,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
       </section>}
       </div>
     </>}
-    {confirmation && <DatasetConfirmationModal review={confirmation} busy={busy} catalog={vocabulary.catalog}
+    {confirmation && <DatasetConfirmationModal review={confirmation} busy={busy}
       directorLabel={director ? presetDisplayLabel(director) : ""}
       onConfirm={confirmRequest} onCancel={cancelConfirmation} onExport={exportGenerationLog} />}
   </div>;
