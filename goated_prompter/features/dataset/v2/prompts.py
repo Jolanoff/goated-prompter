@@ -800,8 +800,9 @@ def detail_problem(prompt, brief, scene):
     prompt and not in the next is the one thing a set must not vary."""
     said = {word_stem(word) for word in content_words(prompt)}
     missing = [text for words, text in fixed_details(brief, scene).items() if len(words & said) < DETAIL_SHARE * len(words)]
-    return (f"The prompt leaves out what holds in every image: \"{'\"; \"'.join(missing)}\". Say it plainly, on the person or "
-            "thing it belongs to, and choose the posture and camera so it can be seen.") if missing else None
+    quoted = "; ".join(f'"{text}"' for text in missing)
+    return (f"The prompt leaves out what holds in every image: {quoted}. Say it plainly, on the person or thing it belongs "
+            "to, and choose the posture and camera so it can be seen.") if missing else None
 
 
 def letter_problem(prompt, scene):
