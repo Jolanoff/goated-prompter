@@ -54,7 +54,7 @@ def _owners(gp):
             ("dataset_scenes", "goated_prompter.features.dataset.v2.scenes",
              ("COMPOSE_SYSTEM", "VOCABULARY_RULES", "NO_PEOPLE_RULE", "GUIDED_RULE", "ENTRY_RULE")),
             ("dataset_prompts", "goated_prompter.features.dataset.v2.prompts", ("SCENE_RULES", "KNOWN_RULE")),
-            ("dataset_direct", "goated_prompter.features.dataset.v2.scenes.direct", ("DIRECT_RULES",)),
+            ("dataset_direct", "goated_prompter.features.dataset.v2.scenes.direct", ("DIRECT_RULES", "ACT_RULES", "EXAMPLES_RULE")),
             ("nsfw", "goated_prompter.features.dataset.v2.scenes", ("NSFW_RULE", "SFW_RULE")),
             ("nsfw", "goated_prompter.features.dataset.v2.prompts", ("ADULT_RULE",))):
         try:

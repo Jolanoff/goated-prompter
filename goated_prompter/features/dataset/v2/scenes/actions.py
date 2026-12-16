@@ -20,7 +20,9 @@ is dealt one assignment per act (deal_assignments: the act, who does it, to whom
 kept in order whether or not an entry fits it. Each assignment binds its entry's letters to its own people, the ones
 who do the act first and then those it is done to, the same in every image (roles). A person in several acts gets no
 entry for any of them, since one person's body cannot be placed by two entries: the writer builds those acts from the
-request, never losing one. Entries that suit opposite places (a beach and an office) cannot share one image: the one
+request, never losing one. One exception (position_act): acts of the very same people where one names a group of the
+packs and the others are the packs' own words ("having sex" and "riding") are one act and how it is done, dealt from
+that group. Entries that suit opposite places (a beach and an office) cannot share one image: the one
 its image's place suits less is dropped there, never its act (suited_to_place); the writer builds an act without an
 entry from the request.
 Who an entry can place: a group made for people (one without "kinds") holds only humans, so its entries are made for
@@ -50,7 +52,7 @@ import re
 
 from ....vocabulary.catalog import catalog_for
 from ....vocabulary.retrieval import (content_words, covering_search, fit_scores, for_cast, match, pack_words,
-                                     without_said, word_stem, zscores)
+                                     without_said, word_family, word_stem, zscores)
 from ....vocabulary.selection import deal_spread
 from ..consistency import kept_words
 from ..understanding import is_human
@@ -199,6 +201,24 @@ def _act_words(brief):
                     if not {word_stem(part) for part in content_words(word)} & other)
 
 
+def _act_text(brief, said_act=False):
+    """The words an act is found by: the action Understanding kept, with the words its one act adds (act_facts keeps only
+    acts the request says, so both are the user's own: a kept "dancing" never hides the act's "waltz turn"), else, with
+    said_act, the request's own words for it (_act_words)."""
+    kept, acts = kept_words(brief).get("action") or "", brief.get("acts") or ()
+    if not kept:
+        return _act_words(brief) if said_act else ""
+    seen = {word_family(word) for word in content_words(kept)}
+    adds = [word for word in _requested(acts[0]["act"] if len(acts) == 1 else "", brief) if word_family(word) not in seen]
+    return f"{kept}, {' '.join(adds)}" if adds else kept
+
+
+def _requested(text, brief):
+    """The content words of text the request itself says, in any form: a word Understanding added never finds a group."""
+    said = {word_family(word) for word in content_words((brief.get("input") or {}).get("request") or "")}
+    return [word for word in content_words(text) if word_family(word) in said]
+
+
 def _eligible(brief, groups):
     """The groups with only the entries the cast and the act allow: made for its people (_act_cast), without what the
     request rules out, and, for an act done to someone, only those that give each their own part (distinct_roles)."""
@@ -209,21 +229,33 @@ def _eligible(brief, groups):
     return pool
 
 
+def _naming(groups, words):
+    """The groups whose own words say most of the act's words in any form (covering_search), the user's selected packs'
+    groups first, each with all its entries; [] when none says any of them."""
+    if not words:
+        return []
+    selected = [group for group in groups if group.get("selected")]
+    return covering_search(selected, words, acts=True)[0] or covering_search(groups, words, acts=True)[0]
+
+
 def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
     """The Actions & Poses groups the images may be dealt, each with only its fitting entries; [] when none fits (see
     the module docstring). covered: the request's words (retrieval.word_family) that chose the run's packs by their words (pack_cover);
-    then every group fits unless the act's other words name some by their words, and None leaves it to the words.
+    then every group fits unless the act's other words name some by their words, or the act's words name some
+    (_naming), and None leaves it to the words.
     said_act: when Understanding kept no words for the action, the request's own words for its act speak for them
     (_act_words), so a set written directly is never dealt a whole pack of unrelated acts (a live guide showing a map,
     its act kept only inside the subject's words, got crates and a tablecloth)."""
     if len(brief.get("acts") or []) > 1:
         return []
     pool = _eligible(brief, groups)
-    words = _without_people(kept_words(brief).get("action") or (_act_words(brief) if said_act else ""), brief)
-    if covered is not None:  # the groups whose words say most of the act beyond the packs' words, else all of them
+    words = _without_people(_act_text(brief, said_act), brief)
+    if covered is not None:  # the groups whose words say most of the act beyond the packs' words, else those whose
+        # words say the act at all (_naming), else all of them. A pack whose own words list several acts was dealt whole
+        # for any one of them: a request for one act got the positions of another in every image.
         beyond = [frozenset().union(*covering_search([group], words, acts=True)[1]) - covered for group in pool]
         most = max(map(len, beyond), default=0)
-        found = [group for group, more in zip(pool, beyond) if most and len(more) == most] or pool
+        found = [group for group, more in zip(pool, beyond) if most and len(more) == most] or _naming(pool, words) or pool
         return _with_things(found, brief) or found  # entries with what the act is done with come first
     return _with_things(match(pool, words, embeddings, entry_words=True), brief) if words else pool
 
@@ -243,6 +275,25 @@ def several_acts(brief):
 
 def _people(act):
     return [*act["who"], *(label for label in act["to"] if label not in act["who"])]
+
+
+def position_act(brief, groups, covered=None):
+    """The one act a set is dealt for when Understanding split one act of the same people into what they do and how:
+    every act has the same people, exactly one of them names a group by the request's own words (_naming: "riding") and
+    every other one is the act the run's packs were chosen for: its last content word, the act itself after any verb
+    before it, is said by the packs' words (covered, pack_cover: "having sex" of a pack whose words say "sex"). None
+    otherwise, so separate activities of the same people ("reading dance notes" and "waltzing") keep act_plans, where one
+    person in two acts gets no entry. Only the deal reads it; the brief keeps every act for the writer."""
+    acts = several_acts(brief)
+    if acts is None or not covered or len({(frozenset(act["who"]), frozenset(act["to"])) for act in acts}) > 1:
+        return None
+    pool = _eligible(brief, groups)
+    words = {id(act): _requested(_without_people(act["act"], brief), brief) for act in acts}
+    naming = [act for act in acts if _naming(pool, " ".join(words[id(act)]))]
+    packs_own = lambda act: bool(words[id(act)]) and word_family(words[id(act)][-1]) in covered
+    if len(naming) != 1 or not all(packs_own(act) for act in acts if act is not naming[0]):
+        return None
+    return naming[0]
 
 
 def act_plans(brief, groups, embeddings=None):

@@ -13,7 +13,9 @@ request and the user's own packs: this module holds no list of acts or positions
 What happens in each image is settled before a prompt is written: one short call for the whole set (act_lines) writes a
 line per image, who does what to whom with the request's own verb and how, the way people say it. For an image with an
 entry that is the entry said plainly; for one without, a moment no other image shows. Whom the act is done to is the
-brief's done_to, read once by Understanding. The prompt opens with that line and says nothing more of the pose.
+brief's done_to, read once by Understanding. The prompt opens with that line, never tells the act again, and then gives
+each person one posture that agrees with it, built like the target's worked prompts (owner, 2026-12-16: prompts that only
+named the pose came out thinner than the owner's library prompts).
 
 Rendered with the same seeds, four positions each said four ways: the verb and how people say it ("carrying him on his
 shoulders") drew 8 of 8; the verb and the position's bare name 4 of 8; either of them followed by a clause on how the
@@ -33,6 +35,7 @@ prompts.write_direct_prompts sends it, checks the answer and places the triggers
 """
 
 import json
+import random
 import re
 
 from .....backends.recovery import GenerationRecovery, RunawayRecoveryError
@@ -41,7 +44,7 @@ from .....options.styles import OFF_STYLE, style_family, without_color
 from .....options.targets import canonical_target
 from .....prompting.creativity import creativity_adapter, creativity_temperature
 from .....prompting.styles import style_section
-from .....prompting.target_models import resolve_target_length
+from .....prompting.target_models import resolve_target_length, target_examples
 from ....vocabulary.retrieval import content_words, entry_parts
 from ..aspect import brief_aspect, shape_rule
 from ..consistency import kept_words, levels
@@ -56,6 +59,16 @@ from .texts import NO_COLOR_RULE, SFW_RULE
 # The targets written this way. Another joins once a comparison shows it writes better prompts than the scene writer.
 DIRECT_TARGETS = ("Krea 2",)
 MAX_TOKENS = 1200
+# The target's worked prompts (target_examples) shown to each image's writer: a few, picked by the image's own seed, so the
+# prompts of a set are not all built after the same one.
+EXAMPLES = 2
+EXAMPLES_RULE = (
+    "EXAMPLES OF GOOD PROMPTS FOR THIS MODEL\n"
+    "These prompts show how a good prompt for this model is built. Copy their craft: how concretely each person, their "
+    "posture, the setting, the light and the camera are described, and how dense the detail is. Never copy what they "
+    "show: the people and their ages, what happens, the setting, the clothing, the medium, the palette, the camera, the "
+    "framing and the sentences come from this request and what this image was dealt. Every rule above wins over them, "
+    "the opening sentence among them. The selected length still sets roughly how long.")
 # How old everyone is in an adult set when the user gives no age: with a build alone, an adult was once drawn as a child.
 ADULT_AGES = ("in the late twenties", "about thirty", "in the early thirties", "in the late thirties", "in the early forties")
 EARLIER = 6  # how many of the set's earlier openings an image without an entry is shown
@@ -73,7 +86,8 @@ WHAT THE PICTURE SHOWS
 - "looks" is where each person's features start from; "details" are the user's own words about a person and hold in every
   image. Describe only features that person or creature has, and of a known character only what the request changes.
 - What the request, the rules or someone's "described as" say a person wears or has bare, all of it or only some of it,
-  holds exactly in every image: add nothing over it and take nothing away.
+  holds exactly in every image: add nothing over it and take nothing away. Choose anything else anyone wears so each
+  person can do the act as described and what it needs stays in view.
 - A photograph is drawn as one only when its surfaces are named: say what things are made of and give skin a texture of
   its own for each person, in your own words. In a photograph, hair has a colour people are born with unless the request
   asks for another.
@@ -101,8 +115,10 @@ ACT_RULES = """WHAT HAPPENS
 - "act" is what happens in this image. The first sentence is {opening}that act, word for word: its verb, how they do it and
   everyone in it. Change only what the grammar needs and put nothing of the place or the light between them. An id in it
   is someone without a "call": write their short look there.
-- That sentence is all there is to say of the pose. Never describe it again: no arms, hands, legs or bodies that hold,
-  touch, carry or lean, and never the act in other words. Go on with how each person looks and what their face shows.
+- Never tell the act a second time, in its words or in others, and keep its roles, contact and support as they are.
+  After that sentence, add only what can be seen of each person's posture that agrees with it: each hand does one thing,
+  and legs and feet are named when the camera shows them; leave out what you are unsure of. Go on with how each person
+  looks and what their face shows.
 - Every body part is written with its owner. Never say on which side of the picture someone is."""
 # What happens when an image has no usable line: from its entry, or from the request alone.
 ENTRY_RULES = """WHAT HAPPENS
@@ -515,6 +531,14 @@ def asked_letters(brief, scene):
     return [] if scene["direct"].get("act") else _lettered(brief, scene)
 
 
+def examples_section(target, seed):
+    """EXAMPLES worked prompts of the target, picked by the image's seed, under EXAMPLES_RULE; "" when it has none."""
+    examples = target_examples(target)
+    picked = random.Random(seed).sample(examples, min(EXAMPLES, len(examples)))
+    return "\n\n".join([EXAMPLES_RULE, *(f"Example {number}:\n{prompt}" for number, prompt in enumerate(picked, 1))]) \
+        if picked else ""
+
+
 def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None, seed=None):
     """One image's writing request. rules: the trigger and known-character rules every Dataset prompt is written with;
     earlier: how this set's other prompts begin, read only by an image without a line or an entry; problem: what its
@@ -551,6 +575,7 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
         style_section(style, settings["target"], capture), NO_COLOR_RULE if without_color(style, capture) else "",
         shape_rule(brief_aspect(brief), SHAPE_RULE), *rules,
         WRITTEN_RULE.format(texts="; ".join(f'"{text}" ({what})' for text, what in texts)) if texts else "",
+        examples_section(settings["target"], seed),
         ANSWER_RULE.format(letters=LETTERS_RULE.format(receiver=RECEIVER.format(id=known[brief["done_to"]])
                                                        if brief.get("done_to") else "") if letters else ""),
         f"Your previous answer broke a rule. Answer again correctly: {problem}" if problem else "") if part)

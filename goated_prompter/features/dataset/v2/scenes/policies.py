@@ -26,7 +26,7 @@ from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
 from ..rules import per_image
 from ....vocabulary.selection import deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
-from .actions import (act_plans, action_plan, deal_actions, deal_assignments, pack_cover, rule_pools,
+from .actions import (act_plans, action_plan, deal_actions, deal_assignments, pack_cover, position_act, rule_pools,
                       suited_to_place,
                       with_roles)
 from .camera import CAMERA, camera_frames, deal_cameras
@@ -92,10 +92,12 @@ def _find_actions(run, rows):
     found = offered(rows, ACTIONS_CATEGORY, run["groups"])
     if run["direct"]:  # what the rules box rules out is never dealt; its rules search all that is left (rules.py)
         run["eligible"] = found = without_never(found, _nevers(run), acts=True)
-    run["plans"] = act_plans(run["brief"], found, run["embeddings"])
     direct = run["direct"]
     covered = pack_cover(run["catalog"], run["selection"]["packs"], run["brief"]["input"]["request"]) if direct else None
-    poses = action_plan(run["brief"], found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
+    position = position_act(run["brief"], found, covered)  # one act split in two: what they do and how
+    run["plans"] = None if position else act_plans(run["brief"], found, run["embeddings"])
+    brief = {**run["brief"], "acts": [position]} if position else run["brief"]
+    poses = action_plan(brief, found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
         group for _, plan in run["plans"] for group in plan]
     run["groups"] = _only(run["groups"], ACTIONS_CATEGORY, [entry for group in poses for entry in group["entries"]])
     return poses

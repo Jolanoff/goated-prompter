@@ -12,8 +12,11 @@ from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft
 from goated_prompter.features.dataset.v2.scenes import actions
-from goated_prompter.features.dataset.v2.scenes.direct import (ADULT_AGES, ADULT_RULE, DIRECT_RULES, _pair_line, calls,
-                                                               direct_applies, named_line, named_triggers, written_texts)
+from goated_prompter.features.dataset.v2.scenes.direct import (ADULT_AGES, ADULT_RULE, DIRECT_RULES, EXAMPLES,
+                                                               EXAMPLES_RULE, _pair_line, calls, direct_applies,
+                                                               examples_section, named_line, named_triggers,
+                                                               written_texts)
+from goated_prompter.prompting.target_models import target_examples
 from goated_prompter.features.dataset.v2.safety import child_place
 from goated_prompter.features.dataset.v2.scenes.looks import natural_hair
 from goated_prompter.features.dataset.v2.scenes.places import place_plan
@@ -469,6 +472,50 @@ class DirectSets(unittest.TestCase):
                                                                          covered=frozenset({"danc"}))], ["waltz"],
                          "a group's words of several words count whole, the pack's own among them")
 
+    def test_a_pack_whose_words_list_several_acts_deals_only_the_groups_that_say_the_requests_act(self):
+        groups = [{**group, "words": [*group["words"], "dancing"] if group["name"] == "swing" else group["words"]}
+                  for group in groups_of(catalog(), "Actions & Poses", {"packs": [PACK]})]
+        found = actions.action_plan(self.brief(), groups, covered=frozenset({"danc"}))
+        self.assertEqual([group["name"] for group in found], ["swing"],
+                         "the act said by the pack's words and by one group's own words too picks that group")
+        self.assertEqual(found[0]["entries"], GROUPS[1]["entries"], "a named group keeps every entry")
+        self.assertEqual([group["name"] for group in actions.action_plan(self.brief(action="dances"), groups,
+                                                                         covered=frozenset({"danc"}))], ["swing"],
+                         "another form of the act's word names the group too")
+
+    def test_one_act_split_into_what_the_same_people_do_and_how_is_dealt_from_the_group_it_names(self):
+        # A live brief read "having sex. riding." as two acts of the same two people, and nothing was dealt.
+        groups = [{**group, "words": ["waltz"] if group["name"] == "waltz" else group["words"]}
+                  for group in groups_of(catalog(), "Actions & Poses", {"packs": [PACK]})]
+        acts = lambda *pairs: [{"who": who, "act": act, "to": []} for who, act in pairs]
+        both, one = ["man", "woman"], ["woman", "man"]
+        base = self.brief()
+        brief = {**base, "input": {**base["input"], "request": "a man and a woman dancing. waltz."},
+                 "acts": acts((both, "dancing"), (one, "waltz"))}
+        self.assertEqual(actions.position_act(brief, groups, frozenset({"danc"})), brief["acts"][1])
+        self.assertIsNone(actions.position_act({**base, "acts": brief["acts"]}, groups, frozenset({"danc"})),
+                          "a word the request never says names no group")
+        self.assertIsNone(actions.position_act({**brief, "acts": acts((both, "reading"), (one, "waltz"))}, groups,
+                                               frozenset({"danc"})), "an act the packs' words do not say stays its own")
+        notes = {**brief, "input": {**brief["input"], "request": "a man and a woman reading dance notes and waltzing"},
+                 "acts": acts((both, "reading dance notes"), (one, "waltzing"))}
+        self.assertIsNone(actions.position_act(notes, groups, frozenset({"danc"})),
+                          "one of its words said by the packs' words is not the packs' act")
+        self.assertIsNone(actions.position_act({**brief, "acts": acts((both, "dancing"), (["man"], "waltz"))}, groups,
+                                               frozenset({"danc"})), "acts of different people stay separate")
+        self.assertIsNone(actions.position_act(brief, groups, None), "without packs chosen by their words")
+
+    def test_the_acts_own_words_add_to_the_kept_action(self):
+        groups = [{**group, "words": ["waltz"] if group["name"] == "waltz" else group["words"]}
+                  for group in groups_of(catalog(), "Actions & Poses", {"packs": [PACK]})]
+        base = self.brief()
+        brief = {**base, "input": {**base["input"], "request": "a man and a woman dancing a waltz"},
+                 "acts": [{"who": ["man", "woman"], "act": "dancing, waltz", "to": []}]}
+        self.assertEqual([group["name"] for group in actions.action_plan(brief, groups, covered=frozenset({"danc"}))],
+                         ["waltz"], "a kept \"dancing\" never hides the act's \"waltz\"")
+        self.assertEqual(len(actions.action_plan({**brief, "input": base["input"]}, groups, covered=frozenset({"danc"}))),
+                         2, "an act word the request never says adds nothing: the whole pack, as before")
+
     def test_without_its_packs_words_a_set_still_needs_the_acts_own_words(self):
         groups = groups_of(catalog(), "Actions & Poses", {"packs": [PACK]})
         self.assertEqual(actions.action_plan(self.brief(), groups), [], "no group or entry says the act's word")
@@ -522,6 +569,16 @@ class DirectSets(unittest.TestCase):
         self.write(self.brief(amount=1))
         self.assertIn("not adult content", self.calls[0].system_message)
         self.assertNotIn("adult set", self.calls[0].system_message)
+
+    def test_each_image_is_shown_a_few_of_the_targets_worked_prompts_picked_by_its_own_seed(self):
+        self.write(self.brief())
+        examples = target_examples("Krea 2")
+        shown = [tuple(example for example in examples if example in call.system_message) for call in self.calls]
+        self.assertTrue(all(EXAMPLES_RULE in call.system_message for call in self.calls))
+        self.assertEqual({len(pair) for pair in shown}, {EXAMPLES})
+        self.assertGreater(len(set(shown)), 1, "the images of a set are not all shown the same examples")
+        self.assertEqual(examples_section("Krea 2", 3), examples_section("Krea 2", 3), "the same seed shows the same ones")
+        self.assertEqual(examples_section("Z-Image", 3), "", "a target without worked prompts gets no section")
 
 
 class PackWords(unittest.TestCase):
