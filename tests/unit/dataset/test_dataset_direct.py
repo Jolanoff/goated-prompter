@@ -20,7 +20,7 @@ from goated_prompter.prompting.target_models import target_examples
 from goated_prompter.features.dataset.v2.safety import child_place
 from goated_prompter.features.dataset.v2.scenes.looks import natural_hair
 from goated_prompter.features.dataset.v2.scenes.places import place_plan
-from goated_prompter.features.vocabulary.catalog import load_catalog
+from goated_prompter.features.vocabulary.catalog import load_catalog, with_parts
 from goated_prompter.features.vocabulary.retrieval import groups_of
 from tests.helpers import enter_context
 
@@ -110,6 +110,19 @@ class DirectSets(unittest.TestCase):
             self.assertEqual(set(message["image"]["looks"]), {"P1", "P2"}, "what is dealt to a person names them by id")
             self.assertNotIn("earlier", message["image"], "an entry is its own arrangement")
         self.assertEqual(len({call.seed for call in self.calls}), 4, "each image samples with its own seed")
+
+    def test_a_tagged_act_is_said_in_its_entrys_own_words_and_no_call_words_it_for_the_set(self):
+        tagged = f"{PACK}#"
+        brief = self.brief(action="", **{understanding.ACT_TAGGED: "Images of dances."})
+        with patch.object(scenes, "catalog_for", side_effect=AssertionError("the test's own catalog is used")):
+            result = scenes.write_scenes({"backend": "mock"}, self.request, brief, vocabulary={"packs": [tagged]},
+                                         catalog=with_parts(catalog(self.words), [tagged]), progress=lambda _message: None)
+        self.assertEqual(self.told, [])
+        self.assertTrue(all(scene["entry"] and scene["direct"]["tagged"] for scene in result["scenes"]))
+        prompts.write_prompts({"backend": "mock"}, self.request, brief, result["scenes"], progress=lambda _message: None)
+        for call in self.calls:
+            self.assertIn("the entry's own act as it says it", call.system_message)
+            self.assertNotIn("tagged", json.loads(call.user_message)["image"], "only the app reads it")
 
     LOOKS = {number: {"man": "short brown hair with grey eyes and fair skin",
                       "woman": "long red hair with green eyes and tan skin"} for number in range(1, 9)}

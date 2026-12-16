@@ -125,16 +125,18 @@ def pack_words(pack):
 
 
 def groups_of(catalog, category, selection):
-    """[{"name", "pack", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected"}]: the selected packs'
-    groups, then the always-on ones'. A group's words include its name; worlds and shapes are None when the group fits
+    """[{"name", "pack", "words", "entries", "worlds", "shapes", "kinds", "people", "adult", "selected", "picked"}]: the
+    selected packs' groups, then the always-on ones', or only the tagged ones when the request tags any of the category. A group's words include its name; worlds and shapes are None when the group fits
     every world or image shape, kinds when it is a human's; people is {entry: how many people it needs} for the
-    entries that say so."""
+    entries that say so; picked is true for a group the request tags, itself or with its pack (catalog.with_parts)."""
     chosen = set(selection.get("packs") or ())
     packs = [pack for pack in catalog["packs"] if pack["category"] == category and pack["id"] in chosen]
-    packs += [pack for pack in always_on(catalog, category) if pack["id"] not in chosen]
+    packs = [pack for pack in packs if pack.get("part")] or [
+        *packs, *(pack for pack in always_on(catalog, category) if pack["id"] not in chosen)]
     rows, seen = [], set()
     key = lambda entry: " ".join(entry.split()).casefold()
     for pack in packs:
+        seen = set() if pack.get("part") else seen  # a tagged group keeps its entries when its pack is tagged too
         for group in pack.get("groups") or [{"name": entry_name(entry), "words": [], "entries": [entry]}
                                             for entry in pack["entries"]]:
             own = [entry for entry in group["entries"] if key(entry) not in seen]
@@ -147,7 +149,8 @@ def groups_of(catalog, category, selection):
                              "kinds": tuple(group["kinds"]) if group.get("kinds") else None,
                              "people": {entry: count for entry, count in (pack.get("people") or {}).items()
                                         if entry in own},
-                             "adult": bool(group.get("adult_default")), "selected": pack["id"] in chosen})
+                             "adult": bool(group.get("adult_default")), "selected": pack["id"] in chosen,
+                             "picked": bool(pack.get("part"))})
     return rows
 
 
@@ -249,6 +252,48 @@ def _says_form(sequence, phrase):
                for _, end in _spans(tuple(map(word_family, sequence)), tuple(map(word_family, words))))
 
 
+def _covers(words, text, acts):
+    """(the text's content words a list of words covers, those of them said whole), read as covering_search says."""
+    form = word_family if acts else word_stem
+    sequence, content = word_sequence(text), content_words(text)
+    stems, forms = {word_stem(word) for word in content}, {form(word) for word in content}
+    cover, whole = set(), set()
+    for phrase in words:
+        own = content_words(phrase)
+        own_stems, own_forms = {word_stem(word) for word in own}, {form(word) for word in own}
+        if not own:
+            continue
+        said = own_stems <= stems if len(own_stems) > 1 else bool(_spans(sequence, word_sequence(phrase)))
+        if said or acts and (own_forms <= forms if len(own_forms) > 1 else _says_form(sequence, phrase)):
+            new = {form(word) for word in content if word_stem(word) in own_stems or form(word) in own_forms}
+            cover |= new
+            whole |= new if said else set()
+    return frozenset(cover), frozenset(whole)
+
+
+# What each word of a request adds to a pack's score: said by the pack's own words (pack_words), and by the words of
+# any of its groups. A word both say adds both.
+PACK_WORD_SCORE, GROUP_WORD_SCORE = 2, 1
+
+
+def best_packs(packs, text, named=False):
+    """The packs a request's words score highest for, several when they score the same; [] when none is said. Every
+    content word of the text counts once for the pack's own words and once for its groups' words, however many of them
+    say it, so a pack with many words for one thing gains nothing by it. Acts are said in any form; of packs that score
+    the same, those that say more words as written win ("carrying a box" is not "boxing").
+    named: only packs whose own words are said count; their groups' words then add to it. A group's words alone are
+    everyday words ("posing", "feet") that would bring in a pack nobody asked for."""
+    rows = []
+    for pack in packs:
+        own, own_whole = _covers(pack_words(pack), text, True)
+        inner, inner_whole = _covers([word for group in pack.get("groups") or ()
+                                      for word in (group["name"], *group["words"])], text, True)
+        score = PACK_WORD_SCORE * len(own) + GROUP_WORD_SCORE * len(inner)
+        rows.append((pack, (score, len(own_whole | inner_whole)) if own or not named else (0, 0)))
+    top = max((rank for _, rank in rows), default=(0, 0))
+    return [pack for pack, rank in rows if rank[0] and rank == top]
+
+
 def covering_search(groups, text, acts=False):
     """([group], [the text's words each covers]): the groups whose words the text says, those whose said words cover
     the most of the text's content words ("drawing his sword" names "drawing a sword" over the "sword" of another
@@ -258,23 +303,10 @@ def covering_search(groups, text, acts=False):
     acts: the groups are named by what people do, so a word of one is said in any form too (_says_form), and of the
     groups that cover as much, those said whole win ("carrying a box" is not "boxing"). Things and places are not:
     a "park" is not "parking"."""
-    form = word_family if acts else word_stem
-    sequence, content = word_sequence(text), content_words(text)
-    stems, forms = {word_stem(word) for word in content}, {form(word) for word in content}
     covers, ranks = [], []
     for group in groups:
-        cover, whole = set(), set()
-        for phrase in group["words"]:
-            own = content_words(phrase)
-            own_stems, own_forms = {word_stem(word) for word in own}, {form(word) for word in own}
-            if not own:
-                continue
-            said = own_stems <= stems if len(own_stems) > 1 else bool(_spans(sequence, word_sequence(phrase)))
-            if said or acts and (own_forms <= forms if len(own_forms) > 1 else _says_form(sequence, phrase)):
-                new = {form(word) for word in content if word_stem(word) in own_stems or form(word) in own_forms}
-                cover |= new
-                whole |= new if said else set()
-        covers.append(frozenset(cover))
+        cover, whole = _covers(group["words"], text, acts)
+        covers.append(cover)
         ranks.append((len(cover), len(whole) if acts else 0))
     top = max(ranks, default=(0, 0))
     found = [(group, cover) for group, cover, rank in zip(groups, covers, ranks) if cover and rank == top]

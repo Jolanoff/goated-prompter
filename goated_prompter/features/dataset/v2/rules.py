@@ -5,7 +5,8 @@ A line may start with its kind, in any case, with or without a colon (the box ha
   NEVER:  what no image shows
   RANDOM: options of which each image shows one ("RANDOM: a beach | a forest", also split by commas, "/" or "or", and
           by "and" when nothing else splits them: "random between a hat and a scarf"). Code shares the options out
-          evenly over the set in a seeded order, so every image gets exactly one and nobody reads "random".
+          evenly over the set in a seeded order, so every image gets exactly one and nobody reads "random". With
+          "sometimes" in front ("RANDOM: sometimes a hat | a scarf") showing none of them is one more option.
 A set written directly (scenes/direct.py) gives each image only its own rules, as plain requirements: a live writer
 given the whole box copied its lines into the prompts. Their words also choose the image's Actions & Poses packs and
 groups (pack_tags.with_pack_words, scenes/actions.py rule_pools).
@@ -19,7 +20,9 @@ from ....options.dataset import RULE_KINDS
 _KIND = re.compile(rf"^\s*({'|'.join(map(re.escape, RULE_KINDS))})\b\s*:?\s*(?:between\b\s*)?", re.IGNORECASE)
 _SPLIT = re.compile(r"\s*(?:[|,;/]|\bor\b)\s*", re.IGNORECASE)
 _AND = re.compile(r"\s+and\s+", re.IGNORECASE)
+_SOMETIMES = re.compile(r"^sometimes\b[\s:,]*(?:between\b\s*)?", re.IGNORECASE)
 _EDGES = "()[] "
+NOTHING = ""  # the option of a "sometimes" line whose images show none of the others
 
 
 def box_lines(data):
@@ -29,7 +32,7 @@ def box_lines(data):
 
 def parse(lines):
     """[{"kind": "must" | "never" | "random", "text", "options"?}] of the box's lines, in order; options only for a
-    random line (one option alone is a must)."""
+    random line (one option alone is a must), with NOTHING among them when it says "sometimes"."""
     rules = []
     for line in lines or ():
         found = _KIND.match(str(line))
@@ -38,12 +41,15 @@ def parse(lines):
         if not text:
             continue
         if kind == "random":
+            text, sometimes = _SOMETIMES.subn("", text)
+            if not text:
+                continue
             options = [part.strip(_EDGES) for part in _SPLIT.split(text) if part.strip(_EDGES)]
             options = options if len(options) > 1 else [part.strip(_EDGES) for part in _AND.split(text) if part.strip(_EDGES)]
             unique = {}
             for option in options:  # each option once, so a repeated one never gets more images
                 unique.setdefault(option.casefold(), option)
-            options = list(unique.values())
+            options = [*unique.values(), *([NOTHING] if sometimes else [])]
             rules.append({"kind": "random", "text": text, "options": options} if len(options) > 1
                          else {"kind": "must", "text": text})
         else:
@@ -69,7 +75,7 @@ def per_image(lines, total, seed=0):
                 rng.shuffle(block)
                 cards += block
             for number, option in zip(dealt, cards):
-                dealt[number]["must"].append(option)
+                dealt[number]["must"] += [option] if option != NOTHING else []
         else:
             for number in dealt:
                 dealt[number][rule["kind"]].append(rule["text"])
@@ -81,4 +87,4 @@ def rule_words(lines):
     request and each option on its own, so an option can bring a pack the request's words do not."""
     rules = parse(lines)
     return (" ".join(rule["text"] for rule in rules if rule["kind"] == "must"),
-            [option for rule in rules if rule["kind"] == "random" for option in rule["options"]])
+            [option for rule in rules if rule["kind"] == "random" for option in rule["options"] if option != NOTHING])

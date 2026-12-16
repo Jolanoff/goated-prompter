@@ -50,6 +50,23 @@ def deal_spread(groups, total, rng, locked=False):
     return {number: dealt[1] for number in dealt} if locked else dealt
 
 
+def deal_shares(groups, total, rng, locked=False):
+    """{slot: entry}: the set divided evenly over the packs the user chose (tagged, or selected in the library), however
+    many groups each has: 10 images of 3 packs are 3 of each and one more of a random one. Each pack spreads its share
+    over its own groups in a random order (deal_spread), so an entry comes twice only when its pack has no other left.
+    Groups of one pack, or not all chosen by the user, are dealt as deal_spread deals them."""
+    packs = list(dict.fromkeys(group.get("pack") for group in groups if group["entries"]))
+    if len(packs) < 2 or not all(group.get("selected") for group in groups):
+        return deal_spread(groups, total, rng, locked)
+    rng.shuffle(packs)
+    dealt = {}
+    for turn, pack in enumerate(packs):
+        own, numbers = [group for group in groups if group.get("pack") == pack], range(turn + 1, total + 1, len(packs))
+        rng.shuffle(own)
+        dealt.update(zip(numbers, deal_spread(own, len(numbers), rng).values()))
+    return {number: dealt[1] if locked else dealt[number] for number in sorted(dealt)}
+
+
 def deal_composed(groups, fixed, total, rng):
     """{slot: entry} like deal_spread, for entries made of parts (retrieval.entry_parts): each dealt entry has every
     facet in fixed, and its part of that facet is replaced by one of fixed's parts for it, dealt on its own, so what is

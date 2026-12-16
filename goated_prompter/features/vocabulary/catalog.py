@@ -35,6 +35,9 @@ their id is "data/<folder>/<file name without .json>" and their source is "impor
 import_pack() checks an uploaded pack and saves it there, in the folder of its category; save_pack() saves
 one of them as edited in the app (pack_file() reads it), never a built-in pack.
 
+A Dataset request tags a pack with "[Pack name]" and one of its groups with "[Pack name: group name]"; the selection
+keeps what was tagged apart from the packs picked by hand (part_id, with_parts).
+
 The user selects packs by hand; vocabulary_prompt() turns the selected ones into the scene writer's vocabulary
 section, grouped by category with that category's Core instruction. Only a set written straight from what it is dealt
 also has its Actions & Poses packs chosen by their words (dataset/v2/pack_tags.py with_pack_words).
@@ -391,11 +394,33 @@ def save_pack(ident, data, root=None, user_root=None):
     return _write_pack(path, data, match["folder"])
 
 
+# A selection names a pack by its id; one tagged in the request as "<pack id>#", one group of it as "<pack id>#<group>".
+PART = "#"
+
+
+def part_id(pack, group=None):
+    """The id a tag in the request selects: one group of a pack, or without a group all of it."""
+    return f'{pack["id"]}{PART}{group["name"] if group else ""}'
+
+
+def with_parts(catalog, ids):
+    """The catalog with a pack of its own for everything tagged among the ids (part_id): the whole pack, or the group
+    with its entries alone under both names, with the pack's name as its "part". Everything that reads a selected pack
+    reads these the same way, and what was tagged is told from what was picked by hand or by words. Unchanged when
+    nothing is tagged."""
+    wanted = set(ids or ()) - {pack["id"] for pack in catalog["packs"]}
+    own = lambda pack: {**{key: value for key, value in pack.items() if key != "always"}, "part": pack["name"]}
+    parts = [{**own(pack), "id": part_id(pack, group), **({"name": f'{pack["name"]}: {group["name"]}', "groups": [group],
+                                                           "entries": group["entries"]} if group else {})}
+             for pack in catalog["packs"] for group in (None, *(pack.get("groups") or ())) if part_id(pack, group) in wanted]
+    return {**catalog, "packs": [*catalog["packs"], *parts]} if parts else catalog
+
+
 def catalog_for(selection, root=None, user_root=None):
     """The catalog a run needs: the built-in packs when it selects no pack (they hold the always-on catalogs; the
-    user's own folder is not read), else everything."""
+    user's own folder is not read), else everything, with what the request tags (with_parts)."""
     packs = selection.get("packs") if isinstance(selection, dict) else selection
-    return load_catalog(root, False if not packs else user_root)
+    return with_parts(load_catalog(root, False if not packs else user_root), packs)
 
 
 def always_on(catalog, category):
@@ -435,7 +460,8 @@ def selected_vocabulary(catalog, selection):
     groups = []
     for category in catalog["categories"]:
         packs = [{"name": pack["name"], "description": pack.get("description", ""), "entries": list(pack["entries"]),
-                  **({"people": dict(pack["people"])} if pack.get("people") else {})}
+                  **({"people": dict(pack["people"])} if pack.get("people") else {}),
+                  **({"part": pack["part"]} if pack.get("part") else {})}
                  for pack in catalog["packs"]
                  if pack["category"] == category["id"] and pack["id"] in chosen]
         if packs:

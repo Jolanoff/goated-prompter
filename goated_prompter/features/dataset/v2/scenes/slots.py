@@ -15,14 +15,15 @@ from .checks import _words
 
 
 def slot_sources(groups):
-    """{slot_key(name): [entries]}: every selected pack by its name and every selected category by its name. An entry
+    """{slot_key(name): [entries]}: every selected pack by its name (a tagged group by its pack's) and every selected
+    category by its name. An entry
     that holds a slot itself never counts as one a slot can take (a slot reaches one level deep)."""
     sources = {}
     for group in groups:
         for pack in group["packs"]:
             entries = [entry for entry in pack["entries"] if not has_slot(entry)]
             sources.setdefault(slot_key(group["category"]), []).extend(entries)
-            sources.setdefault(slot_key(pack["name"]), []).extend(entries)
+            sources.setdefault(slot_key(pack.get("part") or pack["name"]), []).extend(entries)
     return {name: list(dict.fromkeys(entries)) for name, entries in sources.items()}
 
 

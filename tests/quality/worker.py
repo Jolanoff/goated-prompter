@@ -183,7 +183,13 @@ def _dataset_case(case, seed, config, profile, log):
               "source_mode": "guided" if case.get("inputs") else "random", "inputs": case.get("inputs", ""),
               "seed": seed, "seed_mode": "fixed"}
     data = validate_dataset_draft({**default_dataset_draft(), **fields}, generation=True)
-    try:  # like the app's routes: a set written directly takes the Actions & Poses packs whose words it says
+    try:  # like the app's routes: what the request tags joins its vocabulary
+        from goated_prompter.features.dataset.v2.pack_tags import with_pack_tags
+    except ImportError:  # an older code copy has no tags
+        pass
+    else:
+        data = with_pack_tags(data)
+    try:  # and a set written directly takes the Actions & Poses packs whose words it says
         from goated_prompter.features.dataset.v2.pack_tags import with_pack_words
     except ImportError:  # an older code copy has no pack words
         pass

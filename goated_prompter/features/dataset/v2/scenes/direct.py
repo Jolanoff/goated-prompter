@@ -126,9 +126,10 @@ ACT_RULES = """WHAT HAPPENS
 # the act: an entry's placements copied into the prompt drew people side by side (module docstring). Asked for "the
 # shortest phrase that says who does what to whom" instead of "up to its first comma", a live set was asked again in
 # 5 images of 10 instead of 1, and one opening lost its rider.
-ENTRY_WORDS = {"sfw": "one person by their \"call\", the request's own verb and words for the act, the other person by "
+# A tagged act (pack_tags.py) is said so in every set: the request has no words for it.
+ENTRY_WORDS = {"request": "one person by their \"call\", the request's own verb and words for the act, the other person by "
                       "theirs, and the position by its name",
-               "adult": "the entry's own act as it says it, its words up to its first comma (the words that say the act "
+               "entry": "the entry's own act as it says it, its words up to its first comma (the words that say the act "
                         "when they come after it), each letter replaced by that person's \"call\" (\"A carrying B\" "
                         "becomes \"the tall man carrying the bearded man\"); when the entry says no act, or there is no "
                         "entry, one person by their \"call\", the request's own verb and words for the act (or the rules' "
@@ -270,7 +271,7 @@ def direct_scenes(brief, plan, groups, total, catalog=None):
                  "note": " ".join(dict.fromkeys(notes[entry] for entry in used if entry in notes)),
                  "place": dealt("places"), "setting": plan.get("setting") if dealt("places") else "",
                  "arrangement": plan.get("arrangement"), "camera": dealt("cameras"), "looks": looks,
-                 "details": plan.get("details"), "needed": dealt("needed"), "suggested": dealt("hands")}
+                 "tagged": bool(plan.get("tagged") and used), "details": plan.get("details"), "needed": dealt("needed"), "suggested": dealt("hands")}
         own = (plan.get("rules") or {}).get(number) or {}  # the rules box's rules for this image (rules.py)
         image.update(rules=own.get("must"), never=own.get("never"))
         image["ages"] = {label: ADULT_AGES[(number + index + offset) % len(ADULT_AGES)]
@@ -508,7 +509,10 @@ def usable_lines(raw, brief, scenes):
 def act_lines(session, brief, scenes, family, *, checkpoint=lambda: None, progress=print):
     """The scenes with what happens in each image as one line: "act" among what the writer reads, by the people's ids, and
     the scene's "actions" by their labels. One call for the set; an image whose line is missing or unusable keeps its
-    entry, and so do all of them when the call fails."""
+    entry, and so do all of them when the call fails. Not asked for tagged acts: a line says the act in the request's own
+    verb, and the request has none for what it only tags."""
+    if any(scene["direct"].get("tagged") for scene in scenes):
+        return scenes
     progress("Deciding what happens in each image...")
     checkpoint()
     recovery = GenerationRecovery("dataset_v2:acts", progress=progress)
@@ -567,7 +571,7 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
                                   and not scene["direct"].get("act") else {})}
     letters, texts = asked_letters(brief, scene), written_texts(brief).values()
     known, called, noted = ids(brief), calls(brief, image.get("looks") or {}), notes_on_people(brief)
-    ages = image.pop("ages", {})
+    ages, tagged = image.pop("ages", {}), image.pop("tagged", False)
     image = _with_ids(image, known)
     if image.get("act"):
         image["act"] = named_line(image["act"], {known[label]: name for label, name in called.items()})
@@ -587,7 +591,7 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
         examples_section(settings["target"], seed),  # before every rule: with them last, their mild words softened acts
         DIRECT_RULES.format(happens=(ACT_RULES if image.get("act") else ENTRY_RULES).format(
             opening=MEDIUM_OPENING if described else "",
-            words=ENTRY_WORDS["adult" if brief["path"] == "nsfw_character" else "sfw"])),
+            words=ENTRY_WORDS["entry" if tagged or brief["path"] == "nsfw_character" else "request"])),
         ADULT_RULE if brief["path"] == "nsfw_character" else SFW_RULE,
         creativity_adapter(settings["creativity"] or "Balanced"), director_emphasis(brief),
         resolve_target_length(canonical_target(settings["target"]), settings["length"]),

@@ -92,6 +92,7 @@ from ....vocabulary.embeddings import embeddings_for
 from ..understanding import validate_brief
 
 from .checks import _summary, avoid_patterns, retire_fields, scene_errors
+from .actions import left_out
 from .direct import act_lines, direct_applies, direct_scenes, unused_packs
 from .entries import _shuffled, cast_size, fit_cast, requested_entries
 from .policies import plan_vocabulary
@@ -134,7 +135,8 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
         offered, direct = groups, direct_applies(brief, guided)
         plan, groups, _ = plan_vocabulary(brief, catalog, selection, groups, embeddings, rng, guided)
         note = unused_packs(any(pack["category"] == ACTIONS_CATEGORY for pack in selection_record(catalog, selection)["packs"]),
-                            offered, plan, cast_size(brief))
+                            offered, plan, cast_size(brief)) or left_out(
+                                catalog, selection["packs"], plan.get("dealt"), cast_size(brief))
         if note:
             progress(note)
         # A direct set's scenes are what was dealt (direct.py). Otherwise two or more people with no Actions & Poses

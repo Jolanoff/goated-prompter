@@ -255,10 +255,35 @@ catalog. Vocabulary is used only when scenes are invented (source `random`); wit
 ### Pack tags
 
 Pack tags (`v2/pack_tags.py`): a pack can also be tagged in the request as `[Pack name]` (or its file name, compared
-like a slot). The request field suggests packs while a tag is typed. Understanding and Confirm read the draft with
-every tagged pack added to `vocabulary_packs` and the request with each tag replaced by its category's `tag_words`
-(`vocabulary/core/category_definitions.json`, such as "a place"), since each image is dealt its own entry from the
-pack. A tag that names no pack stops the run with a message.
+like a slot), and one group of it as `[Pack name: group name]`. While a tag is typed, a list opens under the request
+(`TagPicker.jsx`, its content from `packTags.js`): the user's own or the built-in packs by category, or the best matches
+of both for what is typed, with the open pack's groups beside them. The request keeps the focus and the keys. Under the
+field, every tag says what it gets (`tagShares`): the number of images for poses and places, which packs share evenly, or
+that it may be left out because its acts are made for another number of people than the other tags'.
+
+- What is tagged is all its category deals: the library's packs of that category, the always-on ones and the request's
+  other words choose nothing there. Tags are kept in `vocabulary_packs` as `<pack id>#` or `<pack id>#<group>`, and
+  `catalog.with_parts` gives the run a pack for each.
+- The images are divided evenly over the packs the user chose, tagged or selected, the rest going to random ones
+  (`selection.deal_shares`); each pack spreads its share over its own groups. Actions & Poses entries still have to fit
+  the set's one cast, so packs made for different numbers of people do not all take part.
+- Understanding and Confirm read the request with each tag replaced by its category's `tag_words`
+  (`vocabulary/core/category_definitions.json`, such as "a place"). Tagged acts differ from image to image, so the
+  request says nothing of them (`understanding.ACT_TAGGED`; an act the user writes beside a tag is kept, with who it is
+  done to): each prompt says its own entry's act, no act lines are asked for, and each place is paired with the act and its group's name. A request that names
+  nobody gets the number of people the acts are made for.
+- A request of tags alone is told in the packs' own words instead: the number of people its acts are made for, each name
+  and the first sentence of the pack's description (its first entries without one), without the entries' letters. The
+  rest of a description is notes for the writer, sent with the entries.
+- A tag that names no pack or group stops the run with a message.
+
+### Pack search
+
+The Vocabulary tab, the Vocabulary Library and the request's suggestions share one ranked search
+(`frontend/src/features/vocabulary/packSearch.js`). Each word of the query gives a pack 2 points for its own name and tags, 1
+for its groups' and half for its description, category and entries; the points add up, and a word few packs say counts for
+more. A word is found in any form, while it is typed, inside a longer word, written apart or as one, and, when nothing says
+it, with a typing mistake. Packs that answer much less than the best one does are left out.
 
 ## Triggers
 
@@ -485,7 +510,9 @@ the picture, only what can be seen.
 
 What happens in an image comes only from the request and the user's packs. A pack's own `"words"` choose it
 (`pack_tags.with_pack_words`, at Understanding and at Confirm): of the selected Actions & Poses packs, or of all of them
-when none is selected, the packs whose words the request says covering the most of its words, several on a tie. Words for
+when none is selected, the packs the request scores highest for, several on a tie (`retrieval.best_packs`): each of its
+words gives 2 points when the pack's own words say it and 1 when its groups' do. With none selected, a pack needs one of
+its own words said: groups' words are everyday ones ("posing") that would bring in a pack nobody asked for. Words for
 acts count in every regular form (`retrieval.covering_search` with `acts`, `word_family`: a pack's `celebration` is said by
 "celebrating" and "celebrate"), in the rules box's lines too; one said as it is written wins over another form. Words for
 places and things are said as written, a plural aside (a "park" is not `parking`). Irregular forms ("rode") need their own
@@ -497,7 +524,7 @@ said, the request's words decide as in every other set, and a selected pack none
 note that asks for the act's words in the pack.
 
 The rules box (`v2/rules.py`) gives each image only its own rules: a line may start with `MUST:` (every image; also a line
-without a kind), `NEVER:` (no image) or `RANDOM:` (options split by `|`, commas, `/`, "or", or "and", shared out evenly
+without a kind), `NEVER:` (no image) or `RANDOM:` (options split by `|`, commas, `/`, "or", or "and", with "sometimes" in front also none of them, shared out evenly
 over the set in a seeded order, so each image gets one). The writer and the per-set act lines read an image's `rules`
 and `never`, never the whole box (a live writer copied its lines into prompts), and Understanding reads the box without
 its random lines. The rules' words also choose: each random option may bring its own pack (`with_pack_words`), an

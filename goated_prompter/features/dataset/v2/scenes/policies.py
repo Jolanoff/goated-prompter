@@ -18,15 +18,16 @@ known characters' frames, then every other policy in registry order. Every rando
 so a seed gives the same images. No model call.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Callable
 
 from ....vocabulary.catalog import always_on
 from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
 from ..rules import per_image
-from ....vocabulary.selection import deal_spread, pair
+from ....vocabulary.selection import deal_shares, deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
-from .actions import (act_plans, action_plan, deal_actions, deal_assignments, pack_cover, position_act, rule_pools,
+from .actions import (act_plans, action_plan, deal_actions, deal_assignments, entry_names, pack_cover, position_act, rule_pools,
                       suited_to_place,
                       with_roles)
 from .camera import CAMERA, camera_frames, deal_cameras
@@ -37,7 +38,7 @@ from .entries import (_entry_key, _only, deal_by_pools, deal_frames, deal_hands,
                        entry_cap, kept_things, named_things, offered, requested_words, required_frame, ruled_pools,
                        said_of, without_never)
 from .looks import SUBJECTS, deal_looks, look_words, requested_details
-from .places import SPACES, arrangement, place_plan, safe_places
+from .places import SPACES, arrangement, deal_by_act, place_plan, safe_places
 from .props import OBJECTS
 from .request import deals_frames
 from .settings import ACTIONS_CATEGORY, EFFECTS, EXPRESSIONS, LIGHTING, MOOD
@@ -95,7 +96,10 @@ def _find_actions(run, rows):
     direct = run["direct"]
     covered = pack_cover(run["catalog"], run["selection"]["packs"], run["brief"]["input"]["request"]) if direct else None
     position = position_act(run["brief"], found, covered)  # one act split in two: what they do and how
-    run["plans"] = None if position else act_plans(run["brief"], found, run["embeddings"])
+    # Tagged in the request: one entry for the whole cast, whose own words say the act (direct.py).
+    picked = run["plan"]["tagged"] = any(group.get("picked") for group in found)
+    run["tags"] = {group["pack"] for group in found if group.get("picked")}
+    run["plans"] = None if position or picked else act_plans(run["brief"], found, run["embeddings"])
     brief = {**run["brief"], "acts": [position]} if position else run["brief"]
     poses = action_plan(brief, found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
         group for _, plan in run["plans"] for group in plan]
@@ -114,7 +118,9 @@ def _deal_actions(run, poses):
                                                   run["plan"]["rules"], run["eligible"]), deal_actions, run["rng"], held)
                     if poses and ruled else deal_actions(poses, total, run["rng"], held) if poses else {})
     run["plan"].update({"entries": {_entry_key(entry): entry for entry in entries} or None,
-                        "cap": total if held else entry_cap(entries, total), "used": {},
+                        # A small pack's even share may deal an entry more often than the whole pool would.
+                        "cap": total if held else max([entry_cap(entries, total) or 0, *Counter(run["dealt"].values()).values()]),
+                        "used": {},
                         "dealt": {} if run["assigned"] is not None else run["dealt"]})
     if run["assigned"] is not None:
         _settle_acts(run)
@@ -141,11 +147,19 @@ def _deal_places(run, places):
              if run["direct"] and not held else None)
     if not places and not ruled:
         return False
-    plan["places"] = (deal_by_pools(ruled, deal_spread, run["rng"]) if ruled
-                      else deal_spread(places, run["total"], run["rng"], locked=held))
-    if run["dealt"] and not held and not ruled:  # each dealt pose gets the dealt place that suits it best
-        plan["places"] = pair(plan["places"], run["dealt"],
-                              lambda pose, entries: fit_scores(pose, entries, run["embeddings"]))
+    chosen = any(group.get("picked") for group in places)  # the request tags its places too: every one of them is used
+    # An entry may not name its act ("crouching beneath a low opening"): for a tagged one its group does.
+    names = entry_names(run["catalog"]) if plan.get("tagged") else {}
+    said = lambda pose: f"{names[pose]}: {pose}" if pose in names else pose
+    if len(run.get("tags") or ()) > 1 and run["dealt"] and not (held or ruled or chosen):
+        plan["places"] = deal_by_act(places, {number: said(entry) for number, entry in run["dealt"].items()},
+                                     run["rng"], run["embeddings"])
+    else:
+        plan["places"] = (deal_by_pools(ruled, deal_shares, run["rng"]) if ruled
+                          else deal_shares(places, run["total"], run["rng"], locked=held))
+        if run["dealt"] and not held and not ruled:  # each dealt pose gets the dealt place that suits it best
+            plan["places"] = pair(plan["places"], run["dealt"],
+                                  lambda pose, entries: fit_scores(said(pose), entries, run["embeddings"]))
     if run["assigned"] is not None:  # an entry its image's place does not suit is dropped there, never its act
         run["assigned"] = suited_to_place(run["assigned"], plan["places"],
                                           [entry for group in places for entry in group["entries"]], run["embeddings"])

@@ -34,6 +34,17 @@ class RulesBox(unittest.TestCase):
         self.assertNotEqual([own["must"][1] for own in rules.per_image(lines, 7, seed=4).values()],
                             [own["must"][1] for own in dealt.values()], "another seed, another order")
 
+    def test_a_sometimes_line_leaves_its_share_of_the_images_without_any_option(self):
+        for line, options in (("RANDOM: sometimes a hat | a scarf", ["a hat", "a scarf"]), ("random sometimes a hat", ["a hat"]),
+                              ("RANDOM: sometimes between a hat and a scarf", ["a hat", "a scarf"])):
+            with self.subTest(line=line):
+                dealt = [rule["must"] for rule in rules.per_image([line, "MUST: rain"], 12, 5).values()]
+                shown = Counter(text for must in dealt for text in must if text != "rain")
+                self.assertEqual(shown, Counter(dict.fromkeys(options, 12 // (len(options) + 1))))
+                self.assertEqual(sum(must == ["rain"] for must in dealt), 12 // (len(options) + 1))
+                self.assertEqual(rules.rule_words([line])[1], options, "nothing chooses no pack")
+        self.assertEqual(rules.parse(["RANDOM: sometimes"]), [])
+
     def test_a_rule_that_names_a_group_deals_its_image_one_of_it(self):
         # A live set kept its dealt ballroom over an image's rule "on a beach".
         groups = [{"name": "beach", "words": ["beach"], "entries": ["black sand beach", "white beach"]},

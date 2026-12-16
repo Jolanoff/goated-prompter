@@ -812,10 +812,39 @@ def receiver(label, items, characters):
     return found[0] if len(found) == 1 and len(characters) > 1 else ""
 
 
+# A draft whose request tags its acts (pack_tags.py) holds what the tagged packs are about here, in words; its request is
+# the same words when it is tags and nothing else.
+ACT_TAGGED = "_act_tagged"
+
+
+def _tagged_cast(items, sizes, told):
+    """The answer's characters for tagged acts. told: the packs say who they are, not the user. An answer then adds up
+    the people of every pack (three packs of two gave a live set six), or finds none: the first of them, as many as the
+    acts are made for."""
+    if not told or not sizes or sum(item["count"] for item in items) in sizes:
+        return items
+    cast, left = [], sizes[0]
+    for item in items or [{"label": "person", "kind": "human", "custom": "", "gender": "", "pronoun": "", "count": 1}]:
+        if left:
+            cast.append({**item, "count": min(item["count"], left)})
+            left -= cast[-1]["count"]
+    return [*cast[:-1], {**cast[-1], "count": cast[-1]["count"] + left}]
+
+
 def apply_rules(value, data, sizes=(), direct=False):
     """The brief from a checked answer. sizes: the casts the run's selected Actions & Poses packs place (fit_group);
-    direct: a set written directly, whose answer says done_to (instruction)."""
-    nsfw = data.get("nsfw") is True
+    direct: a set written directly, whose answer says done_to (instruction). Tagged acts differ from image to image
+    (ACT_TAGGED) and the request says nothing of them, so an act it says is the user's own, with who it is done to. Of a
+    request that is only what the tagged packs are about, the brief keeps no act, no things, no place and nothing fixed:
+    they are a list of what some of the images show. Its place ideas stay."""
+    nsfw, tagged = data.get("nsfw") is True, data.get(ACT_TAGGED)
+    if tagged:
+        value = {**value, "characters": _tagged_cast(value["characters"], sizes, data["subject"].endswith(tagged))}
+        if data["subject"] == tagged:
+            open_parts = {"action", "objects", "place"}
+            value = {**value, "acts": [], DONE_TO: "", "fixed": "",
+                     "kept": {part: words for part, words in value["kept"].items() if part not in open_parts},
+                     "locked": [part for part in value.get("locked") or () if part not in open_parts]}
     items = fit_group(value["characters"], sizes, data)
     characters = expand_characters(items, data_triggers(data), data)
     path = "non_character" if not characters else "nsfw_character" if nsfw else "sfw_character"
@@ -986,8 +1015,9 @@ def understand(config, request, data, *, sizes=(), direct=False, checkpoint=lamb
         effective, profile = resolve_director_config(config, request)
         family = effective_model_family(request, profile, effective)
         progress("Understanding your request...")
-        errors = []
-        with create_backend(effective).generation_session() as session:
+
+        def answer(session, data):
+            errors = []
             for _ in (1, 2):
                 checkpoint()
                 prompt = instruction(data, family, errors, direct)
@@ -999,10 +1029,22 @@ def understand(config, request, data, *, sizes=(), direct=False, checkpoint=lamb
                 except ValueError as error:  # json.JSONDecodeError is a ValueError (also a reply cut off by the token limit)
                     errors = [f"Return one valid JSON object, complete and compact ({error})."]
                 if not errors:
-                    break
-            else:
-                raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
-        brief = validate_brief(apply_rules(value, data, sizes, direct))
+                    return value
+            raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
+
+        read = data
+        with create_backend(effective).generation_session() as session:
+            value = answer(session, data)
+            told = data.get(ACT_TAGGED)
+            if told and not value["characters"] and not data["subject"].endswith(told):
+                # The request names nobody beside its tags ("at night"): the packs say who its acts are for.
+                # They say only that, and where it can be when the request names no place: the rest is what it asked itself.
+                read = {**data, "subject": f'{data["subject"]}. {told}'}
+                packs = answer(session, read)
+                ideas = [] if value["kept"].get("place") else packs["places"]["ideas"]
+                value = {**value, "characters": packs["characters"],
+                         "places": {**value["places"], **({"ideas": ideas} if ideas else {})}}
+        brief = validate_brief({**apply_rules(value, read, sizes, direct), "input": copied_input(data)})
     except Exception:
         recovery.finish("failed")
         raise

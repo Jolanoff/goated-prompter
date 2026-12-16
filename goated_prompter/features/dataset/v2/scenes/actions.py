@@ -35,7 +35,7 @@ What the act is done with: the things the request names inside its own action wo
 also says, "with rackets") are part of the act. An entry stays only when it, or its group's words, says each of them
 in any form; an entry with other gear or none would change the act.
 
-deal_actions spreads the set over the groups (selection.deal_spread), so the images get different kinds of
+deal_actions divides the set over the chosen packs and spreads it over their groups (selection.deal_shares), so the images get different kinds of
 interaction; a locked action is one entry for every image. Places and props are paired with the dealt entries
 afterwards (places.py, props.py), so each image is one coherent scene.
 
@@ -48,17 +48,20 @@ The cast's size is settled before this: a group the request gives no number for 
 (pack_sizes, used by understanding.fit_group), so a guessed count never makes the cast larger than the entries place.
 """
 
+from collections import Counter
 import re
 
-from ....vocabulary.catalog import catalog_for
+from ....vocabulary.catalog import MAX_PEOPLE, catalog_for, has_slot
 from ....vocabulary.retrieval import (content_words, covering_search, fit_scores, for_cast, match, pack_words,
                                      without_said, word_family, word_stem, zscores)
-from ....vocabulary.selection import deal_spread
+from ....vocabulary.selection import deal_shares
 from ..consistency import kept_words
 from ..understanding import is_human
 from .settings import ACTIONS_CATEGORY
+from .slots import fillable, slot_sources
 
 
+LEFT_OUT = "Not used: {names}. A set has one cast, and no entry there is made for {people}; the other tags share the images."
 _NAME = re.compile(r"^[^,.:]*:\s*")  # an entry's own name before its colon ("Slow dance: ")
 # Who it opens with: everyone ("A and B", "A, B and C", "A group") or one person ("A").
 _ROSTER = re.compile(r"^\s*(?:A group\b|[A-Z](?:(?:\s*,\s*|\s+and\s+)[A-Z])*\b)")
@@ -92,26 +95,52 @@ def distinct_roles(entry, group_words=()):
 
 def pack_sizes(packs, catalog=None):
     """The numbers of people the selected Actions & Poses packs' entries are made for, sorted: the casts those packs
-    can place. () when no such pack is selected, or when one of their entries gives no count (it fits any cast, so the
+    can place. Of packs tagged in the request, which are all to be used, only the numbers the most of them have entries
+    for, the one with the most entries first, without the entries that hold a slot nothing selected fills. () when no such pack is selected, or when one of their entries gives no count (it fits any cast, so the
     packs set no size). Only entries for humans count: a group with kinds also places other characters.
     Understanding sizes a group whose number the request leaves open with them (understanding.fit_group).
     catalog: default read from disk now, only when packs are selected."""
     if not packs:
         return ()
     catalog = catalog if catalog is not None else catalog_for(packs)
-    sizes = set()
+    sources = None  # what can fill a slot, read when an entry holds one
+    sizes, shared, tagged = Counter(), Counter(), False
     for pack in catalog["packs"]:
         if pack["category"] != ACTIONS_CATEGORY or pack["id"] not in packs:
             continue
+        tagged = tagged or bool(pack.get("part"))
+        own, anyone = Counter(), False  # anyone: it has an entry for any number of people
         others = {entry for group in pack.get("groups") or () if group.get("kinds") for entry in group["entries"]}
         people = pack.get("people") or {}
         for entry in pack["entries"]:
             if entry in others:
                 continue
+            if pack.get("part") and has_slot(entry):
+                sources = sources if sources is not None else slot_sources(
+                    [{"category": other["category"], "packs": [other]} for other in catalog["packs"] if other["id"] in packs])
+                if not fillable(entry, sources):
+                    continue
             if entry not in people:
-                return ()
-            sizes.add(people[entry])
+                anyone = True
+                continue
+            own[people[entry]] += 1
+        if anyone and not tagged:
+            return ()
+        sizes.update(own)
+        shared.update(range(1, MAX_PEOPLE + 1) if anyone else own.keys())
+    if tagged and sizes:
+        return tuple(sorted((size for size in sizes if shared[size] == max(shared.values())), key=lambda size: (-sizes[size], size)))
     return tuple(sorted(sizes))
+
+
+def left_out(catalog, packs, dealt, people):
+    """The note for tagged Actions & Poses packs with no entry for the set's number of people, when the images were dealt
+    entries of others; "" when there is none."""
+    tagged = [pack for pack in catalog["packs"] if pack.get("part") and pack["id"] in packs and pack["category"] == ACTIONS_CATEGORY]
+    missing = [pack["name"] for pack in tagged
+               if all((pack.get("people") or {}).get(entry, people) != people for entry in pack["entries"])]
+    return LEFT_OUT.format(names=", ".join(missing), people=f"{people} people" if people != 1 else "one person") \
+        if dealt and 0 < len(missing) < len(tagged) else ""
 
 
 def pack_cover(catalog, packs, text):
@@ -246,6 +275,9 @@ def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
     said_act: when Understanding kept no words for the action, the request's own words for its act speak for them
     (_act_words), so a set written directly is never dealt a whole pack of unrelated acts (a live guide showing a map,
     its act kept only inside the subject's words, got crates and a tablecloth)."""
+    if any(group.get("picked") for group in groups):  # tagged in the request: none of its words leaves one out
+        pool = _eligible(brief, groups)
+        return _with_things(pool, brief) or pool
     if len(brief.get("acts") or []) > 1:
         return []
     pool = _eligible(brief, groups)
@@ -261,10 +293,11 @@ def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
 
 
 def deal_actions(groups, total, rng, locked=False):
-    """{slot: entry}: the set spread over the groups in a seeded order; one entry for every image when locked."""
+    """{slot: entry}: the set divided over the chosen packs and spread over their groups (deal_shares) in a seeded order;
+    one entry for every image when locked."""
     order = list(groups)
     rng.shuffle(order)
-    return deal_spread(order, total, rng, locked)
+    return deal_shares(order, total, rng, locked)
 
 
 def several_acts(brief):
