@@ -3,6 +3,8 @@
 from ...backends.factory import create_backend
 from ...backends.base import GoatedPrompterError
 from ...director_profiles import resolve_director_config
+from ..vocabulary.catalog import catalog_for, record, validate_selection
+from .v2.pack_tags import cast_sizes, selection_of
 from .v2.prompts import write_prompts
 from .v2.scenes import write_scenes
 from .v2.understanding import understand
@@ -10,9 +12,14 @@ from .v2.understanding import understand
 
 def run_dataset_understanding(state, job, request, config, workflow):
     # Rebuild (issue 106): the tab's Understand button runs only the new Understanding.
-    brief = understand(config, request, workflow["input"], checkpoint=job.checkpoint, progress=job.set_progress)
-    job.commit(lambda: {"ok": True, "kind": "dataset_understanding",
-                        **state.dataset_intents.register(workflow["input"], brief)}, finish=True)
+    data = workflow["input"]
+    brief = understand(config, request, data, sizes=cast_sizes(data), checkpoint=job.checkpoint, progress=job.set_progress)
+    # The packs this run would use, for the review: the picked, the tagged and the ones the request's words found.
+    selection = {"packs": []} if data.get("source_mode") == "guided" else selection_of(data)
+    catalog = catalog_for(selection)
+    vocabulary = record(catalog, validate_selection(catalog, selection))
+    job.commit(lambda: {"ok": True, "kind": "dataset_understanding", "vocabulary": vocabulary,
+                        **state.dataset_intents.register(data, brief)}, finish=True)
 
 
 def no_scenes(result):

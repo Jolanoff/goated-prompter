@@ -179,16 +179,23 @@ def _dataset_case(case, seed, config, profile, log):
               "trigger_type": case.get("type", "Character"), "vocabulary_packs": case.get("vocabulary_packs", []),
               "source_mode": "guided" if case.get("inputs") else "random", "inputs": case.get("inputs", ""),
               "seed": seed, "seed_mode": "fixed"}
-    data = validate_dataset_draft({**default_dataset_draft(), **fields}, generation=True)
+    data, sizes = validate_dataset_draft({**default_dataset_draft(), **fields}, generation=True), {}
+    try:  # like the app's routes: the packs the request tags or its words find
+        from goated_prompter.features.dataset.v2.pack_tags import cast_sizes, request_packs, selection_of
+    except ImportError:  # an older code copy uses the picked packs only
+        selection_of = lambda draft: draft["vocabulary_packs"]
+    else:
+        data = request_packs(data)
+        sizes = {"sizes": cast_sizes(data)}
     understanding = _request(profile, config, idea=data["subject"], mode="Custom", target_model=data["target"],
                              creativity=data["creativity"], style=data["style"], prompt_length=data["length"],
                              director_preset="general_director")
-    brief = confirm(understand(config, understanding, data, progress=log), data)
+    brief = confirm(understand(config, understanding, data, progress=log, **sizes), data)
     director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
                         capture=brief["settings"].get("capture") or "Auto", prompt_length=brief["settings"]["length"],
                         director_preset=brief["settings"]["director"])
-    packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
+    packs = [] if data["source_mode"] == "guided" else selection_of(data)
     vocabulary = validate_selection(catalog_for(packs), packs)
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
     prompts = write_prompts(config, director, brief, result["scenes"], progress=log)

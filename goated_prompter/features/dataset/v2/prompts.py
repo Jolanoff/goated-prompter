@@ -28,6 +28,7 @@ from ....options.targets import canonical_target
 from ....output_repetition import anima_tag_key
 from ....prompt_library import pick_references
 from ....workflow_output import ideogram_json
+from .rules import brief_options, set_lines
 from .triggers import brief_triggers, owner, placed, run_style, trigger_text
 
 SCENE_ORDER = ("subjects", "position", "actions", "space", "camera", "extras")
@@ -149,7 +150,8 @@ def _requirements(brief, scene):
     name = lambda text: name_people(text, brief, scene)
     return ("CONFIRMED DATASET REQUIREMENTS (the scene was written from these: where the scene contradicts them, "
             "they win)\n") + json.dumps({
-        "rules": [name(rule) for rule in brief["input"]["rules"]],
+        "rules": [name(rule) for rule in [*set_lines(brief["input"]["rules"]),
+                                          *brief_options(brief).get(scene.get("slot"), [])]],
         "characters": [{**person, "label": name(person["label"])} for person in brief["characters"]],
         "people": brief["people"], "must": [name(item) for item in brief["must"]],
         "avoid": [name(item) for item in brief["avoid"]]}, ensure_ascii=False)

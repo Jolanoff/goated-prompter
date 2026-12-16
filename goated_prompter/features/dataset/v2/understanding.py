@@ -46,6 +46,9 @@ from ....backends.factory import create_backend
 from ....backends.recovery import GenerationRecovery
 from ....contracts import PromptInstruction, effective_model_family
 from ....director_profiles import resolve_director_config
+from ...vocabulary.retrieval import content_words
+from .pack_tags import ACT_TAGGED
+from .rules import box_lines, set_lines
 from .safety import ADULTS_ONLY, NO_ANIMALS, adult_content_request, adults_only_error, minor_reference
 from .triggers import all_text, brief_triggers, data_triggers, personal_numbers
 
@@ -107,17 +110,13 @@ avoid: what the user rules out, as short phrases. [] when none.
 Return only the JSON object."""
 
 
-def _rules(data):
-    return [line.strip() for line in str(data.get("constraints") or "").splitlines() if line.strip()]
-
-
 def _user_text(data):
-    return "\n".join([data["subject"], *_rules(data), *copied_input(data)["guided_inputs"]])
+    return "\n".join([data["subject"], *box_lines(data), *copied_input(data)["guided_inputs"]])
 
 
 def copied_input(data):
     return {"request": data["subject"].strip(), "triggers": [dict(trigger) for trigger in data_triggers(data)],
-            "rules": _rules(data),
+            "rules": box_lines(data),
             "amount": data.get("amount"), "nsfw": data.get("nsfw") is True,
             "source_mode": data.get("source_mode", "random"),
             "guided_inputs": [line.strip() for line in str(data.get("inputs") or "").splitlines() if line.strip()]
@@ -153,7 +152,8 @@ def instruction(data, family="qwen", errors=()):
                    "a request without people (a place, an object, a style) stays \"non_character\".")
     if errors:
         system += "\n\nYour previous answer broke these rules. Return the complete corrected JSON:\n- " + "\n- ".join(errors)
-    user = {"request": data["subject"].strip(), "rules": _rules(data)}
+    # The rules box's random lines vary per image (rules.py): read as one set, they would hold everywhere.
+    user = {"request": data["subject"].strip(), "rules": set_lines(box_lines(data))}
     if triggers := data_triggers(data):
         user["triggers"] = [{"number": number, "text": trigger["text"], "type": trigger["kind"]}
                             for number, trigger in enumerate(triggers, 1)]
@@ -334,10 +334,61 @@ def _beyond_triggers(items, data):
     return [item.strip() for item in items if " ".join(item.casefold().split()) not in said]
 
 
-def apply_rules(value, data):
-    nsfw = data.get("nsfw") is True
+# How a request gives a number of people, in digits or words ("4 readers", "four readers", "a pair of readers").
+NUMBER_WORDS = ("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                "seventeen eighteen nineteen twenty").split()
+GROUP_WORDS = {2: ("couple", "couples", "pair", "pairs", "duo", "both"), 3: ("trio",), 4: ("quartet",)}
+
+
+def _count_said(count, data):
+    """Whether what the user wrote gives this number of people, in digits or as a word."""
+    said = {str(count), *NUMBER_WORDS[count - 1:count], *GROUP_WORDS.get(count, ())}
+    return any(word in said for word in re.findall(r"[a-z0-9]+", _user_text(data).casefold()))
+
+
+def fit_group(items, sizes, data):
+    """The answer's characters with a guessed group resized to a cast the run's Actions & Poses packs are made for
+    (sizes: pack_tags.pack_sizes; () for none), since a pose is only offered to the number of people it is made for. A
+    group the request gives no number for is the model's guess. Only one guessed group is resized (with two, nothing
+    says which one to change), to the size nearest the guessed cast, the smaller on a tie, keeping everyone else; a cast
+    that already fits, a number the request gives, or no size that keeps the group stays as it is."""
+    total = sum(item["count"] for item in items)
+    guessed = [item for item in items if item["count"] > 1 and not _count_said(item["count"], data)]
+    if not sizes or total in sizes or len(guessed) != 1:
+        return items
+    group, rest = guessed[0], total - guessed[0]["count"]
+    fitting = [size for size in sizes if size > rest]
+    if not fitting:
+        return items
+    size = min(fitting, key=lambda size: (abs(size - total), size))
+    return [{**item, "count": size - rest} if item is group else item for item in items]
+
+
+def _tagged_cast(items, sizes):
+    """The people of a request whose tagged packs say who they are: as many as the acts are made for. An answer can add
+    up the people of every pack (three packs of two gave a live set six), or find none."""
+    if not sizes or sum(item["count"] for item in items) in sizes:
+        return items
+    cast, left = [], sizes[0]
+    for item in items or [{"label": "person", "custom": "", "gender": "", "pronoun": "", "count": 1}]:
+        if left:
+            cast.append({**item, "count": min(item["count"], left)})
+            left -= cast[-1]["count"]
+    return [*cast[:-1], {**cast[-1], "count": cast[-1]["count"] + left}]
+
+
+def apply_rules(value, data, sizes=()):
+    """The brief from a checked answer. sizes: the casts the run's Actions & Poses packs place (fit_group). Tagged acts
+    differ from image to image (ACT_TAGGED), so a request that is only what the tagged packs are about fixes nothing and
+    requires only what the rules box says: it is a list of what some of the images show."""
+    nsfw, told = data.get("nsfw") is True, data.get(ACT_TAGGED)
     path = ("non_character" if value["path"] == "non_character" else "nsfw_character" if nsfw else "sfw_character")
-    characters = expand_characters(value["characters"], data_triggers(data))
+    if told and str(data["subject"]).endswith(told):
+        ruled = set(content_words(" ".join(set_lines(box_lines(data)))))
+        value = {**value, "characters": _tagged_cast(value["characters"], sizes) if path != "non_character" else [],
+                 **({"fixed": "", "must": [item for item in value["must"] if set(content_words(item)) <= ruled]}
+                    if data["subject"] == told else {})}
+    characters = expand_characters(fit_group(value["characters"], sizes, data), data_triggers(data))
     summary = value["summary"].strip() or " ".join(str(data.get("subject") or "").split())
     brief = {"version": VERSION, "path": path, "summary": summary,
             "people": len(characters), "characters": characters,
@@ -422,8 +473,8 @@ def validate_content(brief, data=None):
             raise ValueError(NO_ANIMALS)
 
 
-def understand(config, request, data, *, checkpoint=lambda: None, progress=print):
-    """Run Understanding and return the brief."""
+def understand(config, request, data, *, sizes=(), checkpoint=lambda: None, progress=print):
+    """Run Understanding and return the brief. sizes: the casts the run's Actions & Poses packs place (fit_group)."""
     recovery = GenerationRecovery("dataset_v2:understanding", progress=progress)
     try:
         if not str(data.get("subject") or "").strip():
@@ -432,8 +483,9 @@ def understand(config, request, data, *, checkpoint=lambda: None, progress=print
         effective, profile = resolve_director_config(config, request)
         family = effective_model_family(request, profile, effective)
         progress("Understanding your request...")
-        errors = []
-        with create_backend(effective).generation_session() as session:
+
+        def answer(session, data):
+            errors = []
             for _ in (1, 2):
                 checkpoint()
                 prompt = instruction(data, family, errors)
@@ -445,10 +497,19 @@ def understand(config, request, data, *, checkpoint=lambda: None, progress=print
                 except ValueError as error:  # json.JSONDecodeError is a ValueError (also a reply cut off by the token limit)
                     errors = [f"Return one valid JSON object, complete and compact ({error})."]
                 if not errors:
-                    break
-            else:
-                raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
-        brief = validate_brief(apply_rules(value, data))
+                    return value
+            raise ValueError("The model returned an invalid answer twice: " + " ".join(errors))
+
+        read, told = data, data.get(ACT_TAGGED)
+        with create_backend(effective).generation_session() as session:
+            value = answer(session, data)
+            if told and not value["characters"] and data["subject"] != told:
+                # The request names nobody beside its tags ("at night"): the packs say who their acts are for. They say
+                # only that; the rest is what the request asked itself.
+                read = {**data, "subject": f'{data["subject"]}. {told}'}
+                packs = answer(session, read)
+                value = {**value, "path": packs["path"], "characters": packs["characters"]}
+        brief = validate_brief({**apply_rules(value, read, sizes), "input": copied_input(data)})
     except Exception:
         recovery.finish("failed")
         raise

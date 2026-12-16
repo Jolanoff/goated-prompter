@@ -1,10 +1,18 @@
-"""Dataset types, idea sources and seed modes."""
+"""Dataset types, idea sources, rule kinds and seed modes."""
 
 DATASET_TYPES = (
     "Character", "Multiple characters", "Animal", "Object / product", "Visual style",
     "Location / environment", "Brand / logo", "Typography / text", "Concept", "Custom",
 )
 DATASET_SOURCES = ("random", "guided")
+# What a vocabulary group may list its entries for ("worlds", "shapes", "kinds": features/vocabulary/catalog.py): the
+# worlds and image shapes they fit and the kinds of character they describe.
+WORLDS = ("everyday", "historical", "fantasy", "sci-fi")
+SHAPES = ("tall", "square", "wide")
+KINDS = ("human", "animal", "creature", "robot", "object")
+# The kinds a line of the rules box may start with (features/dataset/v2/rules.py): holds in every image, gives each image
+# one of its options, or holds in none. The box has a button for each.
+RULE_KINDS = ("MUST", "RANDOM", "NEVER")
 # Like ComfyUI's control: a new seed each run, the same seed, or the last seed plus one.
 SEED_MODES = ("randomize", "fixed", "increment")
 # Dataset triggers: what each one stands for, and whether its exact text is placed by code ("off"), its meaning is

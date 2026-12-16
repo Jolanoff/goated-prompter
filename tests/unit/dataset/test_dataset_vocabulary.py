@@ -432,10 +432,10 @@ class SceneVocabulary(unittest.TestCase):
                 {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
         self.fit = self.romance[:2]
         self.entries = self.fit * 2 + [self.fit[0]]
-        result = self.write(self.brief("A couple dancing", pair, amount=5), ["Actions & Poses/Romance"])
+        result = self.write(self.brief("A couple at home", pair, amount=5), ["Actions & Poses/Romance"])
         fitting = [call for call in self.calls if call.diagnostic_stage == "dataset_v2:entries"]
         self.assertEqual(len(fitting), 1)
-        self.assertIn("A couple dancing", fitting[0].user_message)
+        self.assertIn("A couple at home", fitting[0].user_message)
         self.assertIn('"cast"', fitting[0].user_message)
         first = self.composer()[0]
         vocabulary = composer_user(first.user_message)["vocabulary"]

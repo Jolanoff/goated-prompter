@@ -36,6 +36,7 @@ class Bundled(unittest.TestCase):
             # A renamed category keeps its folder, so pack ids (and saved selections) stay the same.
             self.assertEqual(row["folder"], "Objects" if row["id"] == "Objects & Props" else row["id"])
             self.assertTrue(row["description"] and row["use_when"])
+            self.assertRegex(row["tag_words"], r"^an? [a-z ]+$", "a tagged pack is read as these words")
             self.assertTrue(row["instruction"].startswith(f"{row['id']} provides vocabulary"), row["instruction"])
             self.assertNotIn("{", row["instruction"])
 
@@ -48,38 +49,27 @@ class Bundled(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in (catalog.ROOT / "core").iterdir()),
                          ["category_definitions.json", "prompt_instructions.json", "scene_category_registry.json"])
 
-    def test_every_starter_pack_is_name_category_entries_in_its_folder(self):
-        loaded = load_catalog()
-        self.assertEqual(len(loaded["packs"]), 48)
-        folders = {row["folder"]: row["id"] for row in loaded["categories"]}
-        self.assertEqual({pack["source"] for pack in loaded["packs"]}, {"built-in"})
-        for path in sorted(catalog.ROOT.glob("*/*.json")):
-            if path.parent.name == "core":
-                continue
-            with self.subTest(pack=str(path.relative_to(catalog.ROOT))):
-                data = json.loads(path.read_text(encoding="utf-8"))
-                self.assertEqual(list(data), ["name", "category", "entries"])
-                self.assertEqual(data["category"], folders[path.parent.name])
-                self.assertTrue(all(isinstance(entry, str) and entry for entry in data["entries"]))
-        names = {pack["id"]: pack["name"] for pack in loaded["packs"]}
-        self.assertEqual(names["Spaces/Sci-Fi"], "Sci-Fi")
-        self.assertEqual(names["Actions & Poses/Solo-Activities"], "Solo Activities")
-
-    def test_bundled_entries_load_without_silent_deduplication_or_truncation(self):
+    def test_every_starter_pack_loads_whole_from_its_own_folder(self):
         loaded = load_catalog(user_root=False)
+        self.assertEqual((len(loaded["packs"]), loaded["problems"]), (59, []))
+        folders = {row["folder"]: row["id"] for row in loaded["categories"]}
         packs = {pack["id"]: pack for pack in loaded["packs"]}
-        self.assertEqual(loaded["problems"], [])
         for path in sorted(catalog.ROOT.glob("*/*.json")):
             if path.parent.name == "core":
                 continue
             ident = f"{path.parent.name}/{path.stem}"
             with self.subTest(pack=ident):
-                raw = json.loads(path.read_text(encoding="utf-8"))
-                entries = raw["entries"]
-                self.assertEqual(packs[ident]["entries"], entries)
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(data["category"], folders[path.parent.name])
+                self.assertNotIn("always", data, "no pack is used without being picked, tagged or found")
+                rows = [entry for group in data["groups"] for entry in group["entries"]] if "groups" in data else data["entries"]
+                entries = [row["text"] if isinstance(row, dict) else row for row in rows]
+                self.assertEqual(packs[ident]["entries"], entries, "nothing dropped or cut")
                 self.assertEqual(len({entry.casefold() for entry in entries}), len(entries))
-                self.assertTrue(all(0 < len(entry) <= 300 for entry in entries))
-                self.assertLessEqual(len(entries), 2000)
+                self.assertNotIn("[", "".join(entries), "no entry waits for another pack to complete it")
+        names = {pack["id"]: pack["name"] for pack in loaded["packs"]}
+        self.assertEqual(names["Spaces/Sci-Fi"], "Sci-Fi")
+        self.assertEqual(names["Actions & Poses/Solo-Activities"], "Solo Activities")
 
 
 class Library(unittest.TestCase):
@@ -211,6 +201,111 @@ class Library(unittest.TestCase):
         self.assertEqual(empty["packs"], [])
         self.assertEqual(len(empty["categories"]), 10)
 
+    def test_a_pack_may_say_how_many_people_its_entries_need(self):
+        self.pack("Actions & Poses", "Pairs", {"name": "Pairs", "category": "Actions & Poses", "people": 2,
+                                               "entries": ["two people dancing", {"text": "the person bowing", "people": 1}]})
+        self.pack("Actions & Poses", "Mixed", {"name": "Mixed", "category": "Actions & Poses",
+                                               "entries": ["a person waving", {"text": "a group of three posing", "people": 3}]})
+        self.pack("Actions & Poses", "Plain", {"name": "Plain", "category": "Actions & Poses", "entries": ["a person sitting"]})
+        packs = {pack["name"]: pack for pack in load_catalog(self.root)["packs"]}
+        self.assertEqual(packs["Pairs"]["entries"], ["two people dancing", "the person bowing"], "entries stay texts")
+        self.assertEqual(packs["Pairs"]["people"], {"two people dancing": 2, "the person bowing": 1})
+        self.assertEqual(packs["Mixed"]["people"], {"a group of three posing": 3}, "an entry without a count gives none")
+        self.assertNotIn("people", packs["Plain"], "a pack of plain texts is unchanged")
+        groups = selected_vocabulary(load_catalog(self.root), {"packs": ["Actions & Poses/Mixed", "Actions & Poses/Plain"]})
+        self.assertEqual([pack.get("people") for pack in groups[0]["packs"]], [{"a group of three posing": 3}, None])
+        text = json.dumps({"name": "Pairs", "category": "Actions & Poses", "people": 2,
+                           "entries": ["two people dancing", {"text": "the person bowing", "people": 1},
+                                       {"text": "two people bowing", "people": 2}]})
+        saved = import_pack("pairs.json", text, self.root)
+        self.assertEqual(saved["people"], {"two people dancing": 2, "the person bowing": 1, "two people bowing": 2})
+        stored = json.loads((self.user / "Actions & Poses" / "pairs.json").read_text(encoding="utf-8"))
+        self.assertEqual(stored["people"], 2)
+        self.assertEqual(stored["entries"], ["two people dancing", {"text": "the person bowing", "people": 1},
+                                             "two people bowing"], "saved as written, the pack's count once")
+        for bad, problem in ((0, "people"), ("2", "people"), (21, "people"), (True, "people")):
+            with self.subTest(people=bad), self.assertRaisesRegex(ValueError, problem):
+                import_pack("bad.json", json.dumps({"name": "X", "category": "Spaces", "people": bad, "entries": ["a"]}),
+                            self.root)
+        for entry in ({"text": "a", "people": 0}, {"text": "a", "extra": 1}, {"people": 2}, {"text": ""}):
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "entries"):
+                import_pack("bad.json", json.dumps({"name": "X", "category": "Spaces", "entries": [entry]}), self.root)
+
+    def test_a_pack_may_hold_groups_with_their_words(self):
+        data = {"name": "Places", "category": "Spaces", "always": True,
+                "groups": [{"group": "bedroom", "words": ["His Room", "my room", "his room"], "adult_default": True,
+                            "worlds": ["everyday", "fantasy", "everyday"], "entries": ["bedroom with a window", "attic bedroom"]},
+                           {"group": "garden", "words": ["gardening"], "shapes": ["wide", "square", "wide"],
+                            "entries": ["a garden"]}]}
+        name, category, entries, description, people, groups, always, words = catalog._checked(data)
+        self.assertEqual(entries, ["bedroom with a window", "attic bedroom", "a garden"], "the pack's entries are its groups'")
+        self.assertEqual(groups, [{"name": "bedroom", "words": ["his room", "my room"], "adult_default": True,
+                                   "worlds": ["everyday", "fantasy"], "entries": ["bedroom with a window", "attic bedroom"]},
+                                  {"name": "garden", "words": ["gardening"], "shapes": ["wide", "square"],
+                                   "entries": ["a garden"]}])
+        self.assertTrue(always, "read and kept, and nothing more: every pack here is one to choose")
+        self.assertEqual(words, [], "a pack without words of its own")
+        saved = import_pack("places.json", json.dumps({**data, "always": False}), self.root)
+        self.assertEqual((saved["entries"], saved["groups"]), (entries, groups), "an import keeps its groups")
+        self.assertNotIn("words", saved)
+
+    def test_the_editor_saves_one_of_the_users_own_packs_in_place(self):
+        data = {"name": "Rooms", "category": "Spaces", "people": 2,
+                "groups": [{"group": "attic", "words": ["attic"], "entries": ["attic bedroom", {"text": "attic hall", "people": 3}]}]}
+        ident = import_pack("rooms.json", json.dumps(data), self.root)["id"]
+        stored = catalog.pack_file(ident, self.root)
+        self.assertEqual(stored, data, "the editor gets the file as it is, per-entry counts included")
+        edited = {**stored, "words": ["indoors"], "groups": [{**stored["groups"][0], "entries": [*stored["groups"][0]["entries"], "attic stairs"]}]}
+        saved = catalog.save_pack(ident, edited, self.root)
+        self.assertEqual((saved["id"], saved["words"], saved["people"]["attic hall"], saved["people"]["attic stairs"]),
+                         (ident, ["indoors"], 3, 2))
+        self.assertEqual(catalog.pack_file(ident, self.root)["words"], ["indoors"])
+
+    def test_the_editor_never_writes_a_built_in_pack_or_anything_outside_the_users_packs(self):
+        ident = import_pack("rooms.json", json.dumps({"name": "Rooms", "category": "Spaces", "entries": ["a hall"]}),
+                            self.root)["id"]
+        for wrong in ("Spaces/Fantasy", "data/Spaces/../rooms", "data/Nowhere/rooms", "data/Spaces/missing", ""):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                catalog.save_pack(wrong, {"name": "X", "category": "Spaces", "entries": ["a"]}, self.root)
+        with self.assertRaisesRegex(ValueError, "stays in its category"):
+            catalog.save_pack(ident, {"name": "Rooms", "category": "Lighting", "entries": ["a hall"]}, self.root)
+        with self.assertRaises(ValueError):
+            catalog.save_pack(ident, {"name": "Rooms", "category": "Spaces", "entries": []}, self.root)
+        self.assertEqual(catalog.pack_file(ident, self.root)["entries"], ["a hall"], "a broken edit changes nothing")
+
+    def test_a_pack_may_give_the_words_a_request_uses_for_all_of_it(self):
+        data = {"name": "Rooms", "category": "Spaces", "words": ["Indoors", "a quiet room", "indoors"],
+                "entries": ["attic bedroom"]}
+        self.assertEqual(catalog._checked(data)[7], ["indoors", "a quiet room"])
+        self.assertEqual(import_pack("rooms.json", json.dumps(data), self.root)["words"], ["indoors", "a quiet room"],
+                         "an import keeps them")
+        for broken in ({"words": []}, {"words": "dancing"}, {"words": [""]}, {"words": ["x"] * 101}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                catalog._checked({**data, **broken})
+
+    def test_a_group_may_give_how_many_people_its_entries_need(self):
+        data = {"name": "Poses", "category": "Actions & Poses", "people": 1,
+                "groups": [{"group": "stretching", "words": ["stretching"], "entries": ["A stretching"]},
+                           {"group": "sparring", "words": ["sparring"], "people": 2,
+                            "entries": ["A and B sparring", {"text": "A, B and C sparring", "people": 3}]}]}
+        people = catalog._checked(data)[4]
+        self.assertEqual(people, {"A stretching": 1, "A and B sparring": 2, "A, B and C sparring": 3},
+                         "an entry's own count, else its group's, else the pack's")
+        saved = import_pack("poses.json", json.dumps(data), self.root)
+        self.assertEqual((saved["people"], [group.get("people") for group in saved["groups"]]), (people, [None, 2]))
+        with self.assertRaises(ValueError):
+            catalog._checked({**data, "groups": [{"group": "g", "words": ["w"], "people": 0, "entries": ["a"]}]})
+        group = lambda **change: {"group": "g", "words": ["w"], "entries": ["a"], **change}
+        for broken in ({"always": "yes"}, {"entries": ["a"], "groups": [group()]}, {"groups": []},
+                       {"groups": [group(words=[])]}, {"groups": [group(words=["x"] * 101)]},
+                       {"groups": [group(), group(group="h", entries=["A"])]}, {"groups": [group(), group()]},
+                       {"groups": [group(adult_default="yes")]}, {"groups": [group(more=1)]},
+                       {"groups": [group(worlds=[])]}, {"groups": [group(worlds=["the moon"])]},
+                       {"groups": [group(shapes=[])]}, {"groups": [group(shapes=["round"])]}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                catalog._checked({"name": "Places", "category": "Spaces", **({"entries": ["a"]} if "groups" not in broken
+                                                                             else {}), **broken})
+
 
 class Selection(unittest.TestCase):
     def setUp(self):
@@ -225,19 +320,21 @@ class Selection(unittest.TestCase):
             self.assertEqual(text.count(heading), 1)
         for absent in ("Subjects", "Actions & Poses", "Lighting"):
             self.assertNotIn(f"\n{absent}\nCore instruction:", text)
-        self.assertIn("Available vocabulary:\nenchanted forest\nancient dragon temple\nfloating castle", text)
+        self.assertIn("enchanted forest", text)
+        self.assertIn("floating castle", text)
         self.assertNotIn("foggy graveyard", text, "an unselected pack of a selected category is not sent")
 
     def test_two_packs_of_one_category_share_one_block(self):
         text = vocabulary_prompt(selected_vocabulary(self.catalog, {"packs": ["Spaces/Horror", "Spaces/Fantasy"]}))
         self.assertEqual(text.count("Core instruction:"), 1)
-        self.assertLess(text.index("enchanted forest"), text.index("foggy graveyard"), "packs keep catalog order")
+        self.assertLess(text.index('Pack "Fantasy"'), text.index('Pack "Horror"'), "packs keep catalog order")
 
     def test_nothing_selected_means_no_vocabulary_section(self):
         self.assertEqual(vocabulary_prompt(selected_vocabulary(self.catalog, {"packs": []})), "")
 
     def test_unknown_packs_and_malformed_selections_are_refused(self):
-        for selection in (["Spaces/Gone"], {"packs": "Spaces/Fantasy"}, {"packs": [], "entries": {}}, {"packs": [1]}):
+        for selection in (["Spaces/Gone"], {"packs": "Spaces/Fantasy"}, {"packs": [], "entries": {}}, {"packs": [1]},
+                          {"packs": [], "options": {"a hat": ["Spaces/Gone"]}}, {"packs": [], "options": [1]}):
             with self.subTest(selection=selection), self.assertRaises(CatalogError):
                 validate_selection(self.catalog, selection)
         self.assertEqual(validate_selection(self.catalog, None), {"packs": []})

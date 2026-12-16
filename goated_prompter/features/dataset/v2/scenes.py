@@ -1,11 +1,16 @@
 """Section 2 — Scenes: the scene writer turns the confirmed brief into one scene per image, in batches of BATCH.
 
-Its prompt holds the user request, the approved requirements (rules, Understanding, style) and, when the user picked
-vocabulary packs for the run, a SELECTED VOCABULARY section: only the categories that have a selected pack, each with
-its Core instruction and request-relevant entries of those packs (vocabulary/catalog.py). A fitting pass judges the
-entries, then seeded dealing spreads the compatible choices across the set. Vocabulary is used only
-when the scenes are invented (source "random"); with the user's own scene ideas (source "guided") no vocabulary is
-sent. With no pack selected the prompt has no vocabulary section. No Director takes part in composing.
+Its prompt holds the user request, the approved requirements (rules, Understanding, style) and, when the run uses
+vocabulary packs (picked, tagged or found by the request's words: pack_tags.py), a SELECTED VOCABULARY section: only the
+categories that have a selected pack, each with its Core instruction and request-relevant entries of those packs
+(vocabulary/catalog.py). Code leaves out what can never fit, such as a pose made for another number of people
+(offers.py), a fitting pass judges the rest, then seeded dealing spreads the compatible choices across the set. An image
+with a pool of its own, from a tag in the request or a RANDOM rule, is dealt from that pool alone, as it is. Vocabulary
+is used only when the scenes are invented (source "random"); with the user's own scene ideas (source "guided") no
+vocabulary is sent. With no pack selected the prompt has no vocabulary section. No Director takes part in composing.
+
+The rules box (rules.py): its MUST and NEVER lines reach the writer as written, and an image's options of its RANDOM
+lines are that image's own "must".
 
 Actions & Poses: direct-fit entries support the requested activity and the whole cast; supporting entries may help
 one participant but never anchor the group. Only direct-fit entries are bound: every image is dealt a
@@ -50,8 +55,11 @@ from ....director_profiles import resolve_director_config
 from ....prompting.base import SHOW_DONT_TELL
 from ....prompting.creativity import creativity_adapter, creativity_temperature
 from ...vocabulary.catalog import (catalog_for, record as selection_record, selected_vocabulary,
-                                   validate_selection, vocabulary_prompt)
+                                   validate_selection, vocabulary_prompt, with_parts)
 from .assignments import dataset_assignments
+from .offers import fitting, own_pools, same_pools, shared_pool
+from .pack_tags import ACTIONS_CATEGORY
+from .rules import brief_options, never_texts, set_lines
 from ....options.styles import OFF_STYLE
 from .triggers import brief_triggers, owner, run_style
 from .understanding import validate_brief
@@ -69,7 +77,6 @@ SHORTLIST_WINDOW = 24000  # serialized entry characters per retrieval window
 FIELDS = SECTIONS
 MAX_FIELD = 2000
 EARLIER = 25  # every earlier image of a run (25 is the largest amount)
-ACTIONS_CATEGORY = "Actions & Poses"
 ENTRY_CAP = 2
 HAND = 3  # at most three optional suggestions per category and image, separate from the main action
 _NEGATION = re.compile(r"^\s*(?:no|not|without|avoid|never|don'?t|do not)\b\s*", re.IGNORECASE)
@@ -268,7 +275,7 @@ def shortlist_instruction(brief, entries):
     cast = [{key: person[key] for key in ("label", "gender", "custom", "count", "known") if key in person}
             for person in brief["characters"]]
     data = {"request": brief["input"]["request"], "summary": brief["summary"], "fixed": brief["fixed"],
-            "must": brief["must"], "avoid": brief["avoid"], "rules": brief["input"].get("rules", []), "cast": cast,
+            "must": brief["must"], "avoid": brief["avoid"], "rules": set_lines(brief["input"].get("rules", [])), "cast": cast,
              "limit": min(24, max(12, brief["input"]["amount"] * 2), len(entries)),
              "entries": {str(number): entry for number, entry in enumerate(entries, 1)}}
     schema = {"type": "object", "additionalProperties": False, "required": ["entries"],
@@ -399,7 +406,7 @@ def _keyed(labels, value):
 def compose_message(brief, images, earlier=(), vocabulary="", entries_used=None, action_entries=None):
     """The scene writer's user message: the request, the approved requirements, the selected vocabulary (only when
     some was selected) and the images to write. entries_used: {entry: images so far} when entries are tracked."""
-    requirements = {"rules": brief["input"]["rules"],
+    requirements = {"rules": set_lines(brief["input"]["rules"]),
                     "understanding": {key: brief[key] for key in ("summary", "characters", "fixed", "randomized", "must", "avoid")}}
     style, capture = run_style(brief)
     if style != OFF_STYLE:  # with a style trigger the trigger carries the style, so no Style is named
@@ -425,7 +432,8 @@ def compose_message(brief, images, earlier=(), vocabulary="", entries_used=None,
 
 def compose_instruction(brief, images, earlier=(), errors=(), vocabulary="", entry_cap=None, entries_used=None,
                         action_entries=None):
-    """One composition request. images: [{"image": n, "input"?: guided text, "suggested"?: category hands}]; vocabulary:
+    """One composition request. images: [{"image": n, "input"?: guided text, "must"?: [its options of the rules box's
+    RANDOM lines], "suggested"?: category hands}]; vocabulary:
     the SELECTED VOCABULARY section ("" for none); action_entries: {ID: canonical text} when entry_cap is set."""
     labels = _labels(brief)
     text = {"type": "string", "maxLength": MAX_FIELD}
@@ -471,9 +479,10 @@ def _strings(value):
 
 
 def avoid_patterns(brief):
-    """Each avoid phrase without its "no" / "without", matched as a phrase with a flexible ending."""
+    """Each avoid phrase and each thing a NEVER rule names, without its "no" / "without", matched as a phrase with a
+    flexible ending."""
     patterns = []
-    for phrase in brief["avoid"]:
+    for phrase in dict.fromkeys([*brief["avoid"], *never_texts(brief["input"].get("rules"))]):
         core = _NEGATION.sub("", phrase.strip().casefold()).strip(" .")
         words = re.findall(r"[a-z0-9]+", core)
         if words:
@@ -531,7 +540,8 @@ def _parse(raw):
 
 def _compose(session, brief, numbers, plan, inputs, earlier, checkpoint, progress, on_slot):
     """Compose one batch, asking again for the images still missing: ({number: scene}, {number: failure}).
-    plan: {"vocabulary": section, "entries": {id: entry} or None, "cap", "used": {entry: images}, "hands"}."""
+    plan: {"vocabulary": section, "entries": {id: entry} or None, "cap", "used": {entry: images}, "hands",
+    "allowed": {slot: the Actions & Poses entries its scene may be built on}, "options": {slot: its RANDOM options}}."""
     labels, avoid = _labels(brief), brief["_avoid"]
     entries, cap, used = plan["entries"], plan["cap"], plan["used"]
     extra = ("entry_id",) if entries else ()
@@ -547,6 +557,7 @@ def _compose(session, brief, numbers, plan, inputs, earlier, checkpoint, progres
                  + (" again: " + "; ".join(f"{number}: {reasons[number][0][:70]}" for number in todo if reasons[number])
                     if round_ > 1 else "") + "...")
         images = [{"image": number, **({"input": inputs[number]} if inputs[number] else {}),
+                   **({"must": plan["options"][number]} if plan["options"].get(number) else {}),
                    **({"suggested": plan["hands"][number]} if (plan.get("hands") or {}).get(number) else {})}
                   for number in todo]
         errors = sorted({f"image {number}: {reason}" for number in todo for reason in reasons[number]})
@@ -577,6 +588,9 @@ def _compose(session, brief, numbers, plan, inputs, earlier, checkpoint, progres
                 elif missing := unnamed_people(scene, labels):
                     problems = [f"its actions do not name {', '.join(missing)}: name every person by their character "
                                 "label and never leave a placeholder person from an entry"]
+                elif entry and entry not in plan["allowed"].get(number, ()):
+                    problems = [f'the entry "{entry}" belongs to other images; build this scene on one of its own '
+                                "suggested entries or return null"]
                 elif entry and used.get(entry, 0) >= cap:
                     problems = [f'the entry "{entry}" is already used by {used[entry]} images; build this scene on '
                                 "another entry that fits or return null"]
@@ -710,11 +724,58 @@ def entry_cap(entries, total):
     return max(ENTRY_CAP, math.ceil(total / len(entries))) if entries else None
 
 
+def _deal_own(hands, groups, pools, rng):
+    """Deal the images with a pool of their own (offers.own_pools) from it, in the place of what hands gave them: the
+    images of one pool share a deal, so an entry comes back only when their pool has no other left."""
+    for category in dict.fromkeys(group["category"] for group in groups):
+        size = 1 if category == "Spaces" else HAND
+        for entries, numbers in same_pools(pools, category):
+            dealt = list(deal_entries(entries, len(numbers) * size, rng).values())
+            for index, number in enumerate(numbers):
+                hands.setdefault(number, {})[category] = list(dict.fromkeys(dealt[index * size:(index + 1) * size]))
+    return hands
+
+
+def _offer(session, brief, packs, options, seed, rng, checkpoint, progress):
+    """What every image is offered of the run's fitting packs (offers.py): (the vocabulary with only the entries some
+    image may use, the plan _compose reads, with "ids": {entry_id: Actions & Poses entry}). The shared pool is
+    shortlisted for the request; an image's own pool is used as it is."""
+    total = brief["input"]["amount"]
+    # Own pools have their own random stream, so they never change what the shared deal gives.
+    own_rng = random.Random(f"offers:{seed}") if isinstance(seed, int) else random.Random()
+    pools = own_pools(packs, brief, options, own_rng)
+    groups = [group for group in shared_pool(packs, brief, options)
+              if any(group["category"] not in pools.get(number, {}) for number in range(1, total + 1))]
+    if groups:
+        progress("Shortlisting useful vocabulary suggestions...")
+        shortlist = shortlist_entries(session, brief, groups, checkpoint, progress)
+        for group in groups:
+            groups = _only(groups, group["category"], shortlist.get(group["category"], []))
+    shared = list(dict.fromkeys(entry for group in groups if group["category"] == ACTIONS_CATEGORY
+                               for pack in group["packs"] for entry in pack["entries"]))
+    rng.shuffle(shared)
+    hands = _deal_own(deal_hands(groups, total, rng), packs, pools, own_rng)
+    own = {number: hands[number][ACTIONS_CATEGORY] for number in sorted(pools) if ACTIONS_CATEGORY in pools[number]}
+    entries = dict.fromkeys([*shared, *(entry for hand in own.values() for entry in hand)])
+    caps = [entry_cap(shared, total - len(own)),
+            *(entry_cap(pool, len(numbers)) for pool, numbers in same_pools(pools, ACTIONS_CATEGORY))]
+    usable = {}
+    for group in groups:
+        usable.setdefault(group["category"], set()).update(entry for pack in group["packs"] for entry in pack["entries"])
+    for number, categories in pools.items():
+        for category in categories:
+            usable.setdefault(category, set()).update(hands[number][category])
+    plan = {"ids": {str(number): entry for number, entry in enumerate(entries, 1)}, "used": {}, "hands": hands,
+            "cap": max(filter(None, caps), default=None), "options": brief_options(brief),
+            "allowed": {number: own.get(number, shared) for number in range(1, total + 1)}}
+    return [kept for group in packs for kept in _only([group], group["category"], usable.get(group["category"], ()))], plan
+
+
 def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=print, on_slot=lambda *_: None,
                  vocabulary=None, catalog=None):
     """One composed scene per image.
 
-    vocabulary: the run's selection {"packs": [pack ids]} (None: no packs).
+    vocabulary: the run's selection {"packs": [pack ids], "options"?} (pack_tags.selection_of; None: no packs).
     catalog: the vocabulary catalog (default: read from disk now, packs only when the run selects any; a pack that
     disappeared since Confirm fails the run before any inference)."""
     brief = validate_brief(brief)
@@ -724,10 +785,12 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     inputs = slot_inputs(brief)
     guided = brief["input"].get("source_mode") == "guided"
     vocabulary = None if guided else vocabulary  # the user's own scene ideas use no vocabulary
-    catalog = catalog if catalog is not None else catalog_for(vocabulary)
+    catalog = with_parts(catalog, (vocabulary or {}).get("packs")) if catalog is not None else catalog_for(vocabulary)
     selection = validate_selection(catalog, vocabulary)
-    groups = selected_vocabulary(catalog, selection)
-    spatial = next((group for group in groups if group["category"] == "Spaces"), None)
+    packs, notes = fitting(selected_vocabulary(catalog, selection), brief)
+    for note in notes:
+        progress(note)
+    spatial = next((group for group in packs if group["category"] == "Spaces"), None)
     if spatial:
         themes = "\n".join(f'Pack "{pack["name"]}"' + (f': {pack["description"]}' if pack.get("description") else "")
                            for pack in spatial["packs"])
@@ -740,27 +803,18 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
              "_known": frozenset(known_labels(brief))}
     scenes, failed = {}, {}
     with create_backend(effective).generation_session() as session:
-        if groups:
-            progress("Shortlisting useful vocabulary suggestions...")
-            shortlist = shortlist_entries(session, brief, groups, checkpoint, progress)
-            for group in groups:
-                groups = _only(groups, group["category"], shortlist.get(group["category"], []))
-        action_entries = list(dict.fromkeys(entry for group in groups if group["category"] == ACTIONS_CATEGORY
-                                           for pack in group["packs"] for entry in pack["entries"]))
-        rng.shuffle(action_entries)
-        entry_ids = {entry: str(number) for number, entry in enumerate(action_entries, 1)}
-        plan = {"entries": {entry_id: entry for entry, entry_id in entry_ids.items()} or None,
-                "cap": entry_cap(action_entries, total), "used": {},
-                "hands": deal_hands(groups, total, rng)}
+        groups, plan = _offer(session, brief, packs, selection.get("options"), seed, rng, checkpoint, progress)
         for start in range(0, total, BATCH):
             numbers = list(range(start + 1, min(total, start + BATCH) + 1))
             earlier = [_summary(scenes[number]) for number in sorted(scenes)][-EARLIER:]
+            choices = {entry for number in numbers for entry in plan["allowed"][number]}  # the poses of this batch
+            plan["entries"] = {ident: entry for ident, entry in plan["ids"].items() if entry in choices} or None
             batch_groups = groups
             for group in groups:
                 category = group["category"]
                 offered = {entry for number in numbers for entry in plan["hands"].get(number, {}).get(category, [])}
                 if category == ACTIONS_CATEGORY:
-                    offered.update(action_entries)
+                    offered.update(choices)
                 batch_groups = _only(batch_groups, category, offered)
             batch_groups = _shuffled(batch_groups, rng, VOCABULARY_SAMPLE)
             if spatial:
@@ -781,4 +835,4 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
                for number in range(1, total + 1)]
     return {"complete": not failed, "requested": total, "written": len(scenes), "missing": missing,
             "slots": records, "scenes": [scenes[number] for number in sorted(scenes)],
-            "vocabulary": {"selection": selection_record(catalog, selection)}}
+            "vocabulary": {"selection": selection_record(catalog, selection)}, **({"notes": notes} if notes else {})}

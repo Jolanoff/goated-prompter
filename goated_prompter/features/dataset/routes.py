@@ -1,10 +1,12 @@
-"""Dataset routes: Understanding, then the confirmed V2 run with the vocabulary the user enabled for it."""
+"""Dataset routes: Understanding, then the confirmed V2 run with its vocabulary: packs picked in the library, packs
+tagged in the request and packs its words find (v2/pack_tags.py)."""
 
 import asyncio
 
 from aiohttp import web
 
 from .v2.draft import validate_dataset_draft
+from .v2.pack_tags import request_packs, selection_of
 from .v2.tickets import USED
 from ...presets import get_director_preset
 from .v2.understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
@@ -26,7 +28,8 @@ async def understand_endpoint(request):
     payload = await json_object(request)
     if set(payload) - {"input", "settings", "workflow_revision"}:
         raise ValueError("Expected Dataset input and prompt-engine settings.")
-    data = validate_dataset_draft(payload.get("input"), generation=True, planning=True)
+    data = await asyncio.to_thread(request_packs, validate_dataset_draft(payload.get("input"), generation=True,
+                                                                         planning=True))
     settings = _settings(payload)
     async with state.admission:
         if (conflict := active_job_conflict(state, "Wait for the active generation before generating again.")) is not None:
@@ -42,11 +45,11 @@ async def understand_endpoint(request):
             {"operation": "dataset_understanding", "input": data}), status=202)
 
 
-def _vocabulary(packs):
-    """The run's vocabulary packs (the draft's vocabulary_packs) checked against the packs on disk now."""
-    catalog = catalog_for(packs)
+def _vocabulary(selection):
+    """The run's vocabulary (pack_tags.selection_of) checked against the packs on disk now."""
+    catalog = catalog_for(selection)
     try:
-        return validate_selection(catalog, packs)
+        return validate_selection(catalog, selection)
     except CatalogError as error:
         raise ValueError(str(error)) from None
 
@@ -60,7 +63,8 @@ async def confirm_endpoint(request):
         raise ValueError("Expected the confirmed brief and prompt-engine settings. Rebuild the frontend if it is out of date.")
     if payload["operation"] not in ("dataset", "dataset/scenes"):
         raise ValueError("Choose Dataset generation or scenes only.")
-    data = validate_dataset_draft(payload["input"], generation=True, planning=True)
+    data = await asyncio.to_thread(request_packs, validate_dataset_draft(payload["input"], generation=True,
+                                                                         planning=True))
     settings = _settings(payload)
     approved = state.dataset_intents.approve(payload["confirmation_token"], data)
     brief = reviewed_brief(approved, payload["brief"])
@@ -71,8 +75,8 @@ async def confirm_endpoint(request):
     if not dataset_director_allowed(director.id):
         raise ValueError(f"{director.name} does not work in Dataset. Choose another Director preset.")
     # The user's own scene ideas (guided) use no vocabulary.
-    packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
-    vocabulary = await asyncio.to_thread(_vocabulary, packs)
+    selection = {"packs": []} if data["source_mode"] == "guided" else selection_of(data)
+    vocabulary = await asyncio.to_thread(_vocabulary, selection)
     async with state.admission:
         if (conflict := active_job_conflict(state, "Wait for the active generation before generating again.")) is not None:
             return conflict

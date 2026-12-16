@@ -3,23 +3,39 @@
 Core (vocabulary/core/) is three files:
   scene_category_registry.json  {"categories": [{"category": "Spaces", "folder": "Spaces"}, ...]}: the source of truth
                                 for which categories exist and where their packs live, in display order.
-  category_definitions.json     [{"category", "description", "use_when"}]: what each category means.
+  category_definitions.json     [{"category", "description", "use_when", "tag_words"}]: what each category means, and
+                                what a pack of it gives an image, in words.
   prompt_instructions.json      [{"category", "prompt_text"}]: what the scene writer is told about that category's
                                 vocabulary; "{Category name}" in the text is replaced by the name.
 Adding a category is one entry in each file plus its folder; nothing in the code names a category.
 
 A pack is one JSON file in a registered folder, vocabulary/<folder>/<file>.json, with
   {"name": "Fantasy", "category": "Spaces", "entries": ["enchanted forest", "floating castle"]}
-and optionally "description": a short note from the pack's author on what the pack is for and how its entries are
-written, which the scene writer reads with the pack. category is the folder's registered category. Its id is "<folder>/<file name without .json>". Each file is read
-on its own: a broken file is reported with its reason and every other pack still loads.
+and optionally
+  "description"  a short note from the pack's author on what the pack is for and how its entries are written, which
+                 the scene writer reads with the pack
+  "words"        the pack's tags: the words a request uses for the whole pack (its name counts as one)
+  "people"       how many people every entry needs; an entry may give its own as {"text": ..., "people": n}. A pose
+                 made for another number of people than a run's cast is never offered to it (dataset/v2/offers.py)
+Instead of "entries" a pack may hold "groups": [{"group": "kitchen", "words": ["cooking", "kitchen"], "entries":
+[...]}, ...]: entries under a name and the group's own tags. Every entry is in one group only, and the pack's entries are
+all its groups' entries. The tags say which packs and groups a request names (retrieval.py). A group's "worlds", "shapes",
+"kinds", "people" and "adult_default" and a pack's "always" are read, checked and kept when a pack is saved; of them only
+"people" is used here.
+category is the folder's registered category. A pack's id is "<folder>/<file name without .json>". Each file is read on
+its own: a broken file is reported with its reason and every other pack still loads.
 
 Imported packs live in the user's own data folder, data/vocabulary/<folder>/<file>.json, in exactly the same format;
 their id is "data/<folder>/<file name without .json>" and their source is "imported" (built-in packs: "built-in").
-import_pack() checks an uploaded pack and saves it there, in the folder of its category.
+import_pack() checks an uploaded pack and saves it there, in the folder of its category; save_pack() saves
+one of them as edited in the app (pack_file() reads it), never a built-in pack.
 
-The user selects packs by hand; vocabulary_prompt() turns the selected ones into the scene writer's vocabulary
-section, grouped by category with that category's Core instruction. Nothing is selected or matched automatically.
+A Dataset request tags a pack with "[Pack name]" and one of its groups with "[Pack name: group name]"; the selection
+keeps what was tagged apart from the packs picked by hand (part_id, with_parts).
+
+A run's packs are the ones picked by hand, tagged, or found by the request's words (dataset/v2/pack_tags.py);
+vocabulary_prompt() turns what is offered of them into the scene writer's vocabulary section, grouped by category with
+that category's Core instruction.
 """
 
 import json
@@ -29,6 +45,7 @@ import re
 
 from ...config import PROJECT_ROOT
 from ...json_store import atomic_json
+from ...options.dataset import KINDS, SHAPES, WORLDS
 
 ROOT = PROJECT_ROOT / "vocabulary"
 USER_ROOT = PROJECT_ROOT / "data" / "vocabulary"
@@ -39,8 +56,21 @@ INSTRUCTIONS = "prompt_instructions.json"
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_ENTRIES = 2000
 MAX_TEXT = 300
-PACK_KEYS = {"name", "category", "entries"}
-OPTIONAL_PACK_KEYS = {"description"}
+MAX_PEOPLE = 20
+PACK_KEYS = {"name", "category"}
+CONTENT_KEYS = ("entries", "groups")
+OPTIONAL_PACK_KEYS = {"description", "people", "always", "words"}
+ENTRY_KEYS = {"text"}
+OPTIONAL_ENTRY_KEYS = {"people"}
+GROUP_KEYS = {"group", "words", "entries"}
+OPTIONAL_GROUP_KEYS = {"adult_default", "worlds", "shapes", "kinds", "people"}
+MAX_WORDS = 100
+
+
+def slot_key(name):
+    """A pack's or a group's name as tags compare it: case, spaces, hyphens and "&" written as "and" ignored, so a
+    pack's file name works as well as its name ("Kitchen-and-Dining" is the pack "Kitchen & Dining")."""
+    return re.sub(r"[^a-z0-9]", "", str(name).casefold().replace("&", "and"))
 
 
 class CatalogError(ValueError):
@@ -77,6 +107,9 @@ def read_categories(root=None):
         categories.append({"id": name, "name": name, "folder": folder,
                            "description": str(definition.get("description", "")),
                            "use_when": str(definition.get("use_when", "")),
+                           # What a pack of the category gives each image, in words ("a place"): a pack tagged in a
+                           # Dataset request is read as these words.
+                           "tag_words": str(definition.get("tag_words", "")),
                            "instruction": str(instruction.get("prompt_text", "")).replace("{" + name + "}", name)})
     return categories, problems
 
@@ -94,23 +127,111 @@ def _parse(text):
         raise ValueError(f"not valid JSON ({error})") from None
 
 
-def _checked(data):
-    """(name, category, entries, description) of pack data: the pack keys and nothing else but an optional
-    description ("" without one). Raises ValueError naming the first problem."""
-    if not isinstance(data, dict) or not PACK_KEYS <= set(data) or set(data) - PACK_KEYS - OPTIONAL_PACK_KEYS:
-        raise ValueError('needs exactly "name", "category" and "entries", and optionally "description"')
-    if not isinstance(data["category"], str):
-        raise ValueError("category must be text")
-    if not isinstance(data["entries"], list) or not data["entries"] or len(data["entries"]) > MAX_ENTRIES:
-        raise ValueError(f"entries must be a list of 1 to {MAX_ENTRIES} texts")
-    entries, seen = [], set()
-    for number, value in enumerate(data["entries"], 1):
-        entry = _text(value, f"entries[{number}]")
-        if entry.casefold() not in seen:  # a repeated entry is the same entry
+def _people(value, where):
+    if type(value) is not int or not 1 <= value <= MAX_PEOPLE:
+        raise ValueError(f"{where} must be a whole number of people from 1 to {MAX_PEOPLE}.")
+    return value
+
+
+def _words_of(value, where):
+    """A group's or a pack's words: 1 to MAX_WORDS short texts, compared without case."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_WORDS:
+        raise ValueError(f"{where} must be a list of 1 to {MAX_WORDS} texts")
+    return list(dict.fromkeys(_text(item, where).casefold() for item in value))
+
+
+def _entries(values, where, every):
+    """(entries, people) of one list of entries; a repeated entry (ignoring case) is the same entry."""
+    if not isinstance(values, list) or not values or len(values) > MAX_ENTRIES:
+        raise ValueError(f"{where} must be a list of 1 to {MAX_ENTRIES} texts")
+    entries, people, seen = [], {}, set()
+    for number, value in enumerate(values, 1):
+        at, need = f"{where}[{number}]", every
+        if isinstance(value, dict):
+            if not ENTRY_KEYS <= set(value) or set(value) - ENTRY_KEYS - OPTIONAL_ENTRY_KEYS:
+                raise ValueError(f'{at} must be a text, or {{"text": ..., "people": n}}')
+            if "people" in value:
+                need = _people(value["people"], f"{at}.people")
+            value = value["text"]
+        entry = _text(value, at)
+        if entry.casefold() not in seen:
             seen.add(entry.casefold())
             entries.append(entry)
+            if need is not None:
+                people[entry] = need
+    return entries, people
+
+
+def _groups(values, every):
+    """(entries, people, groups) of a pack's groups: each {"name", "words", "entries"} (plus "worlds", "shapes",
+    "people" and "adult_default"), names unique, every entry in one group only; a group's people count is its entries' unless one
+    gives its own, the pack's when it gives none."""
+    if not isinstance(values, list) or not values:
+        raise ValueError("groups must be a list of 1 or more groups")
+    entries, people, groups, names, seen = [], {}, [], set(), set()
+    for number, group in enumerate(values, 1):
+        where = f"groups[{number}]"
+        if not isinstance(group, dict) or not GROUP_KEYS <= set(group) or set(group) - GROUP_KEYS - OPTIONAL_GROUP_KEYS:
+            raise ValueError(f'{where} needs exactly "group", "words" and "entries", and optionally "worlds", '
+                             '"shapes", "kinds", "people" and "adult_default"')
+        if "adult_default" in group and type(group["adult_default"]) is not bool:
+            raise ValueError(f"{where}.adult_default must be true or false")
+        if "worlds" in group and (not isinstance(group["worlds"], list) or not group["worlds"]
+                                  or any(world not in WORLDS for world in group["worlds"])):
+            raise ValueError(f"{where}.worlds must list worlds from: {', '.join(WORLDS)}")
+        if "shapes" in group and (not isinstance(group["shapes"], list) or not group["shapes"]
+                                  or any(shape not in SHAPES for shape in group["shapes"])):
+            raise ValueError(f"{where}.shapes must list shapes from: {', '.join(SHAPES)}")
+        if "kinds" in group and (not isinstance(group["kinds"], list) or not group["kinds"]
+                                 or any(kind not in KINDS for kind in group["kinds"])):
+            raise ValueError(f"{where}.kinds must list kinds from: {', '.join(KINDS)}")
+        name = _text(group["group"], f"{where}.group")
+        if name.casefold() in names:
+            raise ValueError(f'{where}: the group "{name}" is listed twice')
+        names.add(name.casefold())
+        count = _people(group["people"], f"{where}.people") if "people" in group else None
+        own, needs = _entries(group["entries"], f"{where}.entries", every if count is None else count)
+        taken = next((entry for entry in own if entry.casefold() in seen), None)
+        if taken:
+            raise ValueError(f'{where}: "{taken}" is already in another group; every entry belongs to one group')
+        seen.update(entry.casefold() for entry in own)
+        entries += own
+        people.update(needs)
+        groups.append({"name": name, "words": _words_of(group["words"], f"{where}.words"), "entries": own,
+                       **({"worlds": list(dict.fromkeys(group["worlds"]))} if "worlds" in group else {}),
+                       **({"shapes": list(dict.fromkeys(group["shapes"]))} if "shapes" in group else {}),
+                       **({"kinds": list(dict.fromkeys(group["kinds"]))} if "kinds" in group else {}),
+                       **({"people": count} if count is not None else {}),
+                       **({"adult_default": True} if group.get("adult_default") else {})})
+    if len(entries) > MAX_ENTRIES:
+        raise ValueError(f"a pack holds at most {MAX_ENTRIES} entries")
+    return entries, people, groups
+
+
+def _checked(data):
+    """(name, category, entries, description, people, groups, always, words) of pack data: name, category and either
+    entries or groups, plus an optional description ("" without one), people, always and words ([] without them).
+    entries are texts (a grouped pack's are all its groups' entries); people is {entry: how many people it needs} for
+    the entries that say so, themselves or through the pack's own "people" ({} for a pack of plain texts); groups is []
+    for a pack of entries. Raises ValueError naming the first problem."""
+    content = [key for key in CONTENT_KEYS if isinstance(data, dict) and key in data]
+    if not isinstance(data, dict) or not PACK_KEYS <= set(data) or len(content) != 1 \
+            or set(data) - PACK_KEYS - OPTIONAL_PACK_KEYS - set(CONTENT_KEYS):
+        raise ValueError('needs exactly "name", "category" and either "entries" or "groups", and optionally '
+                         '"description", "people", "always" and "words"')
+    if "always" in data and type(data["always"]) is not bool:
+        raise ValueError("always must be true or false")
+    if not isinstance(data["category"], str):
+        raise ValueError("category must be text")
+    every = _people(data["people"], "people") if "people" in data else None
+    if content == ["groups"]:
+        entries, people, groups = _groups(data["groups"], every)
+    else:
+        (entries, people), groups = _entries(data["entries"], "entries", every), []
     description = _text(data["description"], "description") if "description" in data else ""
-    return _text(data["name"], "name"), data["category"], entries, description
+    words = _words_of(data["words"], "words") if "words" in data else []
+    return (_text(data["name"], "name"), data["category"], entries, description, people, groups,
+            data.get("always") is True, words)
 
 
 def read_pack(path, category, folder, prefix=""):
@@ -122,11 +243,13 @@ def read_pack(path, category, folder, prefix=""):
         text = path.read_text(encoding="utf-8")
     except UnicodeError as error:
         raise ValueError(f"not valid JSON ({error})") from None
-    name, declared, entries, description = _checked(_parse(text))
+    name, declared, entries, description, people, groups, _, words = _checked(_parse(text))
     if declared != category:
         raise ValueError(f'category is "{declared}", but the {folder} folder holds "{category}" packs')
     return {"id": f"{prefix}{folder}/{path.stem}", "name": name, "category": category, "description": description,
-            "entries": entries, "source": "imported" if prefix else "built-in"}
+            "entries": entries, **({"people": people} if people else {}), **({"groups": groups} if groups else {}),
+            **({"words": words} if words else {}),
+            "source": "imported" if prefix else "built-in"}
 
 
 def _roots(root, user_root):
@@ -175,7 +298,8 @@ def import_pack(filename, text, root=None, user_root=None):
     root, user_root = _roots(root, user_root)
     if user_root is None:
         raise ValueError("there is no folder for imported packs")
-    name, category, entries, description = _checked(_parse(text))
+    data = _parse(text)
+    name, category = _checked(data)[:2]
     categories, _ = read_categories(root)
     match = next((row for row in categories if row["id"] == category), None)
     if match is None:
@@ -183,36 +307,117 @@ def import_pack(filename, text, root=None, user_root=None):
     stem = pack_file_stem(filename, name)
     path = user_root / match["folder"] / f"{stem}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
+    return _write_pack(path, data, match["folder"])
+
+
+def _write_pack(path, data, folder):
+    """Save checked pack data in the form an import keeps and return the pack as the catalog reads it: the pack's own
+    people count as written, and an entry's own count only where it differs."""
+    name, category, entries, description, people, groups, always, words = _checked(data)
+    every = data.get("people")
+    own = lambda entry, base=every: {"text": entry, "people": people[entry]} if people.get(entry, base) != base else entry
+    content = ({"groups": [{"group": group["name"], "words": group["words"],
+                            "entries": [own(entry, group.get("people", every)) for entry in group["entries"]],
+                            **({"worlds": group["worlds"]} if "worlds" in group else {}),
+                            **({"shapes": group["shapes"]} if "shapes" in group else {}),
+                            **({"kinds": group["kinds"]} if "kinds" in group else {}),
+                            **({"people": group["people"]} if "people" in group else {}),
+                            **({"adult_default": True} if group.get("adult_default") else {})} for group in groups]}
+               if groups else {"entries": [own(entry) for entry in entries]})
     atomic_json(path, {"name": name, "category": category, **({"description": description} if description else {}),
-                       "entries": entries})
-    return read_pack(path, category, match["folder"], USER_PREFIX)
+                       **({"people": every} if every is not None else {}), **({"words": words} if words else {}),
+                       **({"always": True} if always else {}), **content})
+    return read_pack(path, category, folder, USER_PREFIX)
+
+
+def _own_pack(ident, root, user_root):
+    """(path, category row) of one of the user's own packs (id "data/<folder>/<file>"); built-in packs are the
+    project's and never edited here. Raises ValueError for any other id."""
+    root, user_root = _roots(root, user_root)
+    ident = str(ident or "")
+    if user_root is None or not ident.startswith(USER_PREFIX):
+        raise ValueError("only your own packs can be edited; built-in packs are read-only")
+    folder, _, stem = ident[len(USER_PREFIX):].rpartition("/")
+    categories, _ = read_categories(root)
+    match = next((row for row in categories if row["folder"] == folder), None)
+    path = user_root / folder / f"{stem}.json"
+    if match is None or not stem or Path(stem).name != stem or not path.is_file():
+        raise ValueError(f'there is no pack "{ident}" of yours to edit')
+    return path, match
+
+
+def pack_file(ident, root=None, user_root=None):
+    """One of the user's own packs as its file holds it (for the pack editor). Raises ValueError naming the problem."""
+    path, _ = _own_pack(ident, root, user_root)
+    return _parse(path.read_text(encoding="utf-8"))
+
+
+def save_pack(ident, data, root=None, user_root=None):
+    """Check one of the user's own packs as edited (its file's form, pack_file) and save it in place, as an import
+    saves it; it stays in its category. Returns the saved pack. Raises ValueError naming the first problem."""
+    path, match = _own_pack(ident, root, user_root)
+    if not isinstance(data, dict) or data.get("category") != match["id"]:
+        raise ValueError(f'the pack stays in its category, "{match["id"]}"')
+    if len(json.dumps(data, ensure_ascii=False).encode("utf-8")) > MAX_FILE_BYTES:
+        raise ValueError(f"a pack holds at most {MAX_FILE_BYTES // (1024 * 1024)} MB")
+    return _write_pack(path, data, match["folder"])
+
+
+# A selection names a pack by its id; one tagged in the request as "<pack id>#", one group of it as "<pack id>#<group>".
+PART = "#"
+
+
+def part_id(pack, group=None):
+    """The id a tag in the request selects: one group of a pack, or without a group all of it."""
+    return f'{pack["id"]}{PART}{group["name"] if group else ""}'
+
+
+def with_parts(catalog, ids):
+    """The catalog with a pack of its own for everything tagged among the ids (part_id): the whole pack, or the group
+    with its entries alone under both names, with the pack's name as its "part". Everything that reads a selected pack
+    reads these the same way, and what was tagged is told from what was picked by hand or by words. Unchanged when
+    nothing is tagged."""
+    wanted = set(ids or ()) - {pack["id"] for pack in catalog["packs"]}
+    parts = []
+    for pack in catalog["packs"]:
+        for group in (None, *(pack.get("groups") or ())):
+            if part_id(pack, group) in wanted:
+                own = {"name": f'{pack["name"]}: {group["name"]}', "groups": [group],
+                       "entries": group["entries"]} if group else {}
+                parts.append({**pack, **own, "id": part_id(pack, group), "part": pack["name"]})
+    return {**catalog, "packs": [*catalog["packs"], *parts]} if parts else catalog
 
 
 def catalog_for(selection, root=None, user_root=None):
-    """The catalog a run needs: just Core when it selects no pack (no pack folder is read), else everything."""
+    """The catalog a run needs: just Core when it selects no pack (no pack folder is read), else everything, with what
+    the request tags (with_parts)."""
     packs = selection.get("packs") if isinstance(selection, dict) else selection
     if not packs:
         categories, problems = read_categories(_roots(root, False)[0])
         return {"categories": categories, "packs": [], "problems": problems}
-    return load_catalog(root, user_root)
+    return with_parts(load_catalog(root, user_root), packs)
 
 
 # ---------------------------------------------------------------- one run's selection
 
 def validate_selection(catalog, selection):
-    """The run's selection {"packs": [pack ids]} (or the bare list), checked against the catalog. Raises
-    CatalogError."""
+    """The run's selection {"packs": [pack ids]} (or the bare list), checked against the catalog, with "options" when a
+    RANDOM rule's options bring packs of their own ({option: [pack ids]}, each also in packs; dataset/v2/pack_tags.py).
+    Raises CatalogError."""
     selection = selection if selection is not None else {"packs": []}
     if isinstance(selection, list):
         selection = {"packs": selection}
-    if not isinstance(selection, dict) or set(selection) != {"packs"} or not isinstance(selection["packs"], list) \
-            or any(not isinstance(item, str) for item in selection["packs"]):
+    options = selection.get("options") or {} if isinstance(selection, dict) else None
+    if not isinstance(options, dict) or not {"packs"} <= set(selection) <= {"packs", "options"} or any(
+            not isinstance(ids, list) or any(not isinstance(item, str) for item in ids)
+            for ids in (selection["packs"], *options.values())):
         raise CatalogError('Vocabulary selection must be a list of pack ids.')
     known = {pack["id"] for pack in catalog["packs"]}
-    for ident in selection["packs"]:
+    for ident in [*selection["packs"], *(ident for ids in options.values() for ident in ids)]:
         if ident not in known:
             raise CatalogError(f'The vocabulary pack "{ident}" is not installed (or could not be read).')
-    return {"packs": list(dict.fromkeys(selection["packs"]))}
+    return {"packs": list(dict.fromkeys(selection["packs"])),
+            **({"options": {option: list(dict.fromkeys(ids)) for option, ids in options.items()}} if options else {})}
 
 
 def record(catalog, selection):
@@ -223,12 +428,15 @@ def record(catalog, selection):
 
 
 def selected_vocabulary(catalog, selection):
-    """[{"category", "instruction", "packs": [{"name", "description", "entries"}]}] for the categories that have a
-    selected pack, in registry order; categories without one are left out."""
+    """[{"category", "instruction", "packs": [pack]}] for the categories that have a selected pack, in registry order;
+    categories without one are left out. A pack is {"name", "description", "entries"}, with its id, words, groups,
+    people and part as the catalog has them."""
     chosen = set(selection["packs"])
     groups = []
     for category in catalog["categories"]:
-        packs = [{"name": pack["name"], "description": pack.get("description", ""), "entries": list(pack["entries"])}
+        packs = [{"id": pack["id"], "name": pack["name"], "description": pack.get("description", ""),
+                  "entries": list(pack["entries"]),
+                  **{key: pack[key] for key in ("words", "groups", "people", "part") if pack.get(key)}}
                  for pack in catalog["packs"]
                  if pack["category"] == category["id"] and pack["id"] in chosen]
         if packs:
