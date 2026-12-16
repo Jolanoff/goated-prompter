@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanSelection, filterPacks, linkedPacks, missingLinks, packSections, recordedNames, selectedNames,
-  togglePack } from "./catalog.js";
+import { cleanSelection, filterPacks, linkedPacks, missingLinks, packSections, packWithEntry, recordedNames,
+  selectedNames, togglePack } from "./catalog.js";
 
 const catalog = {
   categories: [{ id: "Spaces", name: "Spaces" }, { id: "Lighting", name: "Lighting" }, { id: "Objects", name: "Objects" }],
@@ -21,6 +21,14 @@ test("the user's own packs are listed before the built-in ones, each in the cata
     [["Your packs", ["data/Spaces/A", "data/Spaces/B"]], ["Built-in", ["Spaces/A", "Spaces/B"]]]);
   assert.deepEqual(packSections(packs.slice(0, 1)).map((section) => section.title), ["Built-in"]);
   assert.deepEqual(packSections([]), []);
+});
+
+test("an entry is found in the pack that holds it, the user's own pack first, case and spacing ignored", () => {
+  assert.equal(packWithEntry(catalog, "  Floating   CASTLE ")?.id, "Spaces/Fantasy");
+  assert.equal(packWithEntry(catalog, "floating"), undefined, "part of an entry is not the entry");
+  assert.equal(packWithEntry(null, "rim lighting"), undefined);
+  const own = { id: "data/Spaces/Mine", name: "Mine", category: "Spaces", source: "imported", entries: ["foggy graveyard"] };
+  assert.equal(packWithEntry({ packs: [...catalog.packs, own] }, "foggy graveyard")?.id, own.id);
 });
 
 test("search finds a pack by its own tags and by its groups' tags", () => {

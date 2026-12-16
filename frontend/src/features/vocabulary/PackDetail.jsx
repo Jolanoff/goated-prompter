@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { api } from "../../api.js";
 import { ui } from "../../ui.js";
 import { isUnsaved } from "./packDrafts.js";
-import { catalogForm, entryCount, isGrouped, newGroup, packFaults, packFile } from "./packEditing.js";
+import { catalogForm, entriesWith, entryCount, entryPlace, isGrouped, newGroup, packFaults, packFile,
+  searchedGroups } from "./packEditing.js";
 import PackGroup from "./PackGroup.jsx";
 import TagField from "./TagField.jsx";
 
@@ -16,17 +17,31 @@ function statusText(faults, changes, saved) {
   return saved ? "Saved" : "No unsaved changes";
 }
 
-/** The chosen pack: the user's own one to edit (draft, once its file is read), a built-in one to read. */
-export default function PackDetail({ pack, draft, problem, dispatch, onSaved }) {
+/** The chosen pack: the user's own one to edit (draft, once its file is read), a built-in one to read.
+ * target: { text, at } of an entry another tab asked to edit; once the form is here its group opens and the entry is
+ * shown (each target once, so later edits and clicks are left alone). */
+export default function PackDetail({ pack, draft, problem, dispatch, onSaved, target }) {
   const own = pack.source === "imported";
   const form = useMemo(() => (own ? draft?.form : catalogForm(pack)), [own, draft?.form, pack]);
   const faults = useMemo(() => (own && form ? packFaults(form) : NO_FAULTS), [own, form]);
   const [find, setFind] = useState("");
+  const [found, setFound] = useState(() => new Set()); // what the search found as it was typed (searchedGroups)
   const [openKey, setOpenKey] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const change = useCallback((edit, step) => dispatch({ type: "changed", id: pack.id, edit, step }), [dispatch, pack.id]);
+  const [located, setLocated] = useState(null);
+  const shown = useRef(null);
+  useEffect(() => {
+    if (!target || !form || shown.current === target) return;
+    shown.current = target;
+    const place = entryPlace(form, target.text);
+    if (!place) return;
+    setFind("");
+    setOpenKey(place.group);
+    setLocated({ entry: place.entry, at: target.at });
+  }, [target, form]);
 
   async function save() {
     const sent = { type: "saved", id: pack.id, form, file: packFile(form, draft.file) };
@@ -54,9 +69,7 @@ export default function PackDetail({ pack, draft, problem, dispatch, onSaved }) 
 
   const wanted = find.trim().toLowerCase();
   const grouped = !!form && isGrouped(form);
-  const groups = (form?.groups || []).map((group) => ({ group,
-    entries: wanted ? group.entries.filter((entry) => entry.text.toLowerCase().includes(wanted)) : group.entries }))
-    .filter(({ entries }) => !wanted || entries.length);
+  const groups = form ? searchedGroups(form, find, found) : [];
   const opened = openKey ?? form?.groups[0].key;
   const changes = draft?.past.length || 0;
   return <section className="pack-detail" aria-label="Pack">
@@ -87,12 +100,16 @@ export default function PackDetail({ pack, draft, problem, dispatch, onSaved }) 
       </>}
       {!own && <p className="pack-note">{pack.description} This pack came with the app, so you can read it but not change it.</p>}
       {form && <input className={ui.input} type="search" aria-label="Find in this pack" placeholder="Find in this pack"
-        value={find} onChange={(event) => setFind(event.target.value)} />}
+        value={find} onChange={(event) => {
+          const { value } = event.target;
+          setFind(value);
+          setFound(entriesWith(form, value));
+        }} />}
     </div>
     {form && <div className="pack-groups">
       {groups.map(({ group, entries }) => <PackGroup key={group.key} group={group} entries={entries} grouped={grouped}
         open={!grouped || !!wanted || opened === group.key} onToggle={() => setOpenKey(opened === group.key ? "" : group.key)}
-        faults={faults} everyone={String(group.source?.people ?? form.people)} change={own ? change : undefined}
+        faults={faults} everyone={String(group.source?.people ?? form.people)} change={own ? change : undefined} located={located}
         onRemove={form.groups.length > 1 ? () => change((current) => ({ ...current,
           groups: current.groups.filter((item) => item.key !== group.key) })) : undefined} />)}
       {wanted && !groups.length && <p className="pack-note">Nothing in this pack has that word.</p>}

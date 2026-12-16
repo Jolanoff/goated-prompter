@@ -1,5 +1,6 @@
 // The Vocabulary catalog (GET /vocabulary/catalog) and the Dataset's selection of it, as plain data.
 // A selection is a list of pack ids (the Dataset draft's vocabulary_packs); the server checks it again on Confirm.
+import { sameText } from "./packEditing.js";
 
 /** The selected ids the catalog still has, in the order chosen, without repeats. */
 export function cleanSelection(catalog, ids) {
@@ -61,6 +62,14 @@ export function missingLinks(catalog, ids) {
     .filter((link) => !link.packs.some((ident) => chosen.has(ident)))
     .map((link) => ({ pack: byId.get(id), slot: link.slot,
       options: link.packs.map((ident) => byId.get(ident)).filter(Boolean) })));
+}
+
+/** The pack that holds an entry with this text (sameText), the user's own packs before the built-in ones; undefined when
+ * none does. */
+export function packWithEntry(catalog, text) {
+  const wanted = sameText(text);
+  return packSections(catalog?.packs || []).flatMap((section) => section.packs)
+    .find((pack) => pack.entries.some((entry) => sameText(entry) === wanted));
 }
 
 /** The names of the selected packs, for "Selected: Fantasy, Cinematic". */

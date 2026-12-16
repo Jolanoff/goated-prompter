@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalogForm, editEntry, editGroup, entryCount, newEntries, newGroup, newTags, packFaults, packFile,
-  packForm } from "./packEditing.js";
+import { catalogForm, editEntry, editGroup, entriesWith, entryCount, entryPlace, newEntries, newGroup, newTags,
+  packFaults, packFile, packForm, searchedGroups } from "./packEditing.js";
 
 const FILE = {
   name: "Rooms", category: "Spaces", people: 2, words: ["indoors"], always: false,
@@ -15,6 +15,27 @@ test("a pack file turns into a form and back unchanged, grouped or plain", () =>
   assert.deepEqual(packFile(packForm(FILE), FILE), FILE);
   assert.deepEqual(packFile(packForm(PLAIN), PLAIN), PLAIN);
   assert.equal(entryCount(packForm(FILE)), 3);
+});
+
+test("an entry's place in a form is found by its text, in a grouped or a plain pack", () => {
+  const grouped = packForm(FILE), plain = packForm(PLAIN);
+  assert.deepEqual(entryPlace(grouped, " Attic  HALL"), { group: grouped.groups[0].key, entry: grouped.groups[0].entries[1].key });
+  assert.deepEqual(entryPlace(grouped, "stone cellar"), { group: grouped.groups[1].key, entry: grouped.groups[1].entries[0].key });
+  assert.deepEqual(entryPlace(plain, "a chair"), { group: plain.groups[0].key, entry: plain.groups[0].entries[1].key });
+  assert.equal(entryPlace(grouped, "attic"), null, "part of an entry is not the entry");
+});
+
+test("an entry a search found stays in view while it is reworded, and a new entry with the word shows too", () => {
+  const form = packForm(FILE), [attic] = form.groups;
+  const found = entriesWith(form, " ATTIC ");
+  const texts = (shown) => shown.map(({ group, entries }) => [group.name, entries.map((entry) => entry.text)]);
+  const reworded = editEntry(form, attic.key, attic.entries[1].key, { text: "long hall" });
+  assert.deepEqual(texts(searchedGroups(reworded, "attic", found)), [["attic", ["attic bedroom", "long hall"]]]);
+  const added = editGroup(reworded, form.groups[1].key, (group) => ({ entries: [...group.entries, ...newEntries("attic door\ncellar door")] }));
+  assert.deepEqual(texts(searchedGroups(added, "attic", found)),
+    [["attic", ["attic bedroom", "long hall"]], ["cellar", ["attic door"]]]);
+  assert.deepEqual(texts(searchedGroups(added, "  ", found)),
+    [["attic", ["attic bedroom", "long hall"]], ["cellar", ["stone cellar", "attic door", "cellar door"]]]);
 });
 
 test("a reworded entry keeps its own people count, and a group keeps what the editor does not show", () => {

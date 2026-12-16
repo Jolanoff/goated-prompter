@@ -55,6 +55,62 @@ test("the Vocabulary tab edits one of the user's own packs and only shows a buil
   expect(accessibility.violations).toEqual([]);
 });
 
+// One of the user's own packs, answered for every vocabulary request.
+async function ownPack(page) {
+  const file = { name: "Market day", category: "Spaces", words: ["market"], groups: [
+    { group: "stalls", words: ["stall"], entries: ["fruit stall", { text: "long table", people: 3 }] },
+    { group: "corners", words: ["corner"], entries: ["quiet corner"] }] };
+  const own = { id: "data/Spaces/market", name: file.name, category: "Spaces", source: "imported", words: file.words,
+    description: "", entries: ["fruit stall", "long table", "quiet corner"] };
+  await page.route("**/api/vocabulary/catalog", (route) => route.fulfill({ json: { ok: true, problems: [],
+    categories: [{ id: "Spaces", name: "Spaces" }], packs: [own] } }));
+  await page.route("**/api/vocabulary/pack?*", (route) => route.fulfill({ json: { ok: true, pack: file } }));
+}
+
+test("an entry a search found stays in view while the searched word is edited out of it", async ({ page }) => {
+  await ownPack(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Vocabulary", exact: true }).click();
+  const pack = page.getByRole("region", { name: "Pack", exact: true });
+  await pack.getByLabel("Find in this pack").fill("stall");
+  const entries = pack.getByLabel("Entry", { exact: true });
+  await expect(entries).toHaveCount(1);
+  await entries.first().fill("fruit cart");
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toHaveValue("fruit cart");
+  await pack.getByLabel("Find in this pack").fill("stalls");
+  await expect(pack.getByText("Nothing in this pack has that word.")).toBeVisible();
+});
+
+test("a scene's edit button opens its vocabulary entry in the pack that holds it", async ({ page }) => {
+  await ownPack(page);
+  const scene = { slot: 1, position: {}, actions: "Two people set out the goods.", entry: "Long  Table", subjects: {},
+    space: "a market square", camera: "wide shot", frame: {}, extras: "" };
+  const jobs = {
+    understand: { id: "understand-1", status: "succeeded", result: { brief: { input: { request: "a market" }, settings: {} },
+      confirmation_token: "synthetic" } },
+    run: { id: "run-1", status: "succeeded", result: { kind: "dataset_v2_scenes", requested: 1, written: 1, complete: true,
+      scenes: [scene], prompts: [] } },
+  };
+  await page.route("**/api/workspace/dataset/understand", (route) => route.fulfill({ json: jobs.understand }));
+  await page.route("**/api/workspace/dataset/v2/confirm", (route) => route.fulfill({ json: jobs.run }));
+  await page.route("**/api/jobs/*", (route) => route.fulfill({
+    json: route.request().url().endsWith(jobs.run.id) ? jobs.run : jobs.understand }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Dataset", exact: true }).click();
+  await page.getByLabel("Request", { exact: true }).fill("a market");
+  await page.getByRole("button", { name: /^Generate \d+ \w+$/ }).click();
+  const scenes = page.getByRole("region", { name: "Scenes", exact: true });
+  await scenes.getByRole("button", { name: "Edit this entry in Vocabulary" }).click();
+
+  const pack = page.getByRole("region", { name: "Pack", exact: true });
+  await expect(pack.getByRole("heading", { name: "Market day" })).toBeVisible();
+  const entry = pack.getByLabel("Entry", { exact: true }).nth(1);
+  await expect(entry).toHaveValue("long table");
+  await expect(entry).toBeFocused();
+  await expect(pack.locator(".pack-entry[data-located]")).toHaveCount(1);
+});
+
 test("the Vocabulary Library searches, previews, and applies or discards a selection", async ({ page, request }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Dataset", exact: true }).click();

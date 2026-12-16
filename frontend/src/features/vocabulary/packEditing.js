@@ -6,7 +6,8 @@
  * A pack of plain entries is one group without a name. Edits return a new form and share every part they leave alone. */
 
 const tidy = (text) => String(text ?? "").trim().replace(/\s+/g, " ");
-const sameText = (text) => tidy(text).toLowerCase();
+/** An entry's text as two entries are compared: case and spacing ignored. */
+export const sameText = (text) => tidy(text).toLowerCase();
 const count = (people) => (people == null ? "" : String(people));
 const counted = (people) => (String(people).trim() ? { people: Number(people) } : {});
 
@@ -37,6 +38,33 @@ export const isGrouped = (form) => form.groups.length > 1
   || form.groups.some((group) => group.source || group.name.trim() || group.words.length);
 
 export const entryCount = (form) => form.groups.reduce((total, group) => total + group.entries.length, 0);
+
+/** The keys of the entries whose text holds the search text, case ignored. */
+export function entriesWith(form, text) {
+  const wanted = text.trim().toLowerCase();
+  return new Set(form.groups.flatMap((group) => group.entries
+    .filter((entry) => entry.text.toLowerCase().includes(wanted)).map((entry) => entry.key)));
+}
+
+/** The groups a search shows, each with its entries that hold the search text now or did when it was typed (found:
+ * entriesWith at that time), so an entry stays in view while it is reworded. Without a search every entry shows. */
+export function searchedGroups(form, text, found) {
+  if (!text.trim()) return form.groups.map((group) => ({ group, entries: group.entries }));
+  const now = entriesWith(form, text);
+  return form.groups.map((group) => ({ group,
+    entries: group.entries.filter((entry) => found.has(entry.key) || now.has(entry.key)) }))
+    .filter(({ entries }) => entries.length);
+}
+
+/** Where the entry with this text is in a form: { group, entry } keys, or null when no entry has it. */
+export function entryPlace(form, text) {
+  const wanted = sameText(text);
+  for (const group of form.groups) {
+    const entry = group.entries.find((item) => sameText(item.text) === wanted);
+    if (entry) return { group: group.key, entry: entry.key };
+  }
+  return null;
+}
 
 export function packFile(form, file) {
   const { description: _description, words: _words, people: _people, entries: _entries, groups: _groups, ...kept } = file;

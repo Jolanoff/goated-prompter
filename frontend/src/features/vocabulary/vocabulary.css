@@ -61,6 +61,7 @@ button.pack-group-heading:hover { background: var(--hover); }
 .pack-group-fields .tag-field .input { width: 130px; }
 .pack-entry-columns { display: flex; justify-content: space-between; padding: 0 54px 6px 12px; font-size: 12px; color: var(--muted); }
 .pack-entry { padding: 3px 0; border-top: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 47px; }
+.pack-entry[data-located] { border-radius: 10px; background: var(--selected); }
 .pack-entry-fields { display: flex; align-items: center; gap: 6px; }
 .pack-entry-fields input { flex: 1; min-width: 0; width: 0; height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); font-size: 14px; }
 .pack-entry-fields input[type=number] { flex: none; width: 68px; text-align: right; }

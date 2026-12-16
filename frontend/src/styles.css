@@ -282,6 +282,7 @@
   .dataset-scene-source { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: 9px; color: var(--color-ink); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
   .dataset-scene-source + .dataset-scene-source { border-top: 1px solid var(--line); }
   .dataset-scene-source strong { color: var(--color-muted); font-size: 12px; font-weight: 600; }
+  .dataset-scene-source .icon-button { width: 26px; height: 26px; margin-left: 6px; border-radius: 8px; vertical-align: middle; }
   @container scene-card (min-width: 560px) {
     .dataset-scene-source { grid-template-columns: 180px minmax(0, 1fr); gap: 18px; }
     .dataset-scene-source strong { padding-top: 1px; }

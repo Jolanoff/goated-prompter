@@ -49,7 +49,7 @@ function download(name, content, type) {
 }
 
 export default function DatasetTab({ visible, job, busy, active, noEngine, engineLabel, presets,
-  targets, lengths, comfyui, onGenerate, onCancel, onCopy, onSendToComfyUI }) {
+  targets, lengths, comfyui, onGenerate, onCancel, onCopy, onSendToComfyUI, onEditEntry }) {
   const preferences = useWorkflowSettings("dataset");
   const { draft, update } = preferences;
   const [page, setPage] = useState("configure");
@@ -327,7 +327,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
       </div>
 
       <div id="dataset-scenes" role="tabpanel" aria-labelledby="dataset-tab-scenes" tabIndex={0} hidden={page !== "scenes"}>
-      {page === "scenes" && run && <>{recordedPacks}<RunScenes run={run} onCopy={onCopy} onDownload={download} /></>}
+      {page === "scenes" && run && <>{recordedPacks}<RunScenes run={run} onCopy={onCopy} onDownload={download} onEditEntry={onEditEntry} /></>}
       {page === "scenes" && !run && <section className={`${ui.panel} dataset-scenes-panel`} aria-label="Scenes">
         <div className={`${ui.emptyState} dataset-empty`}>
           <Layers3 size={34} aria-hidden="true" /><h3>{workflowActive ? "Preparing scenes…" : "No scenes yet"}</h3>
@@ -338,7 +338,7 @@ export default function DatasetTab({ visible, job, busy, active, noEngine, engin
       </div>
 
       <div id="dataset-dataset" role="tabpanel" aria-labelledby="dataset-tab-dataset" tabIndex={0} hidden={page !== "dataset"}>
-      {page === "dataset" && run && <>{recordedPacks}<RunPrompts run={run} onCopy={onCopy} onDownload={download} /></>}
+      {page === "dataset" && run && <>{recordedPacks}<RunPrompts run={run} onCopy={onCopy} onDownload={download} onEditEntry={onEditEntry} /></>}
       {page === "dataset" && !run && <section aria-label="Dataset results">
         <div className={`${ui.emptyState} dataset-empty`}>
           <Database size={34} aria-hidden="true" /><h3>No prompts yet</h3>

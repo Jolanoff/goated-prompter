@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { RefreshCw, Upload } from "lucide-react";
 import { api } from "../../api.js";
 import { ui } from "../../ui.js";
-import { packSections } from "./catalog.js";
+import { packSections, packWithEntry } from "./catalog.js";
 import PackDetail from "./PackDetail.jsx";
 import { isUnsaved, packDrafts } from "./packDrafts.js";
 import PackList from "./PackList.jsx";
@@ -22,8 +22,9 @@ export async function importPackFiles(files, send = (body) => api("/vocabulary/i
   return results;
 }
 
-/** The packs on the left, the chosen one on the right: the user's own to edit, a built-in one to read. */
-export default function VocabularyTab({ visible }) {
+/** The packs on the left, the chosen one on the right: the user's own to edit, a built-in one to read.
+ * locate: { text, at } of an entry another tab asked to edit; the pack that holds it is chosen and shows it. */
+export default function VocabularyTab({ visible, locate }) {
   const { catalog, error, loading, reload } = useCatalog(visible);
   const input = useRef(null);
   const [importing, setImporting] = useState(false);
@@ -32,6 +33,8 @@ export default function VocabularyTab({ visible }) {
   const [selected, setSelected] = useState("");
   const [drafts, dispatch] = useReducer(packDrafts, {});
   const [problem, setProblem] = useState("");
+  const [target, setTarget] = useState(null);
+  const located = useRef(0);
   const packs = catalog?.packs || [];
   const pack = packs.find(({ id }) => id === selected) || packSections(packs)[0]?.packs[0];
   const toOpen = visible && pack?.source === "imported" && !drafts[pack.id] ? pack.id : "";
@@ -47,6 +50,13 @@ export default function VocabularyTab({ visible }) {
     return () => { left = true; };
   }, [toOpen, catalog]);
   useEffect(() => { if (!visible) dispatch({ type: "closed" }); }, [visible]);
+  useEffect(() => { // each request once, when the catalog is here; a later refresh leaves the user's choice alone
+    if (!locate || !catalog || located.current === locate.at) return;
+    located.current = locate.at;
+    const found = packWithEntry(catalog, locate.text);
+    setTarget({ ...locate, id: found?.id || "" });
+    if (found) setSelected(found.id);
+  }, [locate, catalog]);
   useEffect(() => {
     if (!unsaved) return undefined;
     const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
@@ -85,7 +95,9 @@ export default function VocabularyTab({ visible }) {
     {!!imported.length && <ul className="vocabulary-feedback" role="status">{imported.map((row) => <li key={row.file}>
       {row.ok ? `Imported ${row.pack.name} into ${row.pack.category}.` : row.error}</li>)}</ul>}
     {error && <div className={ui.message} role="alert"><span>{error}</span></div>}
-    {loading && <p className="vocabulary-feedback" role="status">Loading vocabulary…</p>}
+    {target && !target.id && <p className="vocabulary-feedback" role="status">
+      No pack holds “{target.text}” now. It may have been changed or removed since the run.</p>}
+    {loading &&<p className="vocabulary-feedback" role="status">Loading vocabulary…</p>}
     {!!catalog?.problems.length && <div className="vocabulary-problems" role="alert">
       <strong>{catalog.problems.length === 1 ? "One file could not be read" : `${catalog.problems.length} files could not be read`}</strong>
       <span>Every other pack still works.</span>
@@ -93,7 +105,8 @@ export default function VocabularyTab({ visible }) {
     </div>}
     {pack && <div className="vocabulary-panes">
       <PackList catalog={catalog} drafts={drafts} selected={pack.id} onSelect={setSelected} query={query} onQuery={setQuery} />
-      <PackDetail key={pack.id} pack={pack} draft={drafts[pack.id]} problem={problem} dispatch={dispatch} onSaved={reload} />
+      <PackDetail key={pack.id} pack={pack} draft={drafts[pack.id]} problem={problem} dispatch={dispatch} onSaved={reload}
+        target={target?.id === pack.id ? target : null} />
     </div>}
     <details className="vocabulary-format">
       <summary>What a pack file looks like</summary>
