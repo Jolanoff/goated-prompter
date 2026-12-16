@@ -20,6 +20,7 @@ from PIL import Image
 import local_app as local
 from tests.helpers import enter_context
 from goated_prompter import json_store, uploaded_images
+from goated_prompter.backends.comfyui import public_comfyui_settings
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.presets import resolve_user_director_directory
 from goated_prompter.features.builder import routes as builder_routes
@@ -352,7 +353,8 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
         state.config_loader = lambda: config
         response = await self.client.get("/api/settings")
         self.assertEqual(await response.json(), {"models_directory": str(Path(self.temp.name) / "LLM"),
-                                                 "keep_model_loaded": True, "selected_profile": "", "builder": {"director_preset": "general_director"}})
+                                                 "keep_model_loaded": True, "selected_profile": "", "builder": {"director_preset": "general_director"},
+                                                 "comfyui": public_comfyui_settings(None)})
         self.assertEqual(state.config(), config)
         self.assertIsNot(state.config()["local_llama_cpp"], config["local_llama_cpp"])
         self.assertFalse(self.settings_path.parent.exists())
@@ -370,6 +372,7 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
         expected = {"models_directory": str(root), "keep_model_loaded": True, "selected_profile": "nested/engine", "builder": {"director_preset": "general_director"}}
         response = await self.client.put("/api/settings", json=expected)
         self.assertEqual(response.status, 200, await response.text())
+        expected = {**expected, "comfyui": public_comfyui_settings(None)}
         self.assertEqual(await response.json(), expected)
         app = local.create_app(settings_path=self.settings_path, config_loader=lambda: {})
         self.assertEqual(app[local.STATE].settings(), expected)

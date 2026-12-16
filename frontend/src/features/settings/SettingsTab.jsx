@@ -1,9 +1,73 @@
-import { ArrowLeft, Layers3, RefreshCw, Save } from "lucide-react";
+import { ArrowLeft, Layers3, RefreshCw, Save, Send, Upload } from "lucide-react";
 import { Panel, Toggle } from "../../components/StudioPrimitives.jsx";
 import { ui } from "../../ui.js";
 
+function ComfyUIPanel({ comfyui, draft, onChange, onSaveComfyUI }) {
+  const chosen = comfyui.prompt_inputs.findIndex((row) =>
+    row.node === comfyui.prompt_node && row.input === comfyui.prompt_input);
+  const url = draft.comfyui?.url ?? comfyui.url;
+  const outputDir = draft.comfyui?.output_dir ?? comfyui.output_dir;
+  const blurOnEnter = (event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } };
+  async function loadWorkflow(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) onSaveComfyUI({ workflow: await file.text(), workflow_name: file.name });
+  }
+  return (
+    <Panel icon={Send} title="ComfyUI" subtitle="Send finished prompts to your own ComfyUI">
+      <label className={ui.field}>
+        <span>ComfyUI address</span>
+        {/* Saved on leaving the field, like the other ComfyUI choices. */}
+        <input className={ui.input} value={url} placeholder="http://127.0.0.1:8188"
+          onChange={(event) => onChange("comfyui", { ...draft.comfyui, url: event.target.value })}
+          onKeyDown={blurOnEnter}
+          onBlur={() => { if (url.trim() !== comfyui.url) onSaveComfyUI({ url: url.trim() }); }} />
+      </label>
+      <label className={`${ui.field} mt-4`}>
+        <span>ComfyUI output folder</span>
+        <input className={ui.input} value={outputDir} placeholder="Found automatically from ComfyUI"
+          onChange={(event) => onChange("comfyui", { ...draft.comfyui, output_dir: event.target.value })}
+          onKeyDown={blurOnEnter}
+          onBlur={() => { if (outputDir.trim() !== comfyui.output_dir) onSaveComfyUI({ output_dir: outputDir.trim() }); }} />
+        <small className={ui.directorDescription}>
+          Every image is saved in its goated-prompter folder with a .txt of its prompt. Leave empty to use the folder
+          ComfyUI reports.</small>
+      </label>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <label className={ui.button}>
+          <Upload size={14} />{comfyui.workflow_name ? "Replace workflow" : "Load workflow"}
+          <input type="file" accept=".json,application/json" className="sr-only" onChange={loadWorkflow} />
+        </label>
+        <span className="text-[13px] text-muted wrap-anywhere">{comfyui.workflow_name || "No workflow loaded"}</span>
+      </div>
+      {comfyui.workflow_name && (
+        <label className={`${ui.field} mt-4`}>
+          <span>Input that receives the prompts</span>
+          <select className={ui.select} value={chosen < 0 ? "" : chosen}
+            onChange={(event) => {
+              const row = comfyui.prompt_inputs[Number(event.target.value)];
+              if (row) onSaveComfyUI({ prompt_node: row.node, prompt_input: row.input });
+            }}>
+            {chosen < 0 && <option value="">Choose an input…</option>}
+            {comfyui.prompt_inputs.map((row, index) => <option key={index} value={index}>{row.label}</option>)}
+          </select>
+        </label>
+      )}
+      {comfyui.workflow_name && chosen < 0 && <p className={ui.warningNote}>
+        This workflow has no prompt-list input. Choose the input that receives the prompts.
+      </p>}
+      <p className={ui.subtleNote}>
+        In ComfyUI, open your workflow and use Workflow &gt; Export (API), then load that file here.
+        Each prompt goes on its own line of the chosen input, such as a CR Prompt List&apos;s
+        multiline_text, so all prompts render in one job. Sending unloads the prompt engine first and
+        asks ComfyUI to free its memory when the job ends. ComfyUI itself is never started or stopped.
+      </p>
+    </Panel>
+  );
+}
+
 export default function SettingsTab({ backend, models, draft, onChange, profiles,
-  configuredBackend, busy, saving, actionBusy, onSave, onModelAction, onBack }) {
+  configuredBackend, busy, saving, actionBusy, onSave, onModelAction, onBack, comfyui, onSaveComfyUI }) {
   return (
     <>
       <div className={ui.pageHeading}>
@@ -64,6 +128,9 @@ export default function SettingsTab({ backend, models, draft, onChange, profiles
               <p className={ui.warningNote} key={index}>{warning}</p>
             ))}
           </Panel>
+          {comfyui && <div className="mt-5">
+            <ComfyUIPanel comfyui={comfyui} draft={draft} onChange={onChange} onSaveComfyUI={onSaveComfyUI} />
+          </div>}
         </fieldset>
       </form>
     </>

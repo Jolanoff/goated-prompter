@@ -28,6 +28,8 @@ async def understand_endpoint(request):
     payload = await json_object(request)
     if set(payload) - {"input", "settings", "workflow_revision"}:
         raise ValueError("Expected Dataset input and prompt-engine settings.")
+    # The request's tags and the packs its words find join the run's vocabulary; the models read the request
+    # with its tags in words (v2/pack_tags.py).
     data = await asyncio.to_thread(request_packs, validate_dataset_draft(payload.get("input"), generation=True,
                                                                          planning=True))
     settings = _settings(payload)

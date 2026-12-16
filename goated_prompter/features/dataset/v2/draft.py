@@ -6,7 +6,8 @@ switch); they are dropped when the draft is read, and nothing on disk is rewritt
 """
 
 from ....options.creativity import CREATIVITY_NAMES
-from ....options.dataset import DATASET_SOURCES, DATASET_TYPES, MAX_SEED, SEED_MODES
+from ....options.dataset import (CONSISTENCY_LEVELS, CONSISTENCY_PARTS, DATASET_SOURCES, DATASET_TYPES, MAX_SEED,
+                                 SEED_MODES, aspect_value)
 from ....options.lengths import PROMPT_LENGTH_NAMES
 from ....options.styles import CAPTURE_NAMES, STYLE_NAMES
 from ....prompting.directors import fold_replaced_director
@@ -24,9 +25,11 @@ def default_dataset_draft():
         "amount": 12,
         "source_mode": "random", "inputs": "", "target": "Generic", "length": "Medium",
         "director_preset": "general_director", "constraints": "",
-        "creativity": "Balanced", "style": "Auto", "capture": "Auto",
+        "creativity": "Balanced", "style": "Auto", "capture": "Auto", "aspect": "Auto",
         "seed": 0, "seed_mode": "randomize",
         "vocabulary_packs": [],
+        "consistency": {},  # {part: level} the user set by hand; a part not listed is Auto (the type and the request)
+        "send_to_comfyui": False,  # the tab sends a finished run's final prompts to ComfyUI; the run itself ignores it
     }
 
 
@@ -58,6 +61,7 @@ def validate_dataset_draft(value, *, generation=False, planning=False):
                          ("creativity", CREATIVITY_NAMES), ("style", STYLE_NAMES), ("capture", CAPTURE_NAMES), ("length", PROMPT_LENGTH_NAMES)):
         if not isinstance(result[key], str) or result[key] not in allowed:
             raise ValueError(f"Invalid Dataset {key}.")
+    result["aspect"] = aspect_value(result["aspect"])
     if result["style"] != "Realistic":
         result["capture"] = "Auto"  # capture only describes a Realistic image
     result["target"] = canonical_target(result["target"])
@@ -73,7 +77,7 @@ def validate_dataset_draft(value, *, generation=False, planning=False):
         raise ValueError("Invalid seed mode.")
     if type(result["amount"]) is not int or not 1 <= result["amount"] <= MAX_AMOUNT:
         raise ValueError(f"Dataset prompt amount must be between 1 and {MAX_AMOUNT}.")
-    for key in ("nsfw",):
+    for key in ("nsfw", "send_to_comfyui"):
         if type(result[key]) is not bool:
             raise ValueError(f"{key} must be enabled or disabled.")
     packs = result["vocabulary_packs"]
@@ -81,6 +85,11 @@ def validate_dataset_draft(value, *, generation=False, planning=False):
             or any(not isinstance(item, str) or not item or len(item) > 300 for item in packs)):
         raise ValueError("Vocabulary packs must be a list of pack ids.")
     result["vocabulary_packs"] = list(dict.fromkeys(packs))
+    choices = result["consistency"]
+    if (not isinstance(choices, dict) or any(part not in CONSISTENCY_PARTS for part in choices)
+            or any(level not in CONSISTENCY_LEVELS for level in choices.values())):
+        raise ValueError(f"Consistency sets parts ({', '.join(CONSISTENCY_PARTS)}) to {', '.join(CONSISTENCY_LEVELS)}.")
+    result["consistency"] = {part: choices[part] for part in CONSISTENCY_PARTS if part in choices}
     if result["trigger_type"] == "Custom" and generation and not result["custom_type"].strip():
         raise ValueError("Describe the custom subject kind before generating.")
     if result["source_mode"] == "guided" and generation and not any(line.strip() for line in result["inputs"].splitlines()):

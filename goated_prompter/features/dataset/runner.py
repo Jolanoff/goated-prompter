@@ -12,8 +12,14 @@ from .v2.understanding import understand
 
 def run_dataset_understanding(state, job, request, config, workflow):
     # Rebuild (issue 106): the tab's Understand button runs only the new Understanding.
+    # The scene run starts as soon as Understanding succeeds, so the loaded model is kept for it
+    # instead of being stopped and loaded again; the run's own session then applies the saved setting.
+    effective, _ = resolve_director_config(config, request)
     data = workflow["input"]
-    brief = understand(config, request, data, sizes=cast_sizes(data), checkpoint=job.checkpoint, progress=job.set_progress)
+    # A group the request gives no number for takes its size from the run's Actions & Poses packs (fit_group).
+    with create_backend(effective).generation_session(retain=True):
+        brief = understand(config, request, data, sizes=cast_sizes(data), checkpoint=job.checkpoint,
+                           progress=job.set_progress)
     # The packs this run would use, for the review: the picked, the tagged and the ones the request's words found.
     selection = {"packs": []} if data.get("source_mode") == "guided" else selection_of(data)
     catalog = catalog_for(selection)

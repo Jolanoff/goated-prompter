@@ -9,6 +9,7 @@ import threading
 from .backends.base import BackendConfigurationError
 from .backends.factory import canonical_backend_name
 from .options.prompt_models import (
+    DEFAULT_CONTEXT_SIZE,
     PROMPT_MODEL_GEMMA,
     PROMPT_MODEL_NAMES,
     PROMPT_MODEL_QWEN,
@@ -20,7 +21,7 @@ QWEN_RUNTIME_DEFAULTS = {
     "reasoning": "off",
     "image_min_tokens": 1024,
     "max_tokens": 4096,
-    "context_size": 32768,
+    "context_size": DEFAULT_CONTEXT_SIZE,
     "gpu_layers": "auto",
     "host": "127.0.0.1",
 }
@@ -29,7 +30,7 @@ GEMMA_RUNTIME_DEFAULTS = {
     "reasoning": "off",
     "image_min_tokens": 1024,
     "max_tokens": 4096,
-    "context_size": 32768,
+    "context_size": DEFAULT_CONTEXT_SIZE,
     "gpu_layers": "auto",
     "host": "127.0.0.1",
 }

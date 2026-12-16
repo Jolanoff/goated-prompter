@@ -3,39 +3,43 @@
 Core (vocabulary/core/) is three files:
   scene_category_registry.json  {"categories": [{"category": "Spaces", "folder": "Spaces"}, ...]}: the source of truth
                                 for which categories exist and where their packs live, in display order.
-  category_definitions.json     [{"category", "description", "use_when", "tag_words"}]: what each category means, and
-                                what a pack of it gives an image, in words.
+  category_definitions.json     [{"category", "description", "use_when"}]: what each category means.
   prompt_instructions.json      [{"category", "prompt_text"}]: what the scene writer is told about that category's
                                 vocabulary; "{Category name}" in the text is replaced by the name.
 Adding a category is one entry in each file plus its folder; nothing in the code names a category.
 
 A pack is one JSON file in a registered folder, vocabulary/<folder>/<file>.json, with
   {"name": "Fantasy", "category": "Spaces", "entries": ["enchanted forest", "floating castle"]}
-and optionally
-  "description"  a short note from the pack's author on what the pack is for and how its entries are written, which
-                 the scene writer reads with the pack
-  "words"        the pack's tags: the words a request uses for the whole pack (its name counts as one)
-  "people"       how many people every entry needs; an entry may give its own as {"text": ..., "people": n}. A pose
-                 made for another number of people than a run's cast is never offered to it (dataset/v2/offers.py)
-Instead of "entries" a pack may hold "groups": [{"group": "kitchen", "words": ["cooking", "kitchen"], "entries":
-[...]}, ...]: entries under a name and the group's own tags. Every entry is in one group only, and the pack's entries are
-all its groups' entries. The tags say which packs and groups a request names (retrieval.py). A group's "worlds", "shapes",
-"kinds", "people" and "adult_default" and a pack's "always" are read, checked and kept when a pack is saved; of them only
-"people" is used here.
-category is the folder's registered category. A pack's id is "<folder>/<file name without .json>". Each file is read on
-its own: a broken file is reported with its reason and every other pack still loads.
+and optionally "description": a short note from the pack's author on what the pack is for and how its entries are
+written, which the scene writer reads with the pack, "words": the pack's tags, the words a request uses for the whole
+pack (its name counts as one; retrieval.best_packs), "people": how many people every entry of the pack needs, and
+"always": true for a pack every run uses without being selected (a built-in catalog a run deals from, such as the
+places dealt to each image: dataset/v2/scenes/places.py).
+An entry is a text, or {"text": ..., "people": n} when that one entry needs a different number of people (an entry
+that needs more people than a run's cast is never offered to it). All are optional: a pack of plain texts needs no
+count. Instead of "entries" a pack may hold "groups": [{"group": "kitchen", "words": ["cooking", "kitchen"],
+"entries": [...]}, ...]: entries under a name and the words a request uses for them, which a search counts
+(features/vocabulary/retrieval.py); "worlds" lists the worlds its entries fit (options.dataset.WORLDS; every world when
+it gives none), "shapes" the image shapes they fit (options.dataset.SHAPES; every shape when it gives none), "kinds"
+the kinds of character a group of looks fits (options.dataset.KINDS; a group without kinds is a human's),
+"people" how many people its entries need (over the pack's; one pack can hold solo, couple and group entries), and "adult_default": true marks a group preferred for adult requests that name no place. Every entry
+is in one group only, and the pack's entries are all its groups' entries. An entry may also name another pack or category in square brackets, a slot ("holding [Kitchen-and-Dining]",
+"[Furniture: armchair]"): a run uses it only when that pack or category is selected, and the scene writer takes a
+fitting entry from it (dataset/v2/scenes/slots.py). Each pack lists the packs its slots name ("links"), so the
+Library can show packs that work together. category is the folder's registered category. Its id is "<folder>/<file name without .json>". Each file is read
+on its own: a broken file is reported with its reason and every other pack still loads.
 
 Imported packs live in the user's own data folder, data/vocabulary/<folder>/<file>.json, in exactly the same format;
 their id is "data/<folder>/<file name without .json>" and their source is "imported" (built-in packs: "built-in").
-import_pack() checks an uploaded pack and saves it there, in the folder of its category; save_pack() saves
-one of them as edited in the app (pack_file() reads it), never a built-in pack.
+import_pack() checks an uploaded pack and saves it there, in the folder of its category; save_pack() saves one of
+them as edited in the app (pack_file() reads it), never a built-in pack.
 
 A Dataset request tags a pack with "[Pack name]" and one of its groups with "[Pack name: group name]"; the selection
 keeps what was tagged apart from the packs picked by hand (part_id, with_parts).
 
 A run's packs are the ones picked by hand, tagged, or found by the request's words (dataset/v2/pack_tags.py);
-vocabulary_prompt() turns what is offered of them into the scene writer's vocabulary section, grouped by category with
-that category's Core instruction.
+vocabulary_prompt() turns the selected ones into the scene writer's vocabulary section, grouped by category with that
+category's Core instruction.
 """
 
 import json
@@ -67,10 +71,34 @@ OPTIONAL_GROUP_KEYS = {"adult_default", "worlds", "shapes", "kinds", "people"}
 MAX_WORDS = 100
 
 
+# A slot: [Pack or Category] or [Pack or Category: wanted words]. Names ignore case, spaces, hyphens and "&" written as
+# "and", so a pack's file name works as well as its name ([Kitchen-and-Dining] is the pack "Kitchen & Dining").
+SLOT = re.compile(r"\[([^\[\]:]+)(?::([^\[\]]*))?\]")
+
+
 def slot_key(name):
-    """A pack's or a group's name as tags compare it: case, spaces, hyphens and "&" written as "and" ignored, so a
-    pack's file name works as well as its name ("Kitchen-and-Dining" is the pack "Kitchen & Dining")."""
     return re.sub(r"[^a-z0-9]", "", str(name).casefold().replace("&", "and"))
+
+
+def has_slot(text):
+    return bool(SLOT.search(str(text)))
+
+
+def pack_links(packs):
+    """Each pack's slots with the packs they name: {pack id: [{"slot": name as written, "packs": [ids]}]}, for the
+    packs that have slots. A slot names a pack by its name or file name, or every pack of a category by its name."""
+    names = {}
+    for pack in packs:
+        for key in {slot_key(pack["name"]), slot_key(pack["id"].rsplit("/", 1)[-1]), slot_key(pack["category"])}:
+            names.setdefault(key, []).append(pack["id"])
+    links = {}
+    for pack in packs:
+        slots = dict.fromkeys(" ".join(match.group(1).split()) for entry in pack["entries"] for match in SLOT.finditer(entry))
+        rows = [{"slot": slot, "packs": [ident for ident in names.get(slot_key(slot), []) if ident != pack["id"]]}
+                for slot in slots]
+        if rows:
+            links[pack["id"]] = rows
+    return links
 
 
 class CatalogError(ValueError):
@@ -134,7 +162,7 @@ def _people(value, where):
 
 
 def _words_of(value, where):
-    """A group's or a pack's words: 1 to MAX_WORDS short texts, compared without case."""
+    """A group's words: 1 to MAX_WORDS short texts, compared without case."""
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_WORDS:
         raise ValueError(f"{where} must be a list of 1 to {MAX_WORDS} texts")
     return list(dict.fromkeys(_text(item, where).casefold() for item in value))
@@ -243,12 +271,12 @@ def read_pack(path, category, folder, prefix=""):
         text = path.read_text(encoding="utf-8")
     except UnicodeError as error:
         raise ValueError(f"not valid JSON ({error})") from None
-    name, declared, entries, description, people, groups, _, words = _checked(_parse(text))
+    name, declared, entries, description, people, groups, always, words = _checked(_parse(text))
     if declared != category:
         raise ValueError(f'category is "{declared}", but the {folder} folder holds "{category}" packs')
     return {"id": f"{prefix}{folder}/{path.stem}", "name": name, "category": category, "description": description,
             "entries": entries, **({"people": people} if people else {}), **({"groups": groups} if groups else {}),
-            **({"words": words} if words else {}),
+            **({"words": words} if words else {}), **({"always": True} if always else {}),
             "source": "imported" if prefix else "built-in"}
 
 
@@ -276,6 +304,8 @@ def load_catalog(root=None, user_root=None):
                     packs.append(read_pack(path, category["id"], category["folder"], prefix))
                 except (OSError, ValueError) as error:
                     problems.append({"file": f"{prefix}{category['folder']}/{path.name}", "problem": str(error)})
+    links = pack_links(packs)
+    packs = [{**pack, "links": links[pack["id"]]} if pack["id"] in links else pack for pack in packs]
     return {"categories": categories, "packs": packs, "problems": problems}
 
 
@@ -389,13 +419,15 @@ def with_parts(catalog, ids):
 
 
 def catalog_for(selection, root=None, user_root=None):
-    """The catalog a run needs: just Core when it selects no pack (no pack folder is read), else everything, with what
-    the request tags (with_parts)."""
+    """The catalog a run needs: the built-in packs when it selects no pack (they hold the always-on catalogs; the
+    user's own folder is not read), else everything, with what the request tags (with_parts)."""
     packs = selection.get("packs") if isinstance(selection, dict) else selection
-    if not packs:
-        categories, problems = read_categories(_roots(root, False)[0])
-        return {"categories": categories, "packs": [], "problems": problems}
-    return with_parts(load_catalog(root, user_root), packs)
+    return with_parts(load_catalog(root, False if not packs else user_root), packs)
+
+
+def always_on(catalog, category):
+    """The always-on packs of one category ("always": true), built-in ones first."""
+    return [pack for pack in catalog["packs"] if pack["category"] == category and pack.get("always")]
 
 
 # ---------------------------------------------------------------- one run's selection
@@ -428,15 +460,13 @@ def record(catalog, selection):
 
 
 def selected_vocabulary(catalog, selection):
-    """[{"category", "instruction", "packs": [pack]}] for the categories that have a selected pack, in registry order;
-    categories without one are left out. A pack is {"name", "description", "entries"}, with its id, words, groups,
-    people and part as the catalog has them."""
+    """[{"category", "instruction", "packs": [{"name", "description", "entries"}]}] for the categories that have a
+    selected pack, in registry order; categories without one are left out."""
     chosen = set(selection["packs"])
     groups = []
     for category in catalog["categories"]:
-        packs = [{"id": pack["id"], "name": pack["name"], "description": pack.get("description", ""),
-                  "entries": list(pack["entries"]),
-                  **{key: pack[key] for key in ("words", "groups", "people", "part") if pack.get(key)}}
+        packs = [{"name": pack["name"], "description": pack.get("description", ""), "entries": list(pack["entries"]),
+                  **({"people": dict(pack["people"])} if pack.get("people") else {})}
                  for pack in catalog["packs"]
                  if pack["category"] == category["id"] and pack["id"] in chosen]
         if packs:

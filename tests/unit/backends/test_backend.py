@@ -52,6 +52,13 @@ class ProcessManagerTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_the_projector_stays_on_the_gpu_unless_the_setting_moves_it(self):
+        self.assertNotIn("--no-mmproj-offload", self.config.command())
+        moved = replace(self.config, mmproj_on_cpu=True)
+        self.assertIn("--no-mmproj-offload", moved.command())
+        self.assertNotEqual(moved.compatibility_key, self.config.compatibility_key)
+        self.assertNotIn("--no-mmproj-offload", replace(moved, mmproj_path=None).command())
+
     def test_latest_acquire_retention_wins_in_both_directions(self):
         for first, latest in ((True, False), (False, True)):
             with self.subTest(first=first):
@@ -73,6 +80,21 @@ class ProcessManagerTests(unittest.TestCase):
         self.manager.release(owned)
         self.assertIs(self.manager.acquire(replace(self.config, keep_model_loaded=False)), owned)
         self.manager.release(owned)
+        self.assertEqual(self.manager.owned_process_count, 0)
+
+    def test_retained_release_keeps_the_server_for_the_next_operation(self):
+        config = replace(self.config, keep_model_loaded=False)
+        owned = self.manager.acquire(config)
+        self.manager.release(owned, retain=True)
+        self.process.terminate.assert_not_called()
+        self.assertIs(self.manager.acquire(config), owned, "the next operation reuses the loaded model")
+        self.manager.release(owned)
+        self.assertEqual(self.manager.owned_process_count, 0, "the next release applies the saved setting")
+
+    def test_pending_unload_overrides_a_retained_release(self):
+        owned = self.manager.acquire(replace(self.config, keep_model_loaded=False))
+        self.assertEqual(self.manager.request_unload(), "pending")
+        self.manager.release(owned, retain=True)
         self.assertEqual(self.manager.owned_process_count, 0)
 
     def test_pending_unload_overrides_latest_retention(self):
@@ -343,6 +365,32 @@ class OpenAITimeoutTests(unittest.TestCase):
         self.assertEqual(next(event["text"] for event in events if event["type"] == "reasoning_delta"), "visible analysis")
         self.assertEqual(events[-1], {"type": "response_complete", "finish_reason": "stop"})
 
+    def test_the_completion_event_carries_the_servers_token_counts(self):
+        # llama.cpp sends "timings" with its last chunk, OpenAI-style servers "usage"; the result text never changes.
+        for last in ({"timings": {"prompt_n": 120, "predicted_n": 7}}, {"usage": {"prompt_tokens": 120, "completion_tokens": 7}}):
+            class StreamingResponse:
+                headers = {"Content-Type": "text/event-stream"}
+                __enter__ = lambda self: self
+                __exit__ = lambda self, *_args: False
+
+                def __iter__(self, last=last):
+                    chunk = {"choices": [{"delta": {"content": "done"}, "finish_reason": "stop"}], **last}
+                    return iter([f"data: {json.dumps(chunk)}\n\n".encode(), b"data: [DONE]\n\n"])
+
+            events = []
+            backend = openai.OpenAICompatibleBackend({"base_url": "http://127.0.0.1:8189/v1", "model": "test",
+                                                      "_activity_callback": events.append})
+            instruction = SimpleNamespace(image=None, image_2=None, image_3=None, image_4=None, unlimited_tokens=False,
+                                          max_tokens=None, diagnostic_context={}, diagnostic_stage="tokens-test",
+                                          system_message="s", user_message="u",
+                                          to_messages=lambda: [{"role": "user", "content": "u"}])
+            with patch.object(openai, "urlopen", return_value=StreamingResponse()), \
+                 patch.object(openai, "log_request"), patch.object(openai, "log_response"), \
+                 patch.object(openai, "_log_multimodal_messages"):
+                self.assertEqual(backend.generate(instruction), "done")
+            self.assertEqual(events[-1], {"type": "response_complete", "finish_reason": "stop",
+                                          "tokens": {"prompt": 120, "completion": 7}})
+
     def test_structured_llama_cpp_requests_skip_hidden_thinking_but_free_text_keeps_the_setting(self):
         backend = openai.OpenAICompatibleBackend({"base_url": "http://127.0.0.1:8189/v1", "model": "test", "_is_llama_cpp": True})
         response = MagicMock()
@@ -610,7 +658,30 @@ class FinalBudgetTests(unittest.TestCase):
             scene = evidence.build_resolved_scene(resolved, evidence_by_source={"Image 4": observed})
             instruction = core.assemble_instruction(request, resolved_scene=scene)
             self.assertEqual(self.outgoing(client, instruction)["max_tokens"], -1)
-        manager.release.assert_called_once_with(owned)
+        manager.release.assert_called_once_with(owned, retain=False)
+
+    def test_local_session_retains_the_model_only_after_success(self):
+        local = importlib.import_module(f"{PACKAGE}.backends.local_llama_cpp")
+        config = llama.LlamaCppLaunchConfig(
+            executable=Path("llama-server"), model_path=Path("model.gguf"),
+            mmproj_path=None, host="127.0.0.1", port=8189,
+            context_size=8192, image_min_tokens=1024, gpu_layers="auto",
+            reasoning="off", keep_model_loaded=False, max_tokens=768,
+            timeout=180, startup_timeout=180, temperature=0.3,
+            alias="test", requested_model="Display label",
+        )
+        manager = Mock()
+        owned = SimpleNamespace(config=config, process=SimpleNamespace(pid=42))
+        manager.acquire.return_value = owned, {"reused": False, "restarted": False}
+        with patch.object(llama.LlamaCppLaunchConfig, "from_mapping", return_value=config):
+            backend = local.LocalLlamaCppBackend({}, process_manager=manager)
+        with backend.generation_session(retain=True):
+            pass
+        manager.release.assert_called_once_with(owned, retain=True)
+        manager.release.reset_mock()
+        with self.assertRaises(RuntimeError), backend.generation_session(retain=True):
+            raise RuntimeError("stopped")
+        manager.release.assert_called_once_with(owned, retain=False)
 
     def test_finish_reason_length_never_returns_partial_success(self):
         for tokens in (None, 3072):

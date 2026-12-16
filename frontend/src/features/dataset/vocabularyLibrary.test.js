@@ -26,17 +26,50 @@ async function renderLibrary(packs) {
     onApply() {}, onCancel() {} }));
 }
 
-test("the best match keeps the search's order, and without a search it is by name", () => {
-  assert.deepEqual(ids(sortPacks(packs, "match", true)), ids(packs));
-  assert.deepEqual(ids(sortPacks(packs, "match", false)), ids(sortPacks(packs, "name")));
-});
-
 test("the library sorts by name, category or entry count without changing the catalog", () => {
   assert.deepEqual(ids(sortPacks(packs, "name")), ["Spaces/A", "Spaces/B", "Lighting/A", "Spaces/Z"]);
   assert.deepEqual(ids(sortPacks(packs, "category")), ["Lighting/A", "Spaces/A", "Spaces/B", "Spaces/Z"]);
   assert.deepEqual(ids(sortPacks(packs, "entries")), ["Lighting/A", "Spaces/B", "Spaces/A", "Spaces/Z"]);
   assert.deepEqual(ids(packs), ["Spaces/Z", "Lighting/A", "Spaces/B", "Spaces/A"]);
   assert.deepEqual(sortPacks([], "entries"), []);
+});
+
+test("the library shows bracket-linked packs in both directions once, not same-category suggestions", async () => {
+  const html = await renderLibrary([
+    { id: "Spaces/Anchor", name: "Anchor", category: "Spaces", entries: ["a room with [Props]"],
+      links: [{ slot: "Props", packs: ["Objects/Props"] }] },
+    { id: "Objects/Props", name: "Props", category: "Objects & Props", entries: ["a prop in [Anchor]"],
+      links: [{ slot: "Anchor", packs: ["Spaces/Anchor"] }] },
+    { id: "Lighting/Referrer", name: "Referrer", category: "Lighting", entries: ["light in [Anchor]"],
+      links: [{ slot: "Anchor", packs: ["Spaces/Anchor"] }] },
+    { id: "Spaces/Unlinked", name: "Unlinked", category: "Spaces", entries: ["a plain room"] },
+  ]);
+  assert.match(html, /Linked Packs/);
+  assert.equal((html.match(/aria-label="Preview linked Props /g) || []).length, 1);
+  assert.match(html, /aria-label="Preview linked Referrer \(Lighting\)"/);
+  assert.doesNotMatch(html, /Preview linked Unlinked|Related Packs|Works with|View all related packs|More packs in/);
+});
+
+test("an unlinked pack has no category-based recommendations", async () => {
+  const html = await renderLibrary(packs);
+  assert.match(html, /No linked packs\./);
+  assert.doesNotMatch(html, /aria-label="Preview (?:linked|related) /);
+});
+
+test("linked suggestions are not capped at four packs", async () => {
+  const targets = Array.from({ length: 6 }, (_, index) => ({
+    id: `Objects/Prop-${index}`, name: `Prop ${index}`, category: "Objects & Props", entries: ["a prop"],
+  }));
+  const html = await renderLibrary([
+    { id: "Spaces/Anchor", name: "Anchor", category: "Spaces", entries: ["a room with [Props]"],
+      links: [{ slot: "Props", packs: targets.map((pack) => pack.id) }] }, ...targets,
+  ]);
+  assert.equal((html.match(/aria-label="Preview linked /g) || []).length, 6);
+});
+
+test("the best match keeps the search's order, and without a search it is by name", () => {
+  assert.deepEqual(ids(sortPacks(packs, "match", true)), ids(packs));
+  assert.deepEqual(ids(sortPacks(packs, "match", false)), ids(sortPacks(packs, "name")));
 });
 
 test("the library lists every pack with its category and how many entries it has", async () => {

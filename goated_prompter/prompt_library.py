@@ -33,8 +33,9 @@ HEADER = """# Goated Prompter prompt library for {target}
 #
 # Lines starting with # are ignored. Blank lines inside a prompt are kept, so
 # Anima "tags, blank line, prose" prompts work as they are.
-# When your idea or scene matches a prompt here, the app uses it as a reference
-# for the final prompt. This file is yours and is never tracked. Use the Prompt
+# The first prompt here is the structure every final prompt follows (Template 1),
+# so keep your best one first. When your idea or scene matches another prompt,
+# the app adds it as a second reference. This file is yours and is never tracked. Use the Prompt
 # Library tab to add, edit or delete prompts, or edit this file directly.
 """
 _STOPWORDS = frozenset("a an the and or of in on at to with for from by is are was were be her his their its "
@@ -329,18 +330,23 @@ def load_library(target, directory=None):
 
 
 def pick_references(target, query, count=2, pool=10, rng=None, directory=None):
-    """Pick ``count`` library prompts: random picks among the best matches, topped up with other saved prompts.
+    """Pick ``count`` library prompts. The library's first prompt always comes first: it is the structure every prompt
+    follows (Template 1), so a run's structure never depends on which saved prompt a request's words happen to match.
+    The rest are random picks among the best matches, topped up with other saved prompts.
 
     References teach the user's style, so any saved prompt beats the built-in example;
-    matching ones come first because they also fit the subject.
+    matching ones come next because they also fit the subject.
     """
     rng = rng or random
     index = load_library(target, directory)
-    matches = [prompt for _score, prompt in index.search(query, pool)]
-    picks = rng.sample(matches, count) if len(matches) > count else matches
-    others = [prompt for prompt in index.prompts if prompt not in matches]
-    picks += rng.sample(others, min(count - len(picks), len(others)))
-    return tuple(picks)
+    if not index.prompts or count < 1:
+        return ()
+    first, rest = index.prompts[0], count - 1
+    matches = [prompt for _score, prompt in index.search(query, pool) if prompt != first]
+    picks = rng.sample(matches, rest) if len(matches) > rest else matches
+    others = [prompt for prompt in index.prompts if prompt != first and prompt not in matches]
+    picks += rng.sample(others, min(rest - len(picks), len(others)))
+    return (first, *picks)
 
 
 def library_profile(target, directory=None):

@@ -4,7 +4,7 @@ model uses it."""
 
 import json
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from tests.helpers import enter_context
 
 from goated_prompter.backends.mock import MockBackend
@@ -13,60 +13,144 @@ from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
 from goated_prompter.features.dataset.v2.tickets import intent_signature
 from goated_prompter.features.vocabulary.catalog import load_catalog
-from tests.support.dataset_scenes import composer_user
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
-SCENE = {"skin": "fair", "build": "slim", "hair": "long silver hair", "detail": "a freckled nose", "expression": "a soft smile", "clothing": "a robe"}
+SCENE = {"skin": "fair", "build": "slim", "hair": "long silver hair", "eyes": "grey", "expression": "a soft smile", "clothing": "a robe"}
 
 
 class SceneVocabulary(unittest.TestCase):
     def setUp(self):
+        without_places(self)
+        without_looks(self)
+        without_staging(self)
         self.catalog = load_catalog(user_root=False)
-        self.romance = next(pack["entries"] for pack in self.catalog["packs"] if pack["id"] == "Actions & Poses/Romance")
-        self.calls, self.entries, self.fit = [], [], None
+        romance = next(pack for pack in self.catalog["packs"] if pack["id"] == "Actions & Poses/Romance")["entries"]
+        self.dance = next(entry for entry in romance if entry.startswith("Slow dance:"))
+        self.hands = next(entry for entry in romance if "inner hands joined" in entry)
+        self.forehead = next(entry for entry in romance if "kiss B's forehead" in entry)
+        self.calls, self.entries, self.copy_dealt = [], [], False
         self.backend = MockBackend()
         enter_context(self, patch.object(self.backend, "generate", side_effect=self.generate))
         enter_context(self, patch.object(scenes, "create_backend", return_value=self.backend))
         enter_context(self, patch("goated_prompter.features.builder.service.create_backend", return_value=self.backend))
         self.request = GoatedPrompterRequest(idea="dataset", planning_mode="Direct", director_preset="general_director")
 
-    def brief(self, subject, cast, *, nsfw=False, amount=2):
+    def brief(self, subject, cast, *, nsfw=False, amount=2, things=""):
         data = {**default_dataset_draft(), "subject": subject, "amount": amount, "nsfw": nsfw, "seed": 7, "seed_mode": "fixed"}
         value = {"path": "character" if cast else "non_character", "summary": subject, "fixed": "", "randomized": "",
                  "must": [], "avoid": [], "characters": cast}
-        return understanding.apply_rules(value, data)
+        if things:  # the things Understanding keeps (its kept objects), quoted from the request
+            value["kept"] = {"objects": things}
+        return understanding.apply_rules(understanding.recover(value), data)
 
     def generate(self, instruction):
         self.calls.append(instruction)
-        if instruction.diagnostic_stage == "dataset_v2:entries":
-            entries = json.loads(instruction.user_message)["entries"]
-            from itertools import zip_longest
-            categories = {}
-            for number, row in entries.items():
-                if self.fit is None or row["category"] != scenes.ACTIONS_CATEGORY or row["text"] in self.fit:
-                    categories.setdefault(row["category"], []).append(int(number))
-            selected = [number for row in zip_longest(*categories.values()) for number in row if number is not None]
-            return json.dumps({"entries": selected[:json.loads(instruction.user_message)["limit"]]})
         if instruction.diagnostic_stage != "dataset_v2:scenes":
             return "A finished prompt."
         user = composer_user(instruction.user_message)
         labels = [person["label"] for person in user["understanding"]["characters"]]
-        wants_entry = "entry_id" in instruction.json_schema["properties"]["scenes"]["items"]["required"]
-        def entry_id(row):
-            if not self.entries:
-                hand = row.get("suggested", {}).get(scenes.ACTIONS_CATEGORY, [])
-                return next((key for entry in hand for key, text in user["action_entries"].items() if text == entry), None)
-            selected = self.entries.pop(0)
-            if selected is None:
-                return None
-            return next((key for key, text in user["action_entries"].items() if text == selected), "unknown")
+        wants_entry = "entry" in instruction.json_schema["properties"]["scenes"]["items"]["required"]
         return json.dumps({"scenes": [{
             "subjects": {label: {**SCENE, **{field: f"{field}{row['image']}{label}".replace(" ", "")
-                                             for field in ("skin", "build", "hair", "detail")}} for label in labels},
+                                             for field in ("skin", "build", "hair", "eyes")}} for label in labels},
             "position": {label: "standing" for label in labels},
             "actions": f"{' and '.join(labels)}: {user['request']}", "space": f"clearing {row['image']}", "lighting": "moonlight",
             "mood": "calm", "camera": "wide shot", "extras": f"extras{row['image']}",
-            **({"entry_id": entry_id(row)} if wants_entry else {})}
+            "frame": {label: {"shows": "full body", "face": "visible"} for label in labels},
+            **({"entry": self.entries.pop(0) if self.entries else self.copied(row) if self.copy_dealt
+                  else self.dance} if wants_entry else {})}
             for row in user["images"]]})
+
+    @staticmethod
+    def copied(row):
+        """The entry a faithful writer copies: the image's own, or every entry of its separate acts."""
+        return row["entry"] if "entry" in row else " | ".join(item["entry"] for item in row["acts"] if item["entry"])
+
+    def acting(self, subject, cast, acts, amount=2):
+        """A brief whose request has separate acts ({who, act, to} with the answer's labels), kept in its words."""
+        data = {**default_dataset_draft(), "subject": subject, "amount": amount, "seed": 7, "seed_mode": "fixed"}
+        value = {"path": "character", "summary": subject, "fixed": "", "randomized": "", "must": [], "avoid": [],
+                 "characters": cast, "kept": {"action": subject}, "acts": acts}
+        return understanding.apply_rules(understanding.recover(value), data)
+
+    def test_separate_acts_are_each_dealt_their_own_entry_with_their_own_people(self):
+        cast = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1},
+                {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        acts = [{"who": ["woman"], "act": "planting seedlings", "to": []},
+                {"who": ["man"], "act": "writing a letter", "to": []}]
+        self.copy_dealt = True
+        result = self.write(self.acting("woman planting seedlings while a man is writing a letter", cast, acts),
+                            ["Actions & Poses/Solo-Activities"])
+        call = self.composer()[0]
+        images = composer_user(call.user_message)["images"]
+        self.assertTrue(all("entry" not in image for image in images), "no single entry for separate acts")
+        for image in images:
+            planting, writing = image["acts"]
+            self.assertEqual((planting["who"], planting["act"], writing["who"], writing["act"]),
+                             (["woman"], "planting seedlings", ["man"], "writing a letter"), "each act its own people")
+            self.assertIn("seedling", planting["entry"].casefold())
+            self.assertIn("writing", writing["entry"].casefold())
+        self.assertIn("SEVERAL ACTS", call.system_message)
+        self.assertIn("named by their label once", call.system_message, "every act stays with its person")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["scenes"][0]["entry"], self.copied(images[0]), "both entries, in the acts' order")
+
+    def test_an_act_no_entry_fits_is_kept_for_the_writer(self):
+        cast = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1},
+                {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        acts = [{"who": ["woman"], "act": "planting seedlings", "to": []},
+                {"who": ["man"], "act": "whistling a tune", "to": []}]
+        self.copy_dealt = True
+        self.write(self.acting("woman planting seedlings while a man is whistling a tune", cast, acts),
+                   ["Actions & Poses/Solo-Activities"])
+        for image in composer_user(self.composer()[0].user_message)["images"]:
+            self.assertEqual([item["act"] for item in image["acts"]], ["planting seedlings", "whistling a tune"])
+            self.assertIsNone(image["acts"][1]["entry"], "every act stays, the one without an entry too")
+
+    def test_only_the_entries_an_image_was_dealt_reach_the_writer(self):
+        catalog = load_catalog(user_root=False)
+        planting, humming = ["A planting a seedling in a pot", "A kneeling to plant a row of bulbs"], [
+            "A humming with eyes half closed", "A humming while leaning on a fence"]
+        catalog["packs"].append({"id": "Actions & Poses/Test-Acts", "name": "Test Acts", "category": "Actions & Poses",
+                                 "description": "", "source": "builtin", "people": {}, "entries": planting + humming,
+                                 "groups": [{"name": "planting", "words": ["planting"], "entries": planting},
+                                            {"name": "humming", "words": ["humming"], "entries": humming}]})
+        cast = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1},
+                {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        acts = [{"who": ["woman"], "act": "planting seedlings", "to": []}, {"who": ["man"], "act": "humming", "to": []}]
+        self.copy_dealt = True
+        self.write(self.acting("woman planting seedlings while a man is humming", cast, acts, amount=1),
+                   ["Actions & Poses/Test-Acts"], catalog=catalog)
+        user = composer_user(self.composer()[0].user_message)
+        dealt = {item["entry"] for image in user["images"] for item in image["acts"]}
+        self.assertEqual(len(dealt), 2, "one entry for each act")
+        for entry in planting + humming:
+            (self.assertIn if entry in dealt else self.assertNotIn)(entry, user.get("vocabulary", ""))
+
+    def test_acts_sharing_a_person_get_no_entry(self):
+        cast = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1},
+                {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        acts = [{"who": ["woman"], "act": "planting seedlings", "to": ["man"]},
+                {"who": ["man"], "act": "writing a letter", "to": []}]
+        self.write(self.acting("woman planting seedlings for a man while a man is writing a letter", cast, acts),
+                   ["Actions & Poses/Solo-Activities"])
+        call = self.composer()[0]
+        self.assertTrue(all("acts" not in image and "entry" not in image
+                            for image in composer_user(call.user_message)["images"]))
+        self.assertNotIn("SEVERAL ACTS", call.system_message)
+
+    def test_words_in_the_entry_field_that_are_no_dealt_entry_are_dropped_not_asked_again(self):
+        # A live writer added a placeholder for an act without an entry, and all three images were asked again.
+        cast = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1},
+                {"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        acts = [{"who": ["woman"], "act": "planting seedlings", "to": []},
+                {"who": ["man"], "act": "writing a letter", "to": []}]
+        self.copy_dealt = True
+        self.entries = ["a made-up pose | null"]
+        result = self.write(self.acting("woman planting seedlings while a man is writing a letter", cast, acts, amount=1),
+                            ["Actions & Poses/Solo-Activities"])
+        self.assertEqual(len(self.composer()), 1, "no image asked again")
+        self.assertEqual(result["scenes"][0]["entry"], "", "only dealt entries are counted as used")
 
     def write(self, brief, packs=(), catalog=None):
         return scenes.write_scenes({"backend": "mock"}, self.request, brief, progress=lambda _: None,
@@ -87,33 +171,42 @@ class SceneVocabulary(unittest.TestCase):
     def test_example_b_only_the_selected_packs_and_their_categories_are_sent(self):
         woman = [{"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
         self.write(self.brief("A magical woman in a magical world", woman),
-                   ["Spaces/Fantasy", "Effects & Atmosphere/Magic-Effects"])
+                   ["Spaces/Fantasy", "Camera & Composition/Camera-Angles", "Effects & Atmosphere/Magic-Effects"])
         call = self.composer()[0]
         vocabulary = composer_user(call.user_message)["vocabulary"]
         self.assertEqual(vocabulary.count("Core instruction:"), 2)
         self.assertIn("Spaces\nCore instruction:\nSpaces provides vocabulary describing where the action takes place.", vocabulary)
-        self.assertIn("Effects & Atmosphere\nCore instruction:", vocabulary)
-        fantasy = next(pack["entries"] for pack in self.catalog["packs"] if pack["id"] == "Spaces/Fantasy")
-        self.assertIn('Pack "Fantasy"', vocabulary)
-        images = composer_user(call.user_message)["images"]
-        self.assertTrue(any(entry in fantasy for image in images for entry in image.get("suggested", {}).get("Spaces", [])))
-        self.assertFalse(any(entry in vocabulary for entry in fantasy), "spatial entries belong to individual images")
-        self.assertIn("glowing aura", vocabulary)
+        self.assertIn("Camera & Composition\nCore instruction:", vocabulary)
+        self.assertIn("floating castle", vocabulary)
+        self.assertNotIn("Effects & Atmosphere\n", vocabulary, "dealt to every image instead of listed")
+        magic = next(pack["entries"] for pack in self.catalog["packs"] if pack["id"] == "Effects & Atmosphere/Magic-Effects")
+        self.assertTrue(all(image["needed"]["Effects & Atmosphere"][0] in magic
+                            for image in composer_user(call.user_message)["images"]))
         for unselected in ("Subjects\n", "Clothing\n", "Actions & Poses\n", "foggy graveyard", "athletic woman"):
             self.assertNotIn(unselected, vocabulary)
-        self.assertIn("Treat vocabulary entries as creative possibilities, not mandatory instructions.", call.system_message)
-        self.assertIn("Do not create missing subjects merely to satisfy vocabulary entries.", call.system_message)
-        self.assertIn("A selected category shapes that part of the images it fits", call.system_message)
-        self.assertIn("It is optional for each image", call.system_message)
+        system = " ".join(call.system_message.split())
+        self.assertIn("Entries of every other category are possibilities", system)
+        self.assertIn("Never add a subject or object only to use an entry.", system)
+        self.assertIn("choose from any pack of a category", system, "one entry per category, from any pack")
+        self.assertIn("Each selected category shapes its part of the scene", system)
+        self.assertIn("none at all when the category does not fit the image", system, "optional for each image")
 
     def test_example_c_packs_of_an_adult_run_are_optional_material_beside_the_request(self):
         cast = [{"label": "model", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
         packs = ["Actions & Poses/Solo-Activities", "Expressions/Happy-Expressions",
-                 "Clothing/Modern-Fashion", "Objects/Furniture"]
+                 "Clothing/Modern-Fashion-Female", "Objects/Furniture"]
         result = self.write(self.brief("A seductive adult character posing with a prop", cast, nsfw=True), packs)
-        vocabulary = composer_user(self.composer()[0].user_message)["vocabulary"]
-        self.assertEqual([line for line in vocabulary.split("\n") if line in {"Actions & Poses", "Expressions", "Clothing", "Objects & Props"}],
-                         ["Actions & Poses", "Objects & Props", "Expressions", "Clothing"], "registry order")
+        user = composer_user(self.composer()[0].user_message)
+        self.assertEqual([line for line in user["vocabulary"].split("\n") if line in {"Actions & Poses", "Expressions", "Clothing", "Objects & Props"}],
+                         ["Actions & Poses", "Clothing"], "registry order; the objects and expressions are dealt instead")
+        happy = next(pack["entries"] for pack in self.catalog["packs"] if pack["id"] == "Expressions/Happy-Expressions")
+        self.assertTrue(all(image["needed"]["Expressions"][0].split(": ", 1)[1] in happy for image in user["images"]),
+                        "a selected Expressions pack gives each person one of its expressions in every image")
+        furniture = next(pack["entries"] for pack in self.catalog["packs"] if pack["id"] == "Objects/Furniture")
+        self.assertTrue(all(image["needed"]["Objects & Props"][0] in furniture for image in user["images"]),
+                        "a selected Objects pack puts one of its objects in every image")
+        self.assertFalse([image for image in user["images"] if "Clothing" in image.get("needed", {})],
+                         "an adult set's selected Clothing stays a suggestion")
         self.assertEqual(len(result["vocabulary"]["selection"]["packs"]), 4)
 
     def test_example_d_a_group_keeps_its_cast_from_understanding(self):
@@ -124,49 +217,247 @@ class SceneVocabulary(unittest.TestCase):
         self.assertEqual([person["label"] for person in user["understanding"]["characters"]], ["adult 1", "adult 2", "adult 3"])
         self.assertTrue(all(set(scene["subjects"]) == {"adult 1", "adult 2", "adult 3"} for scene in result["scenes"]))
 
-    def test_every_batch_gets_its_suggestions_and_the_writer_is_called_once_per_batch(self):
+    def test_every_batch_gets_the_same_vocabulary_and_the_writer_is_called_once_per_batch(self):
         brief = self.brief("A knight", [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], amount=13)
-        self.write(brief, ["Lighting/Dramatic"])
+        self.write(brief, ["Camera & Composition/Camera-Angles"])
         calls = self.composer()
         self.assertEqual(len(calls), 2)
-        for call in calls:
-            user = composer_user(call.user_message)
-            offered = {entry for image in user["images"] for entry in image["suggested"]["Lighting"]}
-            self.assertEqual(set(user["vocabulary"].partition("Available vocabulary:\n")[2].splitlines()),
-                              offered)
-        self.assertEqual(sum(call.diagnostic_stage == "dataset_v2:entries" for call in self.calls), 1,
-                          "one shortlist is reused across batches")
+        # The same entries in every batch (each batch gets its own seeded order).
+        self.assertEqual(*(sorted(composer_user(call.user_message)["vocabulary"].splitlines()) for call in calls))
+        self.assertEqual({call.diagnostic_stage for call in self.calls}, {"dataset_v2:scenes"}, "no extra LLM call")
 
     def test_every_image_gets_its_own_optional_suggestions_so_the_whole_pack_spreads(self):
-        brief = self.brief("A knight", [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], amount=4)
-        self.write(brief, ["Lighting/Dramatic", "Objects/Furniture"])
-        images = composer_user(self.composer()[0].user_message)["images"]
+        packs = ["Camera & Composition/Camera-Angles", "Objects/Furniture", "Lighting/Dramatic"]
+        amount = max(len(pack["entries"]) for pack in self.catalog["packs"] if pack["id"] in packs)
+        brief = self.brief("A knight", [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], amount=amount)
+        self.write(brief, packs)
+        images = [image for call in self.composer() for image in composer_user(call.user_message)["images"]]
         hands = [image["suggested"] for image in images]
-        self.assertEqual({tuple(sorted(hand)) for hand in hands}, {("Lighting", "Objects & Props")})
-        for category in ("Lighting", "Objects & Props"):
-            dealt = [entry for hand in hands for entry in hand[category]]
-            self.assertTrue(all(len(set(hand[category])) == len(hand[category]) for hand in hands), "no repeat in a hand")
-            pack = {"Lighting": "Lighting/Dramatic", "Objects & Props": "Objects/Furniture"}[category]
-            selected = next(p for p in self.catalog["packs"] if p["id"] == pack)["entries"]
-            self.assertTrue(set(dealt).issubset(selected))
-            self.assertGreater(len(set(dealt)), 1)
-        self.assertIn('none at all when the category does not fit the image', self.composer()[0].system_message)
+        self.assertEqual({tuple(sorted(hand)) for hand in hands}, {("Camera & Composition",)})
+        # A selected Objects or Lighting pack is the user's instruction: one of its entries is needed in every image,
+        # dealt through the whole pack.
+        objects = [image["needed"]["Objects & Props"] for image in images]
+        lights = [image["needed"]["Lighting"] for image in images]
+        for category, dealt in (("Camera & Composition", [entry for hand in hands for entry in hand["Camera & Composition"]]),
+                                ("Objects & Props", [entry for needed in objects for entry in needed]),
+                                ("Lighting", [entry for needed in lights for entry in needed])):
+            pack = {"Camera & Composition": "Camera & Composition/Camera-Angles", "Objects & Props": "Objects/Furniture",
+                    "Lighting": "Lighting/Dramatic"}[category]
+            self.assertEqual(set(dealt), set(next(p for p in load_catalog()["packs"] if p["id"] == pack)["entries"]),
+                             "every entry is dealt")
+        self.assertTrue(all(len(needed) == 1 for needed in objects + lights), "one object and one light per image")
+        system = " ".join(self.composer()[0].system_message.split())
+        self.assertIn('none at all when the category does not fit the image', system)
+        # Live scenes fixed restraints to furniture the place lacked and wrote a mark on a body part against a wall.
+        self.assertIn("A used entry agrees with the positions, the space and the camera", system)
+        # A live run with three suggestions per category used two or three of them in one image.
+        self.assertTrue(all(len(hand[category]) == 1 for hand in hands for category in hand), "one suggestion per category")
+        self.assertIn("use at most one per category", system)
 
-    def test_pack_descriptions_reach_the_scene_writer_and_the_fitting_call(self):
+    def lights(self, request, things=""):
+        catalog = load_catalog(user_root=False)
+        catalog["packs"].append({"id": "Objects/Test-Lights", "name": "Light Sources", "category": "Objects & Props",
+                                 "description": "", "source": "builtin",
+                                 "entries": ["lantern: a lantern swinging from a hook", "double lantern: two lanterns on one pole",
+                                             "candle stub", "oil lamp", "torch", "glow stick", "string lights", "desk lamp",
+                                             "flashlight beam"]})
+        self.calls.clear()
+        knight = [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+        self.write(self.brief(request, knight, amount=4, things=things), ["Objects/Test-Lights"], catalog=catalog)
+        images = composer_user(self.composer()[0].user_message)["images"]
+        return [image.get("needed", image.get("suggested", {})).get("Objects & Props") for image in images]
+
+    def test_a_request_naming_one_thing_gets_that_entry_in_every_image_and_nothing_else(self):
+        # A live run gave every image three unrelated entries of a pack and almost never the entry about the one object
+        # the request names.
+        self.assertEqual(self.lights("A knight holding a red lantern", "a red lantern"),
+                         [["lantern: a lantern swinging from a hook"]] * 4,
+                         "the entry named in full wins over one that only shares the word")
+
+    def test_only_the_things_the_request_keeps_name_an_entry(self):
+        # A live set read words of the act as asking for objects that share them: a word of the act is no thing. Only
+        # Understanding's kept objects name an entry; otherwise the selected pack's objects are dealt across the set.
+        hands = self.lights("A knight holding a lamp and practicing his torch juggling")
+        self.assertNotEqual(hands, [["torch"]] * 4, "no kept thing: no word of the act names an entry")
+        self.assertEqual(len({entry for hand in hands for entry in hand}), 4, "a different object in every image")
+        self.assertEqual(self.lights("A knight practicing his torch juggling", "his torch"), [["torch"]] * 4)
+        # Understanding's kept objects are the words that mention things, and can name an activity ("practicing
+        # juggling" kept "juggling"): only an entry whose whole name they say is needed, so an activity names none and
+        # the pack's objects are dealt instead.
+        hands = self.lights("A knight practicing juggling at night", "juggling")
+        self.assertEqual(len({entry for hand in hands for entry in hand}), 4)
+        from goated_prompter.features.dataset.v2.scenes.entries import named_in
+        # A live set kept a thing described by its material and then needed other things of that material.
+        self.assertEqual(named_in(["paper lantern", "paper fan", "flying kite", "kite"], {"small", "paper", "kite"}),
+                         ["kite"], "the whole name, never one shared word")
+
+    def test_a_request_asking_for_the_kind_in_general_gets_its_named_entry_and_one_other(self):
+        hands = self.lights("A knight carrying light sources, among them a lantern", "light sources; a lantern")
+        self.assertTrue(all(len(hand) == 2 and "lantern" in hand[0] and "lantern" not in hand[1] for hand in hands), hands)
+
+    def test_a_word_of_a_packs_name_that_is_not_its_kind_never_asks_for_the_whole_pack(self):
+        # A request word that was only the first word of a pack's name read as asking for the whole pack: every image
+        # also got a random other place, and a live run kept only one of six images in the requested place.
+        import random
+        spaces = ["a library table", "a quiet library aisle", "a museum hall", "a storage room", "a cafe",
+                  "a music room", "a hotel lobby", "a park bench", "a train", "a balcony", "a garden", "a garage"]
+        groups = [{"category": "Spaces", "packs": [{"name": "Reading Spaces", "entries": spaces}]}]
+        hands = scenes.entries.deal_hands(groups, 6, random.Random(3), words=frozenset({"people", "reading", "library"}))
+        self.assertTrue(all(hand["Spaces"] and all("library" in entry for entry in hand["Spaces"])
+                            for hand in hands.values()), hands)
+        general = scenes.entries.deal_hands(groups, 6, random.Random(3), words=frozenset({"reading", "spaces", "library"}))
+        self.assertTrue(all(len(hand["Spaces"]) == 2 for hand in general.values()), "the kind asked for in general")
+
+    def test_a_request_word_naming_another_categorys_pack_never_pins_one_entry(self):
+        # A live request about "public" places, with an Actions & Poses pack called Public Risk, got the one prop entry
+        # that also said "public" in all ten images.
+        import random
+        props = ["a public notice taped to his back", "a paper map", "a wooden chair", "a red scarf", "a lamp",
+                 "a blue cup", "a book", "a clock"]
+        groups = [{"category": "Actions & Poses", "packs": [{"name": "Public Walks", "entries": ["A walks past B"]}]},
+                  {"category": "Objects & Props", "packs": [{"name": "Things", "entries": props}]}]
+        hands = scenes.entries.deal_hands(groups, 6, random.Random(3), words=frozenset({"two", "people", "public", "places"}))
+        self.assertGreater(len({hand["Objects & Props"][0] for hand in hands.values()}), 1, hands)
+        named = scenes.entries.deal_hands(groups, 6, random.Random(3), words=frozenset({"public", "notice"}))
+        self.assertEqual({hand["Objects & Props"][0] for hand in named.values()}, {"a public notice taped to his back"},
+                         "a word of its own that the request names still asks for that entry")
+
+    def test_an_entry_about_less_of_the_request_gives_way_to_one_about_more(self):
+        # "room" was in a quarter of a live Spaces pack, so every other room counted as the requested one.
+        rooms = ["a reading room corner", "a quiet reading room", "a storage room", "a music room", "a hotel room",
+                 *(f"outdoor place {number}" for number in range(15))]
+        self.assertEqual(scenes.requested_entries(rooms, frozenset({"reading", "room"})),
+                         ["a reading room corner", "a quiet reading room"])
+        lights = ["a lantern", "an oil lamp", "a desk lamp", "a torch", "a candle", "a spotlight", "a glow stick", "a fire"]
+        self.assertEqual(scenes.requested_entries(lights, frozenset({"lantern", "oil", "lamp"})),
+                         ["a lantern", "an oil lamp"], "two things the request names both stay")
+
+    def test_a_request_word_that_most_entries_share_never_counts_and_other_runs_deal_as_before(self):
+        entries = [f"the one who serves with toy {n}" for n in range(8)]
+        self.assertEqual(scenes.requested_entries(entries, frozenset({"serves", "toy"})), [])
+        self.assertEqual(scenes.requested_entries(["a lantern", "a lamp"], frozenset({"lamp"})), ["a lamp"])
+        import random
+        groups = [{"category": "Lighting", "packs": [{"entries": ["spotlight", "chiaroscuro", "red light"]}]}]
+        self.assertEqual(scenes.entries.deal_hands(groups, 4, random.Random(3)),
+                         scenes.entries.deal_hands(groups, 4, random.Random(3), words=frozenset({"knight"})),
+                         "no entry about the request: the same seeded deal as before")
+
+    def slot_packs(self, poses, props=("wine glass", "teapot", "fruit bowl", "candle"), people=None):
+        """A catalog with a pose pack and a props pack (people: {entry: count} for either)."""
+        catalog = load_catalog(user_root=False)
+        for ident, name, category, entries in (("Actions & Poses/Test-Poses", "Test Poses", "Actions & Poses", poses),
+                                               ("Objects/Test-Props", "Test Props", "Objects & Props", props)):
+            needs = {entry: count for entry, count in (people or {}).items() if entry in entries}
+            catalog["packs"].append({"id": ident, "name": name, "category": category, "description": "",
+                                     "source": "built-in", "entries": list(entries), **({"people": needs} if needs else {})})
+        self.calls.clear()
+        return catalog
+
+    PAIR = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
+            {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
+    SOLO = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1}]
+
+    def test_an_entry_with_a_slot_is_used_only_when_the_pack_it_names_is_selected(self):
+        catalog = self.slot_packs(["two people by the table, one holding [Test Props]",
+                                   "two people seated, one pouring from [Test-Props: teapot]",
+                                   "two people standing, one holding [Not Selected Pack]",
+                                   "two people kneeling, one holding [Test Props: anvil]",
+                                   "two people dancing"])
+        self.copy_dealt = True
+        result = self.write(self.brief("A couple", self.PAIR, amount=4), ["Actions & Poses/Test-Poses", "Objects/Test-Props"],
+                            catalog=catalog)
+        kept = ["two people by the table, one holding [Test Props]", "two people seated, one pouring from [Test-Props: teapot]",
+                "two people dancing"]
+        user = composer_user(self.composer()[0].user_message)
+        self.assertEqual(set(image["entry"] for image in user["images"]), set(kept),
+                         "a slot names a pack by its name or file name, and kept slots stay as written")
+        for unused in ("standing", "kneeling"):
+            self.assertNotIn(unused, user["vocabulary"], "a slot nothing selected can fill: never used")
+        self.assertIn("teapot", user["vocabulary"], "the pack a slot names is offered beside it")
+        self.assertEqual(len(self.composer()), 1)
+        self.assertTrue(result["complete"])
+
+    def test_slots_work_in_every_category(self):
+        catalog = self.slot_packs(["two people dancing", "two people resting"])
+        catalog["packs"].append({"id": "Lighting/Test-Light", "name": "Test Light", "category": "Lighting",
+                                 "description": "", "source": "built-in",
+                                 "entries": ["candlelight falling on [Test Props]", "light from [Actions & Poses]",
+                                             "a lamp beside [Not Selected Pack]"]})
+        self.write(self.brief("A couple", self.PAIR, amount=2),
+                   ["Actions & Poses/Test-Poses", "Objects/Test-Props", "Lighting/Test-Light"], catalog=catalog)
+        lights = {entry for image in composer_user(self.composer()[0].user_message)["images"]
+                  for entry in image["needed"]["Lighting"]}
+        self.assertEqual(lights, {"candlelight falling on [Test Props]", "light from [Actions & Poses]"})
+
+    def test_entries_are_made_for_the_casts_number_of_people(self):
+        poses = ["two people dancing close", "the person stretching by the window", "the person reading"]
+        props = ["wine glass", "two-seat swing", "teapot"]
+        people = {"two people dancing close": 2, "two-seat swing": 2, "the person reading": 1}
+        catalog = self.slot_packs(poses, props, people)
+        self.write(self.brief("A man at home", self.SOLO, amount=4), ["Actions & Poses/Test-Poses", "Objects/Test-Props"],
+                   catalog=catalog)
+        user = composer_user(self.composer()[0].user_message)
+        self.assertEqual({image["entry"] for image in user["images"]},
+                         {"the person reading", "the person stretching by the window"}, "an entry without a count fits")
+        self.assertNotIn("two people dancing close", user["vocabulary"])
+        self.assertNotIn("two-seat swing", user["vocabulary"])
+        dealt = {entry for image in user["images"] for entry in image["needed"]["Objects & Props"]}
+        self.assertEqual(dealt, {"wine glass", "teapot"}, "an object without a count always stays")
+        catalog = self.slot_packs(poses, props, people)
+        self.write(self.brief("A couple at home", self.PAIR, amount=4), ["Actions & Poses/Test-Poses", "Objects/Test-Props"],
+                   catalog=catalog)
+        user = composer_user(self.composer()[0].user_message)
+        self.assertEqual({image["entry"] for image in user["images"]},
+                         {"two people dancing close", "the person stretching by the window"},
+                         "a pair gets the entries made for two, never one made for one person alone")
+        self.assertEqual({entry for image in user["images"] for entry in image["needed"]["Objects & Props"]},
+                         {"wine glass", "two-seat swing", "teapot"}, "an object for fewer people than the cast still fits")
+
+    def test_a_kept_action_lets_only_entries_that_show_it_fit(self):
+        # A request naming one position got scenes built on other positions its activity also covers.
+        catalog = self.slot_packs(["two people dancing close", "two people dancing apart", "two people reading a map",
+                                   "two people cooking side by side"])
+        brief = self.brief("A couple dancing", self.PAIR, amount=4)
+        brief["kept_words"] = {"action": "dancing"}
+        self.write(brief, ["Actions & Poses/Test-Poses"], catalog=catalog)
+        user = composer_user(self.composer()[0].user_message)
+        self.assertEqual({image["entry"] for image in user["images"]}, {"two people dancing close", "two people dancing apart"})
+        self.assertNotIn("cooking", user["vocabulary"], "an entry that does not show the action is never offered")
+        self.assertFalse([call for call in self.calls if call.diagnostic_stage == "dataset_v2:entries"], "no model call")
+        self.calls.clear()
+        self.write(self.brief("A couple", self.PAIR, amount=4), ["Actions & Poses/Test-Poses"],
+                   catalog=self.slot_packs(["two people dancing close", "two people dancing apart",
+                                            "two people reading a map", "two people cooking side by side"]))
+        self.assertEqual(len({image["entry"] for image in composer_user(self.composer()[0].user_message)["images"]}), 4,
+                         "an action the request leaves open: every entry, a different one for each image")
+
+    def test_a_request_that_rules_an_act_out_never_gets_it(self):
+        catalog = self.slot_packs(["two people dancing close", "two people kneeling by a fire", "two people reading a map"])
+        brief = {**self.brief("A couple", self.PAIR, amount=3), "avoid": ["no kneeling"]}
+        self.write(brief, ["Actions & Poses/Test-Poses"], catalog=catalog)
+        self.assertNotIn("kneeling", composer_user(self.composer()[0].user_message)["vocabulary"])
+
+    def test_packs_without_slots_or_counts_are_written_exactly_as_before(self):
+        packs = ["Actions & Poses/Romance", "Lighting/Dramatic", "Objects/Furniture"]
+        self.write(self.brief("A couple", self.PAIR, amount=3), packs)
+        now = [(call.system_message, call.user_message) for call in self.calls]
+        self.calls.clear()
+        with patch.object(scenes, "only_fillable", lambda groups: groups), \
+                patch.object(scenes, "fit_cast", lambda groups, size: groups):
+            self.write(self.brief("A couple", self.PAIR, amount=3), packs)
+        self.assertEqual(now, [(call.system_message, call.user_message) for call in self.calls])
+
+    def test_pack_descriptions_reach_the_scene_writer(self):
         catalog = load_catalog(user_root=False)
         for pack in catalog["packs"]:
-            if pack["id"] in ("Actions & Poses/Solo-Activities", "Lighting/Dramatic"):
+            if pack["id"] in ("Actions & Poses/Solo-Activities", "Camera & Composition/Camera-Angles"):
                 pack["description"] = f"note for {pack['name']}"
         brief = self.brief("A knight", [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], amount=2)
-        self.write(brief, ["Actions & Poses/Solo-Activities", "Lighting/Dramatic"], catalog=catalog)
+        self.write(brief, ["Actions & Poses/Solo-Activities", "Camera & Composition/Camera-Angles"], catalog=catalog)
         vocabulary = composer_user(self.composer()[0].user_message)["vocabulary"]
-        self.assertIn('Pack "Dramatic" (its author\'s note: note for Dramatic):', vocabulary)
+        self.assertIn('Pack "Camera Angles" (its author\'s note: note for Camera Angles):', vocabulary)
+        self.assertIn('Pack "Solo Activities" (its author\'s note: note for Solo Activities):', vocabulary)
         self.assertIn("its author's note", self.composer()[0].system_message)
-        fit = next(call for call in self.calls if call.diagnostic_stage == "dataset_v2:entries")
-        rows = json.loads(fit.user_message)["entries"].values()
-        self.assertEqual({row["category"] for row in rows}, {"Actions & Poses", "Lighting"})
-        for row in rows:
-            self.assertEqual(row["notes"], ["note for " + {"Actions & Poses": "Solo Activities", "Lighting": "Dramatic"}[row["category"]]])
 
     def test_the_sample_keeps_every_pack_and_its_description(self):
         groups = [{"category": "Objects & Props", "instruction": "",
@@ -185,7 +476,7 @@ class SceneVocabulary(unittest.TestCase):
         brief = self.brief("A knight", [{"label": "knight", "gender": "male", "custom": "", "pronoun": "he", "count": 1}], amount=1)
         result = self.write(brief, ["Lighting/Dramatic"])
         prompts.write_prompts({"backend": "mock"}, self.request, brief, result["scenes"], progress=lambda _: None)
-        builder = [call for call in self.calls if call.diagnostic_stage not in ("dataset_v2:scenes", "dataset_v2:entries")]
+        builder = [call for call in self.calls if call.diagnostic_stage != "dataset_v2:scenes"]
         self.assertTrue(builder)
         for call in builder:
             self.assertNotIn("hard chiaroscuro", call.system_message + call.user_message)
@@ -208,159 +499,50 @@ class SceneVocabulary(unittest.TestCase):
         call = self.composer()[0]
         vocabulary = composer_user(call.user_message)["vocabulary"]
         self.assertIn("Actions & Poses\nCore instruction:\nActions & Poses provides vocabulary", vocabulary)
-        self.assertTrue(any(entry in vocabulary for entry in self.romance))
-        for rule in ("If it does, that pose is\n   decided", "If it defines only an\n   action, choose a pose",
-                     "correct gender", "Objects, furniture and surfaces named in an entry", "keeping the pose physically the same"):
-            self.assertIn(rule, call.system_message)
-        for rule in ("replace those placeholders with the actual subject names",
-                     "A group arrangement uses exactly the requested number of people"):
-            self.assertIn(rule, vocabulary)
+        self.assertIn(self.forehead, vocabulary)
+        # Live scenes that rewrote an entry's arrangement reversed or doubled the act, so an entry is used as written:
+        # its people become the scene's, and only what conflicts with the request, the cast or the kept place changes.
+        system = " ".join(call.system_message.split())
+        for rule in ("The entry is the image's act and arrangement and is used as written",
+                     "its people (letters or placeholders) become this scene's people, chosen from the request, with "
+                     "their own pronouns and bodies",
+                     "Adapt only the part that conflicts with the request, the cast or the kept place",
+                     # The final prompt keeps the act's words, so the scene copies them.
+                     "the actions copy its words with only its people replaced",
+                     # A live writer copied the whole earlier image whenever an entry came round again.
+                     "Images dealt the same entry share only its act and pose: each still gets its own place, camera, "
+                     "light and props",
+                     "Entries of every other category are possibilities"):
+            self.assertIn(rule, system)
+        self.assertNotIn("Objects, furniture and surfaces named in an entry are examples", system)
 
-    def test_action_suggestions_are_seeded_but_never_prebind_an_image(self):
+    def test_every_image_is_dealt_its_own_entry_by_the_seed(self):
         pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
                 {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
-        self.fit = self.romance[:3]
-        self.entries = self.fit.copy()
+        self.entries = [self.dance, self.hands, self.forehead]
         self.write(self.brief("A couple", pair, amount=3), ["Actions & Poses/Romance"])
-        images = composer_user(self.composer()[0].user_message)["images"]
-        self.assertTrue(all("entry_id" not in image for image in images))
-        self.assertTrue(all(set(image["suggested"][scenes.ACTIONS_CATEGORY]) == set(self.fit) for image in images))
+        dealt = [image["entry"] for image in composer_user(self.composer()[0].user_message)["images"]]
+        self.assertEqual(len(set(dealt)), 3, "no entry is dealt twice while the pack has more")
         import random
-        entries = [f"entry {number}" for number in range(10)]
-        self.assertEqual(scenes.deal_entries(entries, 10, random.Random(4)), scenes.deal_entries(entries, 10, random.Random(4)))
-        self.assertNotEqual(scenes.deal_entries(entries, 10, random.Random(4)), scenes.deal_entries(entries, 10, random.Random(5)))
-        self.assertEqual(sorted(scenes.deal_entries(entries, 10, random.Random(4)).values()), sorted(entries))
-        self.assertEqual(scenes.deal_entries([], 3, random.Random(4)), {})
-
-    def test_composer_selects_a_reference_instead_of_returning_canonical_text(self):
-        cast = [{"label": "guide", "gender": "", "custom": "", "pronoun": "", "count": 2}]
-        self.write(self.brief("Two guides consulting a map", cast, amount=1), ["Actions & Poses/Romance"])
-        call = self.composer()[0]
-        item = call.json_schema["properties"]["scenes"]["items"]
-        self.assertNotIn("entry", item["properties"])
-        self.assertIn("entry_id", item["required"])
-        choices = composer_user(call.user_message)["action_entries"]
-        self.assertEqual(set(item["properties"]["entry_id"]["enum"]), {None, *choices})
-        self.assertEqual(item["properties"]["entry_id"]["type"], ["string", "null"])
-        self.assertTrue(set(choices.values()).issubset(self.romance))
-        self.assertNotIn("Copy the entry you used word for word", call.system_message)
-
-    def test_placeholder_actions_are_repaired_without_assigning_roles_in_code(self):
-        for count in (2, 4):
-            with self.subTest(people=count):
-                self.calls.clear()
-                labels = ["curator", "courier", *[f"observer {n}" for n in range(1, count - 1)]]
-                cast = [{"label": label, "gender": "", "custom": "", "pronoun": "", "count": 1} for label in labels]
-                entry = "one person passes a map to the other person" if count == 2 else (
-                    "one person passes a map to another while the others watch from beside them")
-                catalog = {**self.catalog, "packs": [{**pack, "entries": [entry]} if pack["id"] == "Actions & Poses/Romance"
-                                                    else pack for pack in self.catalog["packs"]]}
-                action = "courier passes the map to curator" + (" while observer 1 and observer 2 watch" if count == 4 else "")
-                positions = {"courier": "left, standing facing curator, holding the map out",
-                             "curator": "right, standing facing courier, reaching for the map"}
-                positions.update({label: "standing beside curator, watching courier hand over the map" for label in labels[2:]})
-                emitted = []
-
-                def generate(instruction):
-                    response = self.generate(instruction)
-                    if instruction.diagnostic_stage != "dataset_v2:scenes":
-                        return response
-                    scene = json.loads(response)["scenes"][0]
-                    scene.update(actions=entry if not emitted else action, position=positions)
-                    emitted.append(scene)
-                    return json.dumps({"scenes": [scene]})
-
-                self.backend.generate.side_effect = generate
-                result = self.write(self.brief("courier hands a map to curator; any observers watch", cast, amount=1),
-                                    ["Actions & Poses/Romance"], catalog=catalog)
-                self.assertTrue(result["complete"])
-                self.assertEqual(len(self.composer()), 2, "placeholder leakage must still trigger repair")
-                self.assertIn("its actions do not name", self.composer()[1].system_message)
-                finished = result["scenes"][0]
-                self.assertEqual(finished["actions"], action, "giver follows request, not first cast label")
-                self.assertEqual(finished["position"], positions)
-                self.assertEqual(finished["entry"], entry)
-                self.assertNotIn("entry_id", finished)
-                self.assertEqual(set(finished["subjects"]), set(labels))
-                for field in ("subjects", "extras", "space", "camera"):
-                    self.assertEqual(finished[field], scenes.retire_fields(emitted[-1])[field])
-
-    def test_a_compatible_alternative_keeps_its_exact_reference_and_named_builder_handoff(self):
-        first = "one person carries the other person in their arms"
-        alternative = "Piggyback: one person carries the other person on their back."
-        catalog = {**self.catalog, "packs": [{**pack, "entries": [alternative, first]} if pack["id"] == "Actions & Poses/Romance"
-                                            else pack for pack in self.catalog["packs"]]}
-        cast = [{"label": label, "gender": "", "custom": "", "pronoun": "", "count": 1} for label in ("rider", "carrier")]
-        action = "carrier carries rider in a Piggyback"
-        positions = {"carrier": "standing, supporting rider on carrier's back with both arms under rider's thighs",
-                     "rider": "on carrier's back, facing forward, arms around carrier's shoulders"}
-
-        def generate(instruction):
-            response = self.generate(instruction)
-            if instruction.diagnostic_stage != "dataset_v2:scenes":
-                return response
-            user = composer_user(instruction.user_message)
-            self.assertNotIn("entry_id", user["images"][0], "no candidate is pre-bound")
-            scene = json.loads(response)["scenes"][0]
-            chosen = next(key for key, text in user["action_entries"].items() if text == alternative)
-            scene.update(entry_id=chosen, actions=action, position=positions)
-            return json.dumps({"scenes": [scene]})
-
-        self.backend.generate.side_effect = generate
-        result = self.write(self.brief("carrier carries rider", cast, amount=1), ["Actions & Poses/Romance"], catalog=catalog)
-        self.assertTrue(result["complete"])
-        self.assertEqual(len(self.composer()), 1)
-        scene = result["scenes"][0]
-        self.assertEqual(scene["entry"], alternative)
-        self.assertEqual(scene["actions"], action)
-        self.assertEqual(scene["position"], positions)
-        self.assertEqual(set(scene["subjects"]), {"rider", "carrier"})
-        prompts.write_prompts({"backend": "mock"}, self.request, self.brief("carrier carries rider", cast, amount=1),
-                              result["scenes"], progress=lambda _: None)
-        builder = self.calls[-1]
-        self.assertIn("position name: Piggyback", builder.user_message)
-        self.assertIn(action, builder.user_message)
-        self.assertNotIn(alternative, builder.user_message, "canonical placeholder text is not Builder input")
-
-    def test_unknown_entry_ids_never_become_saved_vocabulary_references(self):
-        cast = [{"label": "guide", "gender": "", "custom": "", "pronoun": "", "count": 2}]
-        self.entries = ["unknown vocabulary"] * scenes.ROUNDS
-        result = self.write(self.brief("Two guides", cast, amount=1), ["Actions & Poses/Romance"])
-        self.assertFalse(result["complete"])
-        self.assertEqual(result["scenes"], [])
-        self.assertEqual(len(self.composer()), scenes.ROUNDS)
-        self.assertIn("entry_id", result["missing"][0]["reasons"][0])
-
-    def test_reference_binding_does_not_admit_an_extra_participant(self):
-        cast = [{"label": "guide", "gender": "", "custom": "", "pronoun": "", "count": 2}]
-        emitted = []
-
-        def generate(instruction):
-            response = self.generate(instruction)
-            if instruction.diagnostic_stage != "dataset_v2:scenes":
-                return response
-            scene = json.loads(response)["scenes"][0]
-            if not emitted:
-                scene["subjects"]["visitor"] = dict(SCENE)
-                scene["position"]["visitor"] = "beside the guides"
-            emitted.append(scene)
-            return json.dumps({"scenes": [scene]})
-
-        self.backend.generate.side_effect = generate
-        result = self.write(self.brief("Two guides", cast, amount=1), ["Actions & Poses/Romance"])
-        self.assertTrue(result["complete"])
-        self.assertEqual(len(self.composer()), 2)
-        self.assertIn("exactly guide 1, guide 2", self.composer()[1].system_message)
-        scene = result["scenes"][0]
-        self.assertEqual(set(scene["subjects"]), {"guide 1", "guide 2"})
-        self.assertEqual(set(scene["position"]), {"guide 1", "guide 2"})
+        from goated_prompter.features.dataset.v2.scenes import actions
+        groups = [{"name": f"kind {kind}", "entries": [f"entry {kind}{number}" for number in range(5)]} for kind in "ab"]
+        deal = lambda seed: actions.deal_actions(groups, 10, random.Random(seed))
+        self.assertEqual(deal(4), deal(4))
+        self.assertNotEqual(deal(4), deal(5))
+        self.assertEqual(sorted(deal(4).values()), sorted(entry for group in groups for entry in group["entries"]))
+        self.assertEqual(len({entry[:7] for entry in list(deal(4).values())[:2]}), 2, "the first two images: both kinds")
+        self.assertEqual(set(actions.deal_actions(groups, 4, random.Random(4), locked=True).values()).__len__(), 1)
 
     def test_a_scene_may_keep_neutral_wording_from_an_entry(self):
         labels = ["man", "woman"]
         scene = {"subjects": {label: dict(SCENE) for label in labels}, "position": {"man": "kneeling", "woman": "on all fours"},
                  "actions": "one person kneels behind the other person", "space": "a cabin", "lighting": "lamp",
-                 "mood": "warm", "camera": "side view", "extras": "rug"}
+                 "mood": "warm", "camera": "side view", "extras": "rug",
+                 "frame": {label: {"shows": "full body", "face": "visible"} for label in labels}}
         self.assertEqual(scenes.scene_errors(scene, labels, []), [])
+        # The scene rules allow empty extras, so an image with nothing to add is never asked again for it.
+        self.assertEqual(scenes.scene_errors({**scene, "extras": ""}, labels, []), [])
+        self.assertNotEqual(scenes.scene_errors({**scene, "camera": " "}, labels, []), [])
 
     def test_the_builder_gets_the_position_name_of_the_entry(self):
         scene = {"slot": 1, "subjects": {}, "position": {}, "actions": "they dance", "space": "hall", "lighting": "lamps",
@@ -370,22 +552,10 @@ class SceneVocabulary(unittest.TestCase):
         self.assertIn("in a Slow  Dance\nposition name: slow dance\n", prompts.scene_text(scene))
         self.assertEqual(prompts.position_name({**scene, "entry": "two people holding hands"}), "")
         self.assertIn("use that name word for word", prompts.SCENE_RULES)
-
-    def test_bundled_position_names_reach_builder_only_when_the_actions_keep_them(self):
-        named = [entry for pack in self.catalog["packs"] if pack["category"] == "Actions & Poses"
-                 for entry in pack["entries"] if ":" in entry]
-        self.assertTrue(named, "bundled actions must exercise the existing named-position handoff")
-        for entry in named:
-            name = entry.partition(":")[0]
-            with self.subTest(name=name):
-                scene = {"slot": 1, "subjects": {}, "position": {}, "actions": entry,
-                         "space": "hall", "lighting": "lamps", "mood": "calm", "camera": "wide",
-                         "extras": "none", "entry": entry}
-                self.assertEqual(prompts.position_name(scene), name)
-                self.assertIn(f"position name: {name}\n", prompts.scene_text(scene))
-                scene["actions"] = "The people stand apart and examine a map."
-                self.assertEqual(prompts.position_name(scene), "")
-                self.assertNotIn("position name:", prompts.scene_text(scene))
+        # Image models know a position by its name, so the final prompt keeps the name the scene's actions give; the
+        # scene writer names the position its pose really is.
+        self.assertNotIn("name no position", prompts.SCENE_RULES)
+        self.assertIn("with the act's own verb and the position's name", scenes.NSFW_RULE)
 
 
     def test_scene_ideas_never_get_vocabulary(self):
@@ -399,409 +569,85 @@ class SceneVocabulary(unittest.TestCase):
         self.assertNotIn("SELECTED VOCABULARY", call.user_message)
         self.assertNotIn("ACTIONS & POSES ENTRY", call.system_message)
         self.assertNotIn("looks", json.dumps(composer_user(call.user_message)["images"]))
-        self.assertFalse(any(call.diagnostic_stage == "dataset_v2:entries" for call in self.calls))
         self.assertEqual(result["vocabulary"], {"selection": {"packs": []}})
 
-    def test_an_entry_is_used_by_at_most_two_images_and_an_overused_one_is_asked_again(self):
+    def test_a_locked_part_gets_one_pose_and_no_suggestions_for_its_category(self):
+        # A pose dataset dealt each image a different entry of the act, so the pose drifted from image to image.
         pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
                 {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
-        first, second = self.romance[:2]
-        self.fit = [first, second, self.romance[2]]
-        self.entries = [first] * 3 + [second]
+        brief = self.brief("A couple", pair, amount=4)
+        brief["consistency"] = {**brief["consistency"], "action": "locked", "light": "locked"}
+        self.write(brief, ["Actions & Poses/Romance", "Lighting/Dramatic"])
+        images = composer_user(self.composer()[0].user_message)["images"]
+        self.assertEqual(len({image["entry"] for image in images}), 1, "one pose for the whole set")
+        self.assertTrue(all("Lighting" not in image.get("suggested", {}) for image in images), "never a suggestion")
+        self.assertEqual(len({tuple(image["needed"]["Lighting"]) for image in images}), 1, "the light is locked")
+        self.assertIn("used by fewer than 4 images", self.composer()[0].system_message, "nobody is told to move off it")
+        self.calls.clear()
+        brief["consistency"] = {**brief["consistency"], "action": "themed", "light": "free"}
+        self.write(brief, ["Actions & Poses/Romance", "Lighting/Dramatic"])
+        images = composer_user(self.composer()[0].user_message)["images"]
+        self.assertGreater(len({image["entry"] for image in images}), 1)
+        self.assertGreater(len({tuple(image["needed"]["Lighting"]) for image in images}), 1)
+
+    def test_an_entry_used_by_more_images_than_the_cap_is_kept_and_later_batches_see_the_count(self):
+        # Reusing an entry is repetition, which the vocabulary's deal handles: the scene is kept, never asked again.
+        pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
+                {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
+        self.entries = [self.dance] * 3
         result = self.write(self.brief("A couple", pair, amount=3), ["Actions & Poses/Romance"])
         self.assertTrue(result["complete"])
-        self.assertEqual([scene["entry"] for scene in result["scenes"]],
-                         [first, first, second])
-        retry = self.composer()[1]
-        self.assertIn(f'the entry "{first}" is already used by 2 images', retry.system_message)
-        self.assertEqual(composer_user(retry.user_message)["already_used"]["entries"], {first: 2})
-        self.assertIn("at most 2 images", self.composer()[0].system_message)
+        self.assertEqual([scene["entry"] for scene in result["scenes"]], [self.dance] * 3)
+        self.assertEqual(len(self.composer()), 1, "nobody is asked again for a reused entry")
+        self.assertIn("used by fewer than 2 images", self.composer()[0].system_message)
+        self.entries = [self.dance] * 12
+        self.calls.clear()
+        self.write(self.brief("A couple", pair, amount=12), ["Actions & Poses/Romance"])
+        self.assertEqual(composer_user(self.composer()[1].user_message)["already_used"]["entries"], {self.dance: 10})
 
     def test_an_entry_that_is_not_in_the_vocabulary_is_asked_again(self):
         pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
                 {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
-        expected = self.romance[2]
-        self.fit = [expected]
-        self.entries = ["a made-up entry", expected]
+        self.entries = ["a made-up entry", self.hands.upper().replace(" ", "   ")]
         result = self.write(self.brief("A couple", pair, amount=1), ["Actions & Poses/Romance"])
-        self.assertEqual(result["scenes"][0]["entry"], expected)
-        self.assertIn('"entry_id" must be null or one of the IDs in action_entries', self.composer()[1].system_message)
+        self.assertEqual(result["scenes"][0]["entry"], self.hands)
+        self.assertIn("copied word for word", self.composer()[1].system_message)
 
-    def test_only_shortlisted_actions_are_offered_and_available_for_binding(self):
+    def test_only_entries_that_fit_the_request_are_offered_dealt_and_counted(self):
         pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
                 {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
-        self.fit = self.romance[:2]
-        self.entries = self.fit * 2 + [self.fit[0]]
-        result = self.write(self.brief("A couple at home", pair, amount=5), ["Actions & Poses/Romance"])
-        fitting = [call for call in self.calls if call.diagnostic_stage == "dataset_v2:entries"]
-        self.assertEqual(len(fitting), 1)
-        self.assertIn("A couple at home", fitting[0].user_message)
-        self.assertIn('"cast"', fitting[0].user_message)
+        brief = self.brief("A couple with hands joined", pair, amount=5)
+        brief["kept_words"] = {"action": "hands joined"}
+        romance = next(pack for pack in self.catalog["packs"] if pack["id"] == "Actions & Poses/Romance")["entries"]
+        seated = next(entry for entry in romance if "hands joined between their knees" in entry)
+        self.entries = [self.hands, seated] * 2 + [self.hands]
+        result = self.write(brief, ["Actions & Poses/Romance"])
         first = self.composer()[0]
         vocabulary = composer_user(first.user_message)["vocabulary"]
-        for entry in self.fit:
-            self.assertIn(entry, vocabulary)
-        self.assertNotIn(self.romance[2], vocabulary, "an entry that does not fit is never offered")
-        user = composer_user(first.user_message)
-        self.assertEqual(set(user["action_entries"].values()), set(self.fit))
-        self.assertTrue(all("entry_id" not in image for image in user["images"]))
-        self.assertIn("at most 3 images", first.system_message, "five images share two fitting entries")
+        self.assertIn(self.hands, vocabulary)
+        self.assertNotIn(self.forehead, vocabulary, "an entry that does not show the action is never offered")
+        self.assertEqual({image["entry"] for image in composer_user(first.user_message)["images"]},
+                         {self.hands, seated, self.dance}, "the slow dance joins one hand of each too")
+        self.assertIn("used by fewer than 2 images", first.system_message, "five images share three fitting entries")
         self.assertTrue(result["complete"])
 
     def test_when_no_entry_fits_the_writer_gets_no_actions_vocabulary(self):
         pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
                 {"label": "woman", "gender": "female", "custom": "", "pronoun": "she", "count": 1}]
-        self.fit = []
-        result = self.write(self.brief("A couple", pair, amount=2), ["Actions & Poses/Romance", "Lighting/Dramatic"])
+        brief = self.brief("A couple juggling", pair, amount=2)
+        brief["kept_words"] = {"action": "juggling"}
+        result = self.write(brief, ["Actions & Poses/Romance", "Camera & Composition/Camera-Angles"])
         call = self.composer()[0]
         vocabulary = composer_user(call.user_message)["vocabulary"]
-        self.assertNotIn("Actions & Poses", vocabulary)
-        self.assertIn("Lighting", vocabulary)
+        self.assertNotIn("Actions & Poses", vocabulary, "the request's act is never replaced by an unrelated entry")
+        self.assertIn("Camera & Composition", vocabulary)
         self.assertNotIn("ACTIONS & POSES ENTRY", call.system_message)
         self.assertTrue(result["complete"])
 
     def test_fewer_entries_than_images_raise_the_cap(self):
-        self.assertEqual(scenes.entry_cap(["a", "b", "c"], 10), 4)
-        self.assertEqual(scenes.entry_cap(["a"] * 20, 10), 2)
-        self.assertIsNone(scenes.entry_cap([], 10))
-
-    def map_catalog(self):
-        # Entries and request retained from the 20261021-164227 failure; no live model is used here.
-        seated = ("One person seated while the other person stands beside them, leaning slightly toward the same "
-                  "open page and pointing to a detail on it.")
-        walking = ("Two people walking side by side in the same direction, one turning their head toward the other "
-                   "while both keep space for their strides.")
-        return {**self.catalog, "packs": [
-            {"id": "actions/page", "name": "Page", "category": scenes.ACTIONS_CATEGORY, "entries": [seated]},
-            {"id": "actions/travel", "name": "Travel", "category": scenes.ACTIONS_CATEGORY, "entries": [walking]},
-            {"id": "objects/map", "name": "Map", "category": "Objects & Props", "entries": ["a folded paper map"]},
-            {"id": "spaces/city", "name": "City", "category": "Spaces", "entries": ["a covered market"]}]}
-
-    def map_brief(self, amount=10):
-        request = ("Two adult companions walk side by side through a city while consulting the same paper map. "
-                   "One holds the open map and the other points out their route while both keep walking. "
-                   "Keep exactly two people and preserve the walking and map-reading activity in every scene.")
-        brief = self.brief(request, [{"label": "companion", "count": 2, "gender": "", "custom": "", "pronoun": ""}],
-                           amount=amount)
-        brief.update(fixed="two people walking side by side, one holds the map, the other points out their route",
-                     must=["exactly two people", "preserve the walking and map-reading activity"])
-        brief["input"]["seed"] = 173
-        return brief
-
-    def test_captured_incompatible_candidate_can_be_declined_without_losing_other_vocabulary(self):
-        catalog = self.map_catalog()
-        self.fit = catalog["packs"][0]["entries"]
-        self.entries = [None] * 10
-        messages = []
-        result = scenes.write_scenes({"backend": "mock"}, self.request, self.map_brief(), progress=messages.append,
-                                     vocabulary={"packs": [p["id"] for p in catalog["packs"]]}, catalog=catalog)
-        self.assertTrue(result["complete"])
-        user = composer_user(self.composer()[0].user_message)
-        self.assertEqual(list(user["action_entries"].values()), self.fit)
-        self.assertTrue(all("entry_id" not in image for image in user["images"]))
-        self.assertTrue(all("entry" not in scene for scene in result["scenes"]), "null must never fall back to a candidate")
-        self.assertTrue(all("both keep walking" in scene["actions"] for scene in result["scenes"]))
-        for image in user["images"]:
-            self.assertEqual(image["suggested"]["Objects & Props"], ["a folded paper map"])
-        self.assertEqual([entry for image in user["images"] for entry in image["suggested"].get("Spaces", [])],
-                         ["a covered market"], "one spatial offer, not ten recycled offers")
-        self.assertIn('Pack "City"', user["vocabulary"])
-        self.assertTrue(any("0/10 scenes bound; 10 without" in message for message in messages))
-        text = prompts.scene_text(result["scenes"][0])
-        self.assertNotIn(self.fit[0], text)
-        self.assertIn("both keep walking", text)
-
-    def test_captured_walking_candidate_keeps_exact_reference_when_composer_chooses_it(self):
-        catalog = self.map_catalog()
-        walking = catalog["packs"][1]["entries"][0]
-        self.entries = [walking]
-        original = self.generate
-        positions = {"companion 1": "left, striding forward holding the open map in both hands",
-                     "companion 2": "right, striding alongside companion 1 and pointing to the route on the map"}
-        def generate(instruction):
-            response = original(instruction)
-            if instruction.diagnostic_stage != "dataset_v2:scenes":
-                return response
-            scene = json.loads(response)["scenes"][0]
-            scene.update(position=positions, actions="companion 1 and companion 2 walk side by side; companion 1 holds "
-                         "the open map while companion 2 points out their route", extras="a folded paper map")
-            return json.dumps({"scenes": [scene]})
-        self.backend.generate.side_effect = generate
-        result = self.write(self.map_brief(amount=1), [p["id"] for p in catalog["packs"]], catalog)
-        self.assertTrue(result["complete"])
-        scene = result["scenes"][0]
-        self.assertEqual(scene["entry"], walking)
-        self.assertEqual(scene["position"], positions)
-        self.assertNotIn("entry_id", scene)
-        self.assertIn("companion 2 points out their route", prompts.scene_text(scene))
-
-    def test_anchor_exhaustion_can_repair_to_abstention(self):
-        self.fit = self.romance[:3]
-        self.entries = [self.fit[0]] * 3 + [None]
-        result = self.write(self.brief("Two guides", [{"label": "guide", "count": 2, "gender": "", "custom": "", "pronoun": ""}], amount=3),
-                            ["Actions & Poses/Romance"])
-        self.assertTrue(result["complete"])
-        self.assertEqual(sum("entry" in scene for scene in result["scenes"]), 2)
-        self.assertNotIn("entry", result["scenes"][2])
-        self.assertIn("or return null", self.composer()[1].system_message)
-
-    def retrieval(self, groups, response):
-        brief = self.map_brief()
-        brief["_family"] = "qwen"
-        backend = Mock(generate=Mock(return_value=response))
-        result = scenes.shortlist_entries(backend, brief, groups, progress=lambda _: None)
-        return result, backend
-
-    def test_positive_ids_from_original_incomplete_80_entry_case_need_no_coverage_or_recovery(self):
-        groups = [{"category": "Spaces", "packs": [{"entries": [f"place {n}" for n in range(1, 81)]}]}]
-        # The two direct IDs in the original 52/80 response are sufficient in a positive retrieval contract.
-        result, backend = self.retrieval(groups, '{"entries":[21,24]}')
-        self.assertEqual(result, {"Spaces": ["place 21", "place 24"]})
-        self.assertEqual(backend.generate.call_count, 1)
-        instruction = backend.generate.call_args.args[0]
-        self.assertEqual(len(json.loads(instruction.user_message)["entries"]), 80)
-        self.assertEqual(instruction.json_schema["properties"]["entries"]["maxItems"], 20)
-        self.assertEqual(instruction.max_tokens, 224)
-
-    def test_malformed_ids_do_not_discard_independent_valid_shortlist_choices(self):
-        groups = [{"category": "Actions & Poses", "packs": [{"entries": ["one", "two", "three"]}]}]
-        for bad in (0, -1, 4, True, False, "1", 1.5, None, {}, []):
-            with self.subTest(bad=bad):
-                result, backend = self.retrieval(groups, json.dumps({"entries": [3, bad, 1, 3]}))
-                self.assertEqual(result, {"Actions & Poses": ["one", "three"]})
-                self.assertEqual(backend.generate.call_count, 1)
-
-    def test_empty_shortlist_is_valid_and_never_refilled(self):
-        groups = [{"category": category, "packs": [{"entries": ["one", "two"]}]}
-                  for category in ("Actions & Poses", "Spaces")]
-        result, backend = self.retrieval(groups, '{"entries":[]}')
-        self.assertEqual(result, {})
-        self.assertEqual(backend.generate.call_count, 1)
-
-    def test_malformed_shortlist_envelopes_never_restore_action_candidates(self):
-        groups = [{"category": category, "packs": [{"entries": ["one"]}]}
-                  for category in ("Actions & Poses", "Spaces")]
-        for response in ('[]', 'null', '{}', '{"entries":null}', '{"entries":"1"}', '{"entries":[1],"other":[]}'):
-            with self.subTest(response=response):
-                result, backend = self.retrieval(groups, response)
-                self.assertEqual(result, {"Spaces": ["one"]})
-                self.assertEqual(backend.generate.call_count, 1)
-
-    def test_oversized_shortlist_is_bounded_and_empty_catalog_needs_no_call(self):
-        groups = [{"category": "Spaces", "packs": [{"entries": [f"place {n}" for n in range(1, 81)]}]}]
-        result, _ = self.retrieval(groups, json.dumps({"entries": list(range(1, 81))}))
-        self.assertEqual(result, {"Spaces": [f"place {n}" for n in range(1, 21)]})
-        result, backend = self.retrieval([], '{"entries":[]}')
-        self.assertEqual(result, {})
-        backend.generate.assert_not_called()
-
-    def test_duplicate_entries_merge_author_notes_without_duplicating_retrieval_ids(self):
-        groups = [{"category": "Spaces", "packs": [{"entries": ["one"], "description": "first note"},
-                                                    {"entries": ["one"], "description": "second note"}]}]
-        result, backend = self.retrieval(groups, '{"entries":[1]}')
-        self.assertEqual(result, {"Spaces": ["one"]})
-        data = json.loads(backend.generate.call_args.args[0].user_message)
-        self.assertEqual(data["entries"], {"1": {"category": "Spaces", "text": "one",
-                                                  "notes": ["first note", "second note"]}})
-
-    def test_abstention_does_not_bypass_existing_scene_validation(self):
-        self.entries = [None, None]
-        original = self.generate
-        emitted = []
-        def generate(instruction):
-            response = original(instruction)
-            if instruction.diagnostic_stage != "dataset_v2:scenes":
-                return response
-            scene = json.loads(response)["scenes"][0]
-            if not emitted:
-                scene["position"] = {}
-            emitted.append(scene)
-            return json.dumps({"scenes": [scene]})
-        self.backend.generate.side_effect = generate
-        result = self.write(self.map_brief(amount=1), ["Actions & Poses/Romance"])
-        self.assertTrue(result["complete"])
-        self.assertEqual(len(self.composer()), 2)
-        self.assertNotIn("entry", result["scenes"][0])
-        self.assertEqual(set(result["scenes"][0]["position"]), {"companion 1", "companion 2"})
-
-    def test_failed_window_preserves_other_results_and_only_falls_back_to_non_actions(self):
-        groups = [{"category": category, "packs": [{"entries": ["one", "two"]}]}
-                  for category in ("Actions & Poses", "Spaces")]
-        brief = self.map_brief()
-        brief["_family"] = "qwen"
-        backend = Mock(generate=Mock(side_effect=['{"entries":[1]}', 'not json', '{"entries":[]}', 'not json']))
-        messages = []
-        with patch.object(scenes, "SHORTLIST_WINDOW", 1):
-            result = scenes.shortlist_entries(backend, brief, groups, progress=messages.append)
-        self.assertEqual(result, {"Actions & Poses": ["one"], "Spaces": ["two"]})
-        self.assertEqual(backend.generate.call_count, 4, "one call per window, no recovery stage")
-        self.assertTrue(any("unassessed non-action" in message for message in messages))
-
-    def test_malformed_retrieval_retains_non_action_influence_without_canonical_candidates(self):
-        catalog = self.map_catalog()
-        original = self.generate
-        def generate(instruction):
-            if instruction.diagnostic_stage == "dataset_v2:entries":
-                self.calls.append(instruction)
-                return "not json"
-            return original(instruction)
-        self.backend.generate.side_effect = generate
-        result = self.write(self.map_brief(), [p["id"] for p in catalog["packs"]], catalog)
-        self.assertTrue(result["complete"])
-        user = composer_user(self.composer()[0].user_message)
-        self.assertNotIn("action_entries", user)
-        self.assertNotIn("Actions & Poses", user["vocabulary"])
-        self.assertEqual([entry for image in user["images"] for entry in image.get("suggested", {}).get("Spaces", [])],
-                         ["a covered market"])
-        self.assertIn('Pack "City"', user["vocabulary"])
-        self.assertIn("a folded paper map", user["vocabulary"])
-        self.assertTrue(all("entry" not in scene for scene in result["scenes"]))
-
-    def test_retrieval_uses_actual_entries_notes_constraints_and_roles_not_pack_titles(self):
-        catalog = self.map_catalog()
-        catalog["packs"][2]["description"] = "Useful for navigation."
-        brief = self.map_brief()
-        brief.update(avoid=["no racing"], _family="qwen")
-        brief["input"]["rules"] = ["keep the map open"]
-        groups = scenes.selected_vocabulary(catalog, {"packs": [p["id"] for p in catalog["packs"]]})
-        scenes.shortlist_entries(self.backend, brief, groups, progress=lambda _: None)
-        data = json.loads(self.calls[0].user_message)
-        for field in ("fixed", "must", "avoid"):
-            self.assertEqual(data[field], brief[field])
-        self.assertEqual(data["rules"], brief["input"]["rules"])
-        self.assertEqual([person["label"] for person in data["cast"]], ["companion 1", "companion 2"])
-        row = next(row for row in data["entries"].values() if row["text"] == "a folded paper map")
-        self.assertEqual(row["notes"], ["Useful for navigation."])
-        self.assertTrue(all("name" not in row for row in data["entries"].values()))
-
-    def test_multiple_packs_keep_seeded_suggestions_without_repetition_until_deck_exhaustion(self):
-        import random
-        groups = [{"category": "Actions & Poses", "packs": [{"entries": [f"idea {n}" for n in range(4)]},
-                                                             {"entries": [f"idea {n}" for n in range(4, 8)]}]}]
-        hands = scenes.deal_hands(groups, 10, random.Random(7))
-        self.assertEqual(hands, scenes.deal_hands(groups, 10, random.Random(7)))
-        self.assertNotEqual(hands, scenes.deal_hands(groups, 10, random.Random(8)))
-        first_six = [entry for number in (1, 2) for entry in hands[number]["Actions & Poses"]]
-        self.assertEqual(len(set(first_six)), 6)
-        self.assertEqual({entry for hand in hands.values() for entry in hand["Actions & Poses"]},
-                         {f"idea {n}" for n in range(8)})
-
-    def test_three_spatial_entries_are_offered_once_instead_of_recycled_across_ten_images(self):
-        import random
-        from collections import Counter
-        groups = [{"category": "Spaces", "packs": [{"entries": ["market", "courtyard", "canal"]}]}]
-        for total in (1, 10, 25):
-            with self.subTest(total=total):
-                hands = scenes.deal_hands(groups, total, random.Random(173))
-                dealt = [entry for hand in hands.values() for entry in hand.get("Spaces", [])]
-                self.assertEqual(len(dealt), min(total, 3))
-                self.assertTrue(all(count == 1 for count in Counter(dealt).values()))
-                self.assertTrue(all(len(hand.get("Spaces", [])) <= 1 for hand in hands.values()))
-                self.assertEqual(hands, scenes.deal_hands(groups, total, random.Random(173)))
-        self.assertNotEqual(scenes.deal_hands(groups, 10, random.Random(173)),
-                            scenes.deal_hands(groups, 10, random.Random(271)))
-
-    def test_spatial_dealing_preserves_other_categories_and_their_random_stream(self):
-        import random
-        groups = [{"category": category, "packs": [{"entries": [f"{category} {n}" for n in range(4)]}]}
-                  for category in ("Actions & Poses", "Spaces", "Objects & Props", "Lighting")]
-        expected, rng = {}, random.Random(173)
-        for group in groups:
-            dealt = list(scenes.deal_entries(group["packs"][0]["entries"], 30, rng).values())
-            if group["category"] != "Spaces":
-                for number in range(1, 11):
-                    expected.setdefault(number, {})[group["category"]] = list(dict.fromkeys(dealt[(number - 1) * 3:number * 3]))
-        actual_rng = random.Random(173)
-        actual = scenes.deal_hands(groups, 10, actual_rng)
-        self.assertEqual({number: {category: hand for category, hand in hands.items() if category != "Spaces"}
-                          for number, hands in actual.items()}, expected)
-        self.assertEqual(actual_rng.getstate(), rng.getstate())
-
-    def test_spatial_suggestions_and_theme_only_shared_prompt_allow_new_locations_without_changing_binding(self):
-        catalog = self.map_catalog()
-        places = ["covered market", "public courtyard", "urban canal path"]
-        catalog["packs"][-1]["entries"] = places
-        walking = catalog["packs"][1]["entries"][0]
-        self.entries = [walking, None] * 5
-        original = self.generate
-
-        def generate(instruction):
-            response = original(instruction)
-            if instruction.diagnostic_stage != "dataset_v2:scenes":
-                return response
-            user = composer_user(instruction.user_message)
-            rows = json.loads(response)["scenes"]
-            for image, scene in zip(user["images"], rows):
-                suggestions = image.get("suggested", {}).get("Spaces", [])
-                scene["space"] = suggestions[0] if suggestions else f"city garden sector{image['image']}"
-            return json.dumps({"scenes": rows})
-
-        self.backend.generate.side_effect = generate
-        result = self.write(self.map_brief(), [pack["id"] for pack in catalog["packs"]], catalog)
-        self.assertTrue(result["complete"])
-        self.assertEqual(len(self.composer()), 1)
-        self.assertEqual(sum(call.diagnostic_stage == "dataset_v2:entries" for call in self.calls), 1)
-        call = self.composer()[0]
-        user = composer_user(call.user_message)
-        self.assertEqual(sum(bool(image.get("suggested", {}).get("Spaces")) for image in user["images"]), 3)
-        self.assertEqual(sum(scene["space"] in places for scene in result["scenes"]), 3)
-        self.assertEqual(sum(scene["space"].startswith("city garden") for scene in result["scenes"]), 7)
-        for place in places:
-            self.assertNotIn(place, user["vocabulary"], "shared entries must not bypass per-image dealing")
-        self.assertIn('City', user["vocabulary"])
-        self.assertIn("choose a new compatible location", call.system_message)
-        self.assertIn("selected spatial pack themes", call.system_message)
-        self.assertEqual([scene.get("entry") for scene in result["scenes"]], [walking, None] * 5)
-        self.assertTrue(all("both keep walking" in scene["actions"] for scene in result["scenes"]))
-
-    def test_all_selected_spatial_pack_themes_survive_empty_shortlists_and_later_batches(self):
-        catalog = {**self.catalog, "packs": [
-            {"id": "spaces/orbital", "name": "Orbital", "category": "Spaces",
-             "description": "Science-fiction habitats in orbit.", "entries": ["rotating station concourse"]},
-            {"id": "spaces/planetary", "name": "Planetary", "category": "Spaces",
-             "description": "Science-fiction settlements on distant planets.", "entries": ["sealed crater plaza"]}]}
-        original = self.generate
-        for selected in ([], ["rotating station concourse"], ["rotating station concourse", "sealed crater plaza"]):
-            with self.subTest(selected=selected):
-                self.calls.clear()
-
-                def generate(instruction):
-                    if instruction.diagnostic_stage == "dataset_v2:entries":
-                        self.calls.append(instruction)
-                        rows = json.loads(instruction.user_message)["entries"]
-                        return json.dumps({"entries": [int(number) for number, row in rows.items() if row["text"] in selected]})
-                    return original(instruction)
-
-                self.backend.generate.side_effect = generate
-                result = self.write(self.brief("Two explorers crossing a settlement", [], amount=25),
-                                    [pack["id"] for pack in catalog["packs"]], catalog)
-                self.assertTrue(result["complete"])
-                self.assertEqual(len(self.composer()), 3)
-                offered = []
-                for call in self.composer():
-                    user = composer_user(call.user_message)
-                    for name in ("Orbital", "Planetary", "Science-fiction habitats in orbit.",
-                                 "Science-fiction settlements on distant planets."):
-                        self.assertIn(name, user["vocabulary"])
-                    for entry in ("rotating station concourse", "sealed crater plaza"):
-                        self.assertNotIn(entry, user["vocabulary"])
-                    offered.extend(entry for image in user["images"] for entry in image.get("suggested", {}).get("Spaces", []))
-                    self.assertIn("choose a new compatible location", call.system_message)
-                    self.assertIn("not a closed list of locations", call.system_message)
-                self.assertCountEqual(offered, selected)
-
-    def test_same_seed_repeats_retrieval_input_suggestions_and_scene_reference_mapping(self):
-        catalog = self.map_catalog()
-        brief = self.map_brief()
-        brief["input"]["request"] = "Two companions exploring a city"
-        brief.update(fixed="", must=[])
-        def run(seed):
-            self.calls.clear()
-            brief["input"]["seed"] = seed
-            result = self.write(brief, [p["id"] for p in catalog["packs"]], catalog)
-            return [call.user_message for call in self.calls], result["scenes"]
-        self.assertEqual(run(7), run(7))
-        self.assertNotEqual(run(7), run(8))
+        self.assertEqual(scenes.entries.entry_cap(["a", "b", "c"], 10), 4)
+        self.assertEqual(scenes.entries.entry_cap(["a"] * 20, 10), 2)
+        self.assertIsNone(scenes.entries.entry_cap([], 10))
 
     def test_unselected_subjects_never_supply_character_looks(self):
         pair = [{"label": "man", "gender": "male", "custom": "", "pronoun": "he", "count": 1},
@@ -830,8 +676,8 @@ class SceneVocabulary(unittest.TestCase):
                 self.assertIn("Subjects\nCore instruction:", user["vocabulary"])
                 pack = next(pack for pack in self.catalog["packs"] if pack["id"] == pack_id)
                 sent = [entry for entry in pack["entries"] if entry in user["vocabulary"]]
-                self.assertEqual(set(sent), set(user["images"][0]["suggested"]["Subjects"]),
-                                 "the prompt offers the batch's request-aware suggestions")
+                # A large pack is sampled (a different seeded sample per batch) so it never drowns the request.
+                self.assertEqual(len(sent), min(len(pack["entries"]), scenes.VOCABULARY_SAMPLE))
                 self.assertEqual([pack["id"] for pack in result["vocabulary"]["selection"]["packs"]], [pack_id])
 
     def test_the_seed_shuffles_the_vocabulary_order(self):

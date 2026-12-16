@@ -15,13 +15,16 @@ from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.local_jobs import Job
 
 PLACE = re.compile(r"location(\d+)")
-from tests.support.dataset_scenes import composer_user
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 
 class SlotIdentityTests(unittest.TestCase):
     """The composer writes "location<N>" as image N's space, so every later stage can be traced to its image."""
 
     def setUp(self):
+        without_places(self)
+        without_looks(self)
+        without_staging(self)
         self.config = {"backend": "mock"}
         self.request = GoatedPrompterRequest(idea="Adult reading", planning_mode="Direct", director_preset="general_director")
         self.failing = {"omitted": set(), "description": set()}  # omitted: the answer stops before this image
@@ -39,7 +42,7 @@ class SlotIdentityTests(unittest.TestCase):
             data.update(source_mode="guided", inputs="\n".join(guided))
         value = {"path": "character", "summary": "Alex reads", "fixed": "Alex stays the same", "randomized": "Location",
                  "must": [], "avoid": [],
-                 "characters": [{"label": "Alex", "gender": "custom", "custom": "adult human reader", "pronoun": "it", "count": 1}]}
+                 "characters": [{"label": "Alex", "kind": "human", "gender": "", "custom": "", "pronoun": "", "count": 1}]}
         self.brief = understanding.apply_rules(value, data)
 
     @staticmethod
@@ -61,7 +64,7 @@ class SlotIdentityTests(unittest.TestCase):
                 out.append({"subjects": {label: {field: f"visible {field}" for field in scenes.SUBJECT_FIELDS}},
                             "actions": "Alex reads the book", "position": {label: f"Seated at location{number}"},
                             "space": f"location{number}", "lighting": "daylight", "mood": "calm", "camera": "wide",
-                            "extras": "books"})
+                            "extras": "books", "frame": {label: {"shows": "full body", "face": "visible"}}})
             return json.dumps({"scenes": out})
         # Builder: echo the image the scene came from, so prompt-to-scene association is checkable.
         found = PLACE.search(instruction.user_message or "") or PLACE.search(instruction.system_message or "")
@@ -181,13 +184,14 @@ class SlotIdentityTests(unittest.TestCase):
         self.assertEqual((result["stage"], result["prompts"]), ("scenes", []))
         self.assertEqual([scene["slot"] for scene in result["scenes"]], [1, 3])
 
-    def test_builder_input_and_seed_are_unchanged_by_slot_identity(self):
+    def test_builder_input_is_the_scene_text_and_each_image_samples_with_its_own_seed(self):
         result = self.run_job().result
         builder = [call for call in self.calls if not call.diagnostic_stage.startswith("dataset_v2:")]
         self.assertTrue(builder)
         for call in builder:
             self.assertNotIn('"slot"', call.user_message or "", "the Builder idea is the scene text, not the record")
-            self.assertEqual(call.seed, self.brief["input"]["seed"])
+        self.assertEqual({call.seed for call in builder},
+                         {prompts.image_seed(self.brief["input"]["seed"], slot) for slot in (1, 2, 3)})
         self.assertEqual([item["slot"] for item in result["prompts"]], [1, 2, 3])
 
     def test_slotless_scenes_keep_their_position_as_before(self):

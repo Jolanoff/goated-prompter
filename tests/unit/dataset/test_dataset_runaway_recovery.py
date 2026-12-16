@@ -15,18 +15,21 @@ from goated_prompter.features.dataset import runner
 from goated_prompter.features.dataset.v2 import prompts, scenes, understanding
 from goated_prompter.local_jobs import Job, JobCancelled
 from goated_prompter.workflow_output import WorkflowFormatError
-from tests.support.dataset_scenes import composer_user
+from tests.support.dataset_scenes import composer_user, without_looks, without_staging, without_places
 
 
 class RunawayRecoveryTests(unittest.TestCase):
     def setUp(self):
+        without_places(self)
+        without_looks(self)
+        without_staging(self)
         self.config = {"backend": "mock"}
         self.request = GoatedPrompterRequest(idea="Adult reading", planning_mode="Direct", director_preset="general_director")
         self.data = {**default_dataset_draft(), "subject": "Alex reads", "amount": 1, "seed": 73,
                      "seed_mode": "fixed", "constraints": "Alex has one left hand and one right hand."}
         self.value = {"path": "character", "summary": "Alex reads", "fixed": "Alex's identity and anatomy remain fixed",
                       "randomized": "Location and light", "must": [self.data["constraints"]], "avoid": [],
-                      "characters": [{"label": "Alex", "gender": "custom", "custom": "adult human reader", "pronoun": "it", "count": 1}]}
+                      "characters": [{"label": "Alex", "kind": "human", "gender": "", "custom": "", "pronoun": "", "count": 1}]}
         self.brief = understanding.apply_rules(self.value, self.data)
         self.calls, self.scripts = [], defaultdict(list)
         self.backend = MockBackend()
@@ -59,7 +62,8 @@ class RunawayRecoveryTests(unittest.TestCase):
     def description(self, place="library"):
         return {"subjects": {"Alex": {field: f"visible {field}" for field in scenes.SUBJECT_FIELDS}},
                 "actions": "Alex reads", "position": {"Alex": "Seated, feet on the floor"},
-                "space": place, "lighting": "daylight", "mood": "calm", "camera": "wide", "extras": "books"}
+                "space": place, "lighting": "daylight", "mood": "calm", "camera": "wide", "extras": "books",
+                "frame": {"Alex": {"shows": "full body", "face": "visible"}}}
 
     def scene(self):
         return self.description()

@@ -28,8 +28,30 @@ export function writtenPrompts(result) {
   return runSlots(result).map((record) => record.prompt).filter((item) => item?.prompt?.trim());
 }
 
+const sceneParts = [["Actions", "actions"], ["Place", "space"], ["Camera", "camera"], ["Extras", "extras"]];
+
+/** What a finished run hands to ComfyUI: its final prompts in slot order, what each was made from (the request, the
+ * vocabulary entries its image was dealt and the scene's own words, so the Gallery can trace a rejected image) and
+ * the aspect ratio or exact size the run was confirmed with ("Auto" keeps the workflow's own shape). No prompts while it runs,
+ * after it failed or stopped, or when it wrote scenes only. */
+export function finishedSend(run) {
+  const records = run?.status === "done" ? runSlots(run.result).filter((record) => record.prompt?.prompt?.trim()) : [];
+  return {
+    prompts: records.map((record) => record.prompt.prompt),
+    aspect: run?.brief?.settings?.aspect || "Auto",
+    details: records.map(({ slot, scene }) => ({
+      request: run.brief?.input?.request || "",
+      entries: { ...(run.result?.dealt?.[slot] || {}), ...(scene?.entry ? { "Actions & Poses": scene.entry } : {}) },
+      scene: Object.fromEntries([
+        ...sceneParts.filter(([, key]) => scene?.[key]).map(([label, key]) => [label, String(scene[key])]),
+        ...Object.entries(scene?.position || {}).map(([person, text]) => [`Position · ${person}`, String(text)]),
+      ]),
+    })),
+  };
+}
+
 function Line({ label, children }) {
-  return <p className="dataset-scene-source"><strong>{label}:</strong> {children}</p>;
+  return <p className="dataset-scene-source"><strong>{label}</strong><span>{children}</span></p>;
 }
 
 /** onEditEntry(text) opens the scene's vocabulary entry where it can be edited. */
@@ -41,9 +63,11 @@ function SceneDetails({ scene, onEditEntry }) {
       {onEditEntry && <button type="button" className={`${ui.iconButton} dataset-entry-edit`} aria-label="Edit this entry in Vocabulary"
         title="Edit in Vocabulary" onClick={() => onEditEntry(scene.entry)}><Pencil size={14} aria-hidden="true" /></button>}</Line>}
     {Object.entries(scene.subjects).map(([label, person]) => <Line key={`subject-${label}`} label={label}>
-      {[person.skin, person.build, person.hair, person.detail, person.expression, person.clothing].filter(Boolean).join(" · ")}</Line>)}
+      {[person.skin, person.build, person.hair, person.detail, person.expression, person.genitals, person.clothing].filter(Boolean).join(" · ")}</Line>)}
     <Line label="Space">{scene.space}</Line>
     <Line label="Camera">{scene.camera}</Line>
+    {Object.entries(scene.frame || {}).map(([label, frame]) => <Line key={`frame-${label}`} label={`Frame · ${label}`}>
+      {frame.shows}, face {frame.face}</Line>)}
     <Line label="Extras">{scene.extras}</Line>
   </>;
 }

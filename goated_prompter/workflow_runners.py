@@ -6,6 +6,7 @@ persistence; HTTP admission stays in each tab's routes and job outcome handling
 stays in ``LocalState.execute``.
 """
 
+from .backends.comfyui import run_comfyui
 from .features.builder.runner import run_builder
 from .features.dataset.runner import run_dataset_understanding, run_dataset_v2_scenes
 from .features.minimax.runner import run_minimax
@@ -18,6 +19,7 @@ WORKFLOW_RUNNERS = {
     "dataset_understanding": run_dataset_understanding,
     "dataset_v2_scenes": run_dataset_v2_scenes,
     "refine": run_refine,
+    "comfyui": run_comfyui,
 }
 
 

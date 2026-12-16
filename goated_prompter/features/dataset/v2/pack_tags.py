@@ -54,10 +54,11 @@ def tagged_packs(text, catalog):
 
 def pack_sizes(packs, catalog=None):
     """The numbers of people the chosen Actions & Poses packs' entries are made for, sorted: the casts those packs can
-    place. Of packs tagged in the request, which are all to be used, only the numbers the most of them have entries for,
-    the one with the most entries first. () when no such pack is chosen, or when one of their entries gives no count (it
-    fits any cast, so the packs set no size). Understanding sizes a group whose number the request leaves open with them
-    (understanding.fit_group). catalog: default read from disk now, only when packs are chosen."""
+    place. Only entries for humans count: a group with kinds also places other characters. Of packs tagged in the
+    request, which are all to be used, only the numbers the most of them have entries for, the one with the most entries
+    first. () when no such pack is chosen, or when one of their entries gives no count (it fits any cast, so the packs
+    set no size). Understanding sizes a group whose number the request leaves open with them (understanding.fit_group).
+    catalog: default read from disk now, only when packs are chosen."""
     if not packs:
         return ()
     catalog = catalog if catalog is not None else catalog_for(packs)
@@ -65,9 +66,11 @@ def pack_sizes(packs, catalog=None):
     tagged = any(pack.get("part") for pack in chosen)
     sizes, shared = Counter(), Counter()
     for pack in chosen:
+        others = {entry for group in pack.get("groups") or () if group.get("kinds") for entry in group["entries"]}
         people = pack.get("people") or {}
-        own = Counter(people[entry] for entry in pack["entries"] if entry in people)
-        anyone = any(entry not in people for entry in pack["entries"])
+        humans = [entry for entry in pack["entries"] if entry not in others]
+        own = Counter(people[entry] for entry in humans if entry in people)
+        anyone = any(entry not in people for entry in humans)
         if anyone and not tagged:
             return ()
         sizes.update(own)

@@ -30,11 +30,18 @@ class OptionParityTests(unittest.TestCase):
 
     def test_dataset_types_match_backend(self):
         self.assertEqual(tuple(exported("features/dataset/options.js", "triggerTypes")), dataset.DATASET_TYPES)
+        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "consistencyParts")),
+                         dataset.CONSISTENCY_PARTS)
+        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "consistencyLevels")),
+                         dataset.CONSISTENCY_LEVELS)
+        self.assertEqual(exported("features/dataset/options.js", "typeConsistency"), dataset.TYPE_CONSISTENCY)
 
     def test_dataset_seed_options_match_backend(self):
         self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "seedModes")),
                          dataset.SEED_MODES)
         self.assertEqual(exported("features/dataset/options.js", "maxSeed"), dataset.MAX_SEED)
+        self.assertEqual(exported("features/dataset/options.js", "imageSizeLimits"),
+                         {"min": dataset.MIN_SIDE, "max": dataset.MAX_SIDE, "step": dataset.SIDE_STEP})
 
     def test_dataset_rule_kinds_match_backend(self):
         self.assertEqual(tuple(exported("features/dataset/options.js", "ruleKinds")), dataset.RULE_KINDS)
@@ -53,6 +60,7 @@ class OptionParityTests(unittest.TestCase):
     def test_styles_match_backend(self):
         self.assertEqual(tuple(exported("shared/workflow/options.js", "styles")), styles.STYLE_NAMES)
         self.assertEqual(tuple(exported("shared/workflow/options.js", "captures")), styles.CAPTURE_NAMES)
+        self.assertEqual(tuple(exported("shared/workflow/options.js", "aspectRatios")), dataset.ASPECT_RATIO_NAMES)
         self.assertEqual({key: tuple(value) for key, value in exported("shared/workflow/options.js", "unsupportedStyles").items()},
                          styles.UNSUPPORTED_STYLES)
 

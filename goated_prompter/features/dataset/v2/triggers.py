@@ -9,7 +9,7 @@ A trigger is {"text", "kind", "expand", "start"}:
           belongs (see prompts.place_triggers)
 
 Triggers are numbered from 1 in list order. Understanding links each character and outfit trigger to the person in
-the request it belongs to (the character's "triggers"); the review shows the link before anything is written.
+the request it belongs to (the character's "triggers"), and code checks the link before any scene is written.
 Drafts and briefs from before the list carry one "trigger" string and "trigger_at_start"; they read as one "other"
 trigger with exact text.
 """

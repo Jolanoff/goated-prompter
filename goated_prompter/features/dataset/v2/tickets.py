@@ -10,7 +10,8 @@ import time
 
 from .understanding import validate_brief
 
-# Run-to-run choices that do not change what was understood (Understanding never reads vocabulary).
+# Run-to-run choices that do not change what was understood. Understanding reads the packs only to size a group the
+# request gives no number for (understanding.fit_group); packs picked after it keep that size.
 UNSIGNED = frozenset({"seed", "seed_mode", "vocabulary_packs"})
 USED = "This review was already used to start a run. Generate again to review a new batch."
 

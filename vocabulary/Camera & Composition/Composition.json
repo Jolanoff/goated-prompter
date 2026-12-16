@@ -1,7 +1,12 @@
 {
   "name": "Composition",
   "category": "Camera & Composition",
+  "description": "Placement of existing subjects and objects within the frame. Entries describe visual relationships without requiring additional participants.",
   "entries": [
+    "the main subjects centered within a symmetrical setting, with equal space on either side",
+    "a broad area of empty space above the subjects emphasizing the scale of the setting",
+    "curved edges in the environment guiding the eye toward the shared activity",
+    "the main subject placed where a horizontal surface meets a strong vertical edge",
     "the main subjects spread across the frame from left to right with space between them",
     "one subject in the foreground, the others a step behind in the middle ground",
     "two subjects facing each other from the two sides of the frame",

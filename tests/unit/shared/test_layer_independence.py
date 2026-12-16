@@ -41,11 +41,20 @@ class LayerIndependence(unittest.TestCase):
         self.assertNotIn("mood", SECTIONS)
         self.assertNotIn("clothing", SUBJECT_FIELDS)
         self.assertIn("camera: what the image shows,", COMPOSE_SYSTEM)
-        self.assertIn("never a bare his, her or their", COMPOSE_SYSTEM)
+        self.assertIn("his, her or their is always that position's own person", " ".join(COMPOSE_SYSTEM.split()))
         self.assertIn("where that person is in the frame", COMPOSE_SYSTEM)
         self.assertIn("nobody is reduced to a hand, an arm or one body part", " ".join(COMPOSE_SYSTEM.split()))
         self.assertIn("change the arrangement or the viewpoint instead of cropping a person out", " ".join(COMPOSE_SYSTEM.split()))
-        self.assertIn("The scene leaves clothing, light and mood to you", " ".join(SCENE_RULES.split()))
+        # The scene decides the visible clothing and light once (in extras); the final prompt writes them as given.
+        self.assertIn("The scene's extras give the clothing and the light: write them as given", " ".join(SCENE_RULES.split()))
+        # A live scene dressed the people of the act in shorts and the final prompt kept them, so that garment goes;
+        # live final prompts also dressed people the scene left bare.
+        self.assertIn("no garment covers it even when the extras give one", " ".join(SCENE_RULES.split()))
+        self.assertIn("a person they call bare stays bare with no garment added", " ".join(SCENE_RULES.split()))
+        # A live final prompt gave a person an age that neither the scene nor the request gave.
+        self.assertIn("Never give anyone an age the idea does not give", " ".join(SCENE_RULES.split()))
+        # A live scene put the mouth of the person whose body part the act used on the other's mouth (a kiss).
+        self.assertIn("a mouth touches someone only where the actions put it", " ".join(COMPOSE_SYSTEM.split()))
         self.assertEqual(retire_fields({"lighting": "x", "mood": "y", "subjects": {"a": {"clothing": "z", "hair": "h"}}}),
                          {"subjects": {"a": {"hair": "h"}}}, "A scene with retired fields still works.")
 
@@ -56,7 +65,10 @@ class LayerIndependence(unittest.TestCase):
         self.assertIn("Image models frame by what the prompt says is visible, not by shot names", CORE_SYSTEM_PROMPT)
         self.assertNotIn("one shot size", MODEL_ADAPTERS["Krea 2"])
         self.assertIn("composition shown through what is visible rather than a shot size", MODEL_ADAPTERS["Krea 2"])
-        self.assertIn('A shot name or a phrase such as "fully visible" never stands in for that description', " ".join(SCENE_RULES.split()))
+        # The description always comes first; a plain statement such as "full bodies visible" may go with it, since it
+        # kept bodies and faces in multi-person Krea 2 frames.
+        self.assertIn('A shot name or a phrase such as "fully visible" never stands in for that description: it may only '
+                      'go with it', " ".join(SCENE_RULES.split()))
         self.assertIn("every body part shown is joined to its owner, who is described in the frame", " ".join(SCENE_RULES.split()))
 
     def test_two_or_more_people_are_kept_apart_by_every_prose_target(self):
@@ -109,7 +121,7 @@ class LayerIndependence(unittest.TestCase):
         from goated_prompter.prompting.base import SHOW_DONT_TELL
         self.assertIn(SHOW_DONT_TELL, message())
         self.assertIn(SHOW_DONT_TELL, _system({"path": "sfw_character", "characters": [], "input": {},
-                                               "settings": {"creativity": "Balanced"}}, []))
+                                               "settings": {"style": "Auto", "creativity": "Balanced"}}, []))
         for level in ("Strict", "Balanced"):
             self.assertIn("only when the request asks for them", CREATIVITY_ADAPTERS[level])
             self.assertNotIn("written on a prop", CREATIVITY_ADAPTERS[level])
