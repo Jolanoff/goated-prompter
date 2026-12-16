@@ -276,6 +276,11 @@ def _covers(words, text, acts):
 PACK_WORD_SCORE, GROUP_WORD_SCORE = 2, 1
 
 
+def said_packs(packs, text):
+    """The packs whose own words (pack_words) the text says, in any form."""
+    return [pack for pack in packs if _covers(pack_words(pack), text, True)[0]]
+
+
 def best_packs(packs, text, named=False):
     """The packs a request's words score highest for, several when they score the same; [] when none is said. Every
     content word of the text counts once for the pack's own words and once for its groups' words, however many of them

@@ -6,7 +6,7 @@ import asyncio
 from aiohttp import web
 
 from .v2.draft import validate_dataset_draft
-from .v2.pack_tags import with_pack_tags, with_pack_words
+from .v2.pack_tags import selection_of, with_pack_tags, with_pack_words
 from .v2.tickets import USED
 from ...presets import get_director_preset
 from .v2.understanding import VERSIONS, confirm, copied_input, copied_settings, reviewed_brief
@@ -52,7 +52,7 @@ async def understand_endpoint(request):
 
 
 def _vocabulary(packs):
-    """The run's vocabulary packs (the draft's vocabulary_packs) checked against the packs on disk now."""
+    """The run's vocabulary (pack_tags.selection_of) checked against the packs on disk now."""
     catalog = catalog_for(packs)
     try:
         return validate_selection(catalog, packs)
@@ -81,7 +81,7 @@ async def confirm_endpoint(request):
     if not dataset_director_allowed(director.id):
         raise ValueError(f"{director.name} does not work in Dataset. Choose another Director preset.")
     # The user's own scene ideas (guided) use no vocabulary.
-    packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
+    packs = [] if data["source_mode"] == "guided" else selection_of(data)
     vocabulary = await asyncio.to_thread(_vocabulary, packs)
     async with state.admission:
         if (conflict := active_job_conflict(state, "Wait for the active generation before generating again.")) is not None:

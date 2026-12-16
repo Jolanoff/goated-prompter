@@ -25,13 +25,14 @@ import re
 from ...vocabulary.catalog import load_catalog, part_id, slot_key, with_parts
 from ...vocabulary.retrieval import best_packs, content_words
 from .rules import box_lines, rule_words
-from .scenes.actions import pack_sizes
+from .scenes.actions import joining_packs, pack_sizes
 from .scenes.direct import direct_draft
 from .scenes.settings import ACTIONS_CATEGORY
 from .understanding import ACT_TAGGED
 
 TAG = re.compile(r"\[([^\[\]\n]{1,120})\]")
 FALLBACK_WORDS = "one of its entries"
+JOINING = "_joining"  # the packs of acts that may join the chosen ones for one scene (actions.with_scene_packs)
 OWN_WORDS = "_own_words"  # a draft with tags keeps the user's own words, without them, for what else chooses packs
 
 
@@ -153,8 +154,16 @@ def with_pack_words(data, catalog=None):
     for option in options:
         if selected or not best_packs(asked, option):
             found += [pack for pack in best(option) if pack not in found]
+    words = f"{data.get(OWN_WORDS, data['subject'])} {musts}"
+    joining = [pack["id"] for pack in selected] or list(dict.fromkeys([
+        *joining_packs(actions, words, data.get("nsfw") is True), *(pack["id"] for pack in found)]))
     if not found:
-        return data
+        return {**data, JOINING: joining} if joining and not selected else data
     others = {pack["id"] for pack in actions}
     return {**data, "vocabulary_packs": [*(ident for ident in data["vocabulary_packs"] if ident not in others),
-                                         *(pack["id"] for pack in found)]}
+                                         *(pack["id"] for pack in found)], JOINING: joining}
+
+
+def selection_of(data):
+    """A run's vocabulary as it selects it (catalog.validate_selection): the draft's packs, and those that may join."""
+    return {"packs": data["vocabulary_packs"], "joining": data.get(JOINING) or []}

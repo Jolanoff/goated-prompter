@@ -44,6 +44,11 @@ Words alone left whole packs unused: a request that says its act in words no ent
 the images are written straight from what they are dealt (direct.py), a pack's own words choose it (pack_tags.py
 with_pack_words) and its whole pack may be dealt, unless the act's other words name some of its groups (pack_cover,
 action_plan). A model that named the fitting groups instead named none in a live run with a fitting pack.
+One scene of several acts (one_scene): acts that share a person are one arrangement of the whole cast ("handing a plate
+to one while the other lifts him"), which no entry of a single act can place. Only entries that show all of them at once
+are dealt (scene_poses), so the act is the same in every image and the pose varies; they come from every pack that may
+join (with_scene_packs), which share the images. Planned act by act, such a request was dealt nothing at all, and chosen
+by score, one pack kept the others out although several held the very scene.
 The cast's size is settled before this: a group the request gives no number for is sized to the selected packs
 (pack_sizes, used by understanding.fit_group), so a guessed count never makes the cast larger than the entries place.
 """
@@ -52,11 +57,13 @@ from collections import Counter
 import re
 
 from ....vocabulary.catalog import MAX_PEOPLE, catalog_for, has_slot
-from ....vocabulary.retrieval import (content_words, covering_search, fit_scores, for_cast, match, pack_words,
-                                     without_said, word_family, word_stem, zscores)
+from ....vocabulary.retrieval import (content_words, covering_search, fit_scores, for_cast, groups_of, match, pack_words,
+                                     said_packs, without_said, word_family, word_stem, zscores)
 from ....vocabulary.selection import deal_shares
 from ..consistency import kept_words
 from ..understanding import is_human
+from ..rules import parse
+from .entries import without_never
 from .settings import ACTIONS_CATEGORY
 from .slots import fillable, slot_sources
 
@@ -275,9 +282,8 @@ def action_plan(brief, groups, embeddings=None, covered=None, said_act=False):
     said_act: when Understanding kept no words for the action, the request's own words for its act speak for them
     (_act_words), so a set written directly is never dealt a whole pack of unrelated acts (a live guide showing a map,
     its act kept only inside the subject's words, got crates and a tablecloth)."""
-    if any(group.get("picked") for group in groups):  # tagged in the request: none of its words leaves one out
-        pool = _eligible(brief, groups)
-        return _with_things(pool, brief) or pool
+    if any(group.get("picked") for group in groups):  # tagged in the request: none of its words or acts leaves one out
+        return without_said(_act_cast(brief, groups), brief.get("avoid") or ())
     if len(brief.get("acts") or []) > 1:
         return []
     pool = _eligible(brief, groups)
@@ -327,6 +333,89 @@ def position_act(brief, groups, covered=None):
     if len(naming) != 1 or not all(packs_own(act) for act in acts if act is not naming[0]):
         return None
     return naming[0]
+
+
+# An act that fewer poses show than this share of the act most of them show is how the scene is done, not what is seen of
+# it (of 1394 poses none said "dominated", while 258 and 409 said the two other acts of that request). The writer says it.
+POSED_SHARE = .1
+_AUXILIARY = frozenset({word_family("getting")})  # "getting lifted" is lifted
+
+
+def one_scene(brief):
+    """The brief's acts when they are one arrangement: several, each sharing a person with another one, that together
+    involve everyone human. None otherwise."""
+    acts = several_acts(brief)
+    if acts is None:
+        return None
+    joined, left = set(_people(acts[0])), [set(_people(act)) for act in acts[1:]]
+    while near := [people for people in left if people & joined]:
+        left = [people for people in left if not people & joined]
+        joined = joined.union(*near)
+    humans = {person["label"] for person in brief["characters"] if is_human(person)}
+    return acts if not left and humans <= joined else None
+
+
+def _act_word(act, brief):
+    """The word that says an act: its first one the request says (retrieval._said_act reads an act so too)."""
+    words = (word_family(word) for word in _requested(_without_people(act["act"], brief), brief))
+    return next((word for word in words if word not in _AUXILIARY), None)
+
+
+def _families(text):
+    return {word_family(word) for word in content_words(text)}
+
+
+def scene_poses(brief, groups):
+    """The groups with only the entries that show every act of the brief's one scene (one_scene) that poses show
+    (POSED_SHARE). An entry shows an act by its own words, or by a word of its group that names those acts and nothing
+    else ("lifting", not "lifting weights") and that not all groups of the pack have, which says what the pack is about.
+    When none shows them all, the same acts for every image: the most that some entries show, those most entries do. []
+    when none shows two at once."""
+    words = {_act_word(act, brief) for act in one_scene(brief) or ()} - {None}
+    pool = _eligible(brief, groups) if len(words) > 1 else []
+    of_pack = {}
+    for group in groups:
+        of_pack.setdefault(group["pack"], []).append(set(group["words"]))
+    about = {pack: set.intersection(*tags) if len(tags) > 1 else set() for pack, tags in of_pack.items()}
+    named = {id(group): set().union(*(said for word in (group["name"], *group["words"])
+                                      if word not in about[group["pack"]] and (said := _families(word)) <= words)) for group in pool}
+    shown = {(id(group), entry): words & _families(entry) | named[id(group)] for group in pool for entry in group["entries"]}
+    counts = Counter(word for said in shown.values() for word in said)
+    posed = {word for word, count in counts.items() if count >= POSED_SHARE * max(counts.values())}
+    sets = Counter(frozenset(said & posed) for said in shown.values())
+    acts = max(sets, key=lambda said: (len(said), sets[said], sorted(said)), default=frozenset())
+    if len(acts) < 2:
+        return []
+    return [{**group, "entries": entries} for group in pool
+            if (entries := [entry for entry in group["entries"] if acts <= shown[id(group), entry]])]
+
+
+def unsaid_acts(brief, entry):
+    """The acts of the brief's one scene an entry's own words do not say: how it is done, or what only its group says."""
+    return [dict(act) for act in one_scene(brief) or () if _act_word(act, brief) not in _families(entry)]
+
+
+def joining_packs(packs, text, adult):
+    """The ids of the packs of acts that may join a request's packs for one scene: those whose own words it says and, in
+    an adult set, those made for one number of people, whose name says how many they are and not what they are about.
+    Clean requests never bring in the latter: their poses would come from packs nobody asked for."""
+    said = {pack["id"] for pack in said_packs(packs, text)}
+    made_for = lambda pack: {(pack.get("people") or {}).get(entry) for entry in pack["entries"]}
+    return [pack["id"] for pack in packs if pack["id"] in said or adult and len(made_for(pack)) == 1 and None not in made_for(pack)]
+
+
+def with_scene_packs(brief, catalog, selection):
+    """The run's selection with the packs of acts that hold poses of the request's one scene (scene_poses) in the place
+    of the ones chosen by score; unchanged when it has no such scene, or none of the joining packs shows it."""
+    joining = selection.get("joining")
+    if not joining or one_scene(brief) is None:
+        return selection
+    nevers = [rule["text"] for rule in parse(brief["input"].get("rules")) if rule["kind"] == "never"]
+    rows = [group for group in groups_of(catalog, ACTIONS_CATEGORY, {"packs": joining}) if group["selected"]]
+    held = {group["pack"] for group in scene_poses(brief, without_never(rows, nevers, acts=True))}
+    acts = {pack["id"] for pack in catalog["packs"] if pack["category"] == ACTIONS_CATEGORY}
+    return selection if not held else {"packs": [*(ident for ident in selection["packs"] if ident not in acts),
+                                                 *(ident for ident in joining if ident in held)]}
 
 
 def act_plans(brief, groups, embeddings=None):

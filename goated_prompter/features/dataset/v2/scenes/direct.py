@@ -50,7 +50,7 @@ from ..aspect import brief_aspect, shape_rule
 from ..consistency import kept_words, levels
 from ..triggers import all_text, brief_triggers, owner, placed, run_style, trigger_text
 from ..understanding import GENDER_NOUNS, is_human
-from .actions import entry_letters, entry_names
+from .actions import entry_letters, entry_names, unsaid_acts
 from .looks import natural_hair
 from .request import director_emphasis
 from .settings import ACTIONS_CATEGORY
@@ -126,7 +126,8 @@ ACT_RULES = """WHAT HAPPENS
 # the act: an entry's placements copied into the prompt drew people side by side (module docstring). Asked for "the
 # shortest phrase that says who does what to whom" instead of "up to its first comma", a live set was asked again in
 # 5 images of 10 instead of 1, and one opening lost its rider.
-# A tagged act (pack_tags.py) is said so in every set: the request has no words for it.
+# A tagged act (pack_tags.py) and one scene of several acts (actions.scene_poses) are said so in every set: the request
+# has no words for the first, and the entry says in one arrangement what the request says one after the other.
 ENTRY_WORDS = {"request": "one person by their \"call\", the request's own verb and words for the act, the other person by "
                       "theirs, and the position by its name",
                "entry": "the entry's own act as it says it, its words up to its first comma (the words that say the act "
@@ -147,6 +148,10 @@ ENTRY_RULES = """WHAT HAPPENS
 - Each person has one posture. Every body part is written with its owner, each hand does one thing, and each person's
   legs and feet are named when the camera shows them. Say where people are relative to each other, never on which side of the picture
   they are."""
+# One scene of several acts (actions.scene_poses): those an image's pose does not say ("steadied by two others"). Without it 3 of
+# 10 prompts of a live set still said one, the entry's act being all that ENTRY_RULES lets happen.
+ALSO_RULE = """ALSO: "also" is the rest of this same act, how it is done and by whom, not another one. Say it in the first
+two sentences with the user's own verb, done by its "who" to its "to", and let postures and faces agree with it."""
 # The shape of the answer, not of the prompt: sent last, after every rule about the prompt itself.
 ANSWER_RULE = """Return one JSON object with these keys, in this order.
 {letters}prompt: the finished prompt: one paragraph of plain sentences, no title, list or label, and never an entry's letter or someone's id
@@ -267,11 +272,14 @@ def direct_scenes(brief, plan, groups, total, catalog=None):
         acts = dealt("composed") or ()
         used = [item["entry"] for item in acts if item["entry"]] or ([dealt("dealt")] if dealt("dealt") else [])
         image = {"entry": dealt("dealt"), "acts": acts, "things": things_used,
-                 "called": "; ".join(dict.fromkeys(called[entry] for entry in used if entry in called)),
+                 # One scene of several acts is found by its words: its group's name, which may sort it by anything, says
+                 # nothing the entry does not ("captures a service under alarm").
+                 "called": "" if plan.get("scene") else "; ".join(dict.fromkeys(called[entry] for entry in used if entry in called)),
+                 "also": unsaid_acts(brief, dealt("dealt")) if plan.get("scene") and dealt("dealt") else None,
                  "note": " ".join(dict.fromkeys(notes[entry] for entry in used if entry in notes)),
                  "place": dealt("places"), "setting": plan.get("setting") if dealt("places") else "",
                  "arrangement": plan.get("arrangement"), "camera": dealt("cameras"), "looks": looks,
-                 "tagged": bool(plan.get("tagged") and used), "details": plan.get("details"), "needed": dealt("needed"), "suggested": dealt("hands")}
+                 "own_act": bool(plan.get("own_act") and used), "details": plan.get("details"), "needed": dealt("needed"), "suggested": dealt("hands")}
         own = (plan.get("rules") or {}).get(number) or {}  # the rules box's rules for this image (rules.py)
         image.update(rules=own.get("must"), never=own.get("never"))
         image["ages"] = {label: ADULT_AGES[(number + index + offset) % len(ADULT_AGES)]
@@ -509,9 +517,9 @@ def usable_lines(raw, brief, scenes):
 def act_lines(session, brief, scenes, family, *, checkpoint=lambda: None, progress=print):
     """The scenes with what happens in each image as one line: "act" among what the writer reads, by the people's ids, and
     the scene's "actions" by their labels. One call for the set; an image whose line is missing or unusable keeps its
-    entry, and so do all of them when the call fails. Not asked for tagged acts: a line says the act in the request's own
-    verb, and the request has none for what it only tags."""
-    if any(scene["direct"].get("tagged") for scene in scenes):
+    entry, and so do all of them when the call fails. Not asked for images that say their entry's own act: a line says the
+    act in the request's own verb, which it has none of for what it only tags and several of for one scene of several."""
+    if any(scene["direct"].get("own_act") for scene in scenes):
         return scenes
     progress("Deciding what happens in each image...")
     checkpoint()
@@ -571,7 +579,7 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
                                   and not scene["direct"].get("act") else {})}
     letters, texts = asked_letters(brief, scene), written_texts(brief).values()
     known, called, noted = ids(brief), calls(brief, image.get("looks") or {}), notes_on_people(brief)
-    ages, tagged = image.pop("ages", {}), image.pop("tagged", False)
+    ages, own_act = image.pop("ages", {}), image.pop("own_act", False)
     image = _with_ids(image, known)
     if image.get("act"):
         image["act"] = named_line(image["act"], {known[label]: name for label, name in called.items()})
@@ -591,7 +599,8 @@ def direct_instruction(brief, scene, family, rules=(), earlier=(), problem=None,
         examples_section(settings["target"], seed),  # before every rule: with them last, their mild words softened acts
         DIRECT_RULES.format(happens=(ACT_RULES if image.get("act") else ENTRY_RULES).format(
             opening=MEDIUM_OPENING if described else "",
-            words=ENTRY_WORDS["entry" if tagged or brief["path"] == "nsfw_character" else "request"])),
+            words=ENTRY_WORDS["entry" if own_act or brief["path"] == "nsfw_character" else "request"])),
+        ALSO_RULE if image.get("also") else "",
         ADULT_RULE if brief["path"] == "nsfw_character" else SFW_RULE,
         creativity_adapter(settings["creativity"] or "Balanced"), director_emphasis(brief),
         resolve_target_length(canonical_target(settings["target"]), settings["length"]),

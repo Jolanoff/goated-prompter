@@ -420,6 +420,8 @@ def catalog_for(selection, root=None, user_root=None):
     """The catalog a run needs: the built-in packs when it selects no pack (they hold the always-on catalogs; the
     user's own folder is not read), else everything, with what the request tags (with_parts)."""
     packs = selection.get("packs") if isinstance(selection, dict) else selection
+    if isinstance(selection, dict) and not packs and selection.get("joining"):
+        return load_catalog(root, user_root)  # none is chosen yet, but the user's may hold the request's scene
     return with_parts(load_catalog(root, False if not packs else user_root), packs)
 
 
@@ -431,19 +433,21 @@ def always_on(catalog, category):
 # ---------------------------------------------------------------- one run's selection
 
 def validate_selection(catalog, selection):
-    """The run's selection {"packs": [pack ids]} (or the bare list), checked against the catalog. Raises
+    """The run's selection {"packs": [pack ids]} (or the bare list), checked against the catalog, with "joining" when it
+    names the packs of acts that may join them for one scene (dataset/v2/scenes/actions.py with_scene_packs). Raises
     CatalogError."""
     selection = selection if selection is not None else {"packs": []}
     if isinstance(selection, list):
         selection = {"packs": selection}
-    if not isinstance(selection, dict) or set(selection) != {"packs"} or not isinstance(selection["packs"], list) \
-            or any(not isinstance(item, str) for item in selection["packs"]):
+    if not isinstance(selection, dict) or not {"packs"} <= set(selection) <= {"packs", "joining"} or any(
+            not isinstance(ids, list) or any(not isinstance(item, str) for item in ids) for ids in selection.values()):
         raise CatalogError('Vocabulary selection must be a list of pack ids.')
     known = {pack["id"] for pack in catalog["packs"]}
     for ident in selection["packs"]:
         if ident not in known:
             raise CatalogError(f'The vocabulary pack "{ident}" is not installed (or could not be read).')
-    return {"packs": list(dict.fromkeys(selection["packs"]))}
+    joining = [ident for ident in dict.fromkeys(selection.get("joining") or ()) if ident in known]
+    return {"packs": list(dict.fromkeys(selection["packs"])), **({"joining": joining} if joining else {})}
 
 
 def record(catalog, selection):

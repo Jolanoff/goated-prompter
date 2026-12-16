@@ -841,8 +841,9 @@ def apply_rules(value, data, sizes=(), direct=False):
     if tagged:
         value = {**value, "characters": _tagged_cast(value["characters"], sizes, data["subject"].endswith(tagged))}
         if data["subject"] == tagged:
-            open_parts = {"action", "objects", "place"}
+            open_parts, ruled = {"action", "objects", "place"}, set(content_words(" ".join(box_lines(data))))
             value = {**value, "acts": [], DONE_TO: "", "fixed": "",
+                     "must": [item for item in value["must"] if set(content_words(item)) <= ruled],
                      "kept": {part: words for part, words in value["kept"].items() if part not in open_parts},
                      "locked": [part for part in value.get("locked") or () if part not in open_parts]}
     items = fit_group(value["characters"], sizes, data)

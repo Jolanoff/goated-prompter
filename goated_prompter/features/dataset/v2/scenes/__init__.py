@@ -92,7 +92,7 @@ from ....vocabulary.embeddings import embeddings_for
 from ..understanding import validate_brief
 
 from .checks import _summary, avoid_patterns, retire_fields, scene_errors
-from .actions import left_out
+from .actions import left_out, with_scene_packs
 from .direct import act_lines, direct_applies, direct_scenes, unused_packs
 from .entries import _shuffled, cast_size, fit_cast, requested_entries
 from .policies import plan_vocabulary
@@ -121,6 +121,7 @@ def write_scenes(config, request, brief, *, checkpoint=lambda: None, progress=pr
     vocabulary = None if guided else vocabulary  # the user's own scene ideas use no vocabulary
     catalog = catalog if catalog is not None else catalog_for(vocabulary)
     selection = validate_selection(catalog, vocabulary)
+    selection = with_scene_packs(brief, catalog, selection) if direct_applies(brief, guided) else selection
     groups = only_fillable(fit_cast(selected_vocabulary(catalog, selection), cast_size(brief)))
     seed = brief["input"].get("seed")
     rng = random.Random(seed) if isinstance(seed, int) else random.Random()

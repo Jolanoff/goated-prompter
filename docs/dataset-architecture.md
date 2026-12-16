@@ -523,6 +523,16 @@ for everyone (`distinct_roles`) are still checked, and the entries are dealt in 
 said, the request's words decide as in every other set, and a selected pack none of whose entries says the act gives a
 note that asks for the act's words in the pack.
 
+One scene of several acts (`actions.one_scene`): acts that share a person ("handing a plate to one while the other lifts
+him") are one arrangement of the whole cast. Every image gets a pose that shows all of them at once (`scene_poses`), so
+the act stays the same and the pose varies. An act almost no pose shows is left to the writer (`ALSO_RULE`). The poses come
+from every pack that may join (`joining_packs`): those whose own words the request says, or the ones the user picked, and
+in an adult set those made for one number of people; they share the images evenly. Without such a pose the packs are chosen
+by score as usual. Tagged packs are used as they are.
+
+What the user fixes for every image, in the request or a rule, is checked in each prompt (`prompts.detail_problem`): one
+that leaves it out is asked again once, with the user's own words.
+
 The rules box (`v2/rules.py`) gives each image only its own rules: a line may start with `MUST:` (every image; also a line
 without a kind), `NEVER:` (no image) or `RANDOM:` (options split by `|`, commas, `/`, "or", or "and", with "sometimes" in front also none of them, shared out evenly
 over the set in a seeded order, so each image gets one). The writer and the per-set act lines read an image's `rules`

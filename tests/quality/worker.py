@@ -217,7 +217,13 @@ def _dataset_case(case, seed, config, profile, log):
                         creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
                         capture=brief["settings"].get("capture") or "Auto", prompt_length=brief["settings"]["length"],
                         director_preset=brief["settings"]["director"])
-    vocabulary = validate_selection(catalog_for(packs), packs)
+    try:  # like the app's routes; an older code copy selects packs only
+        from goated_prompter.features.dataset.v2.pack_tags import selection_of
+    except ImportError:
+        chosen = packs
+    else:
+        chosen = selection_of(data) if data["source_mode"] != "guided" else packs
+    vocabulary = validate_selection(catalog_for(chosen), chosen)
     result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
     prompts = write_prompts(config, director, brief, result["scenes"], progress=log)
     return {"brief": brief, "scenes": result["scenes"], "missing": result["missing"], "slots": result.get("slots", []),

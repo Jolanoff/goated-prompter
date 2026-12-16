@@ -118,11 +118,11 @@ class DirectSets(unittest.TestCase):
             result = scenes.write_scenes({"backend": "mock"}, self.request, brief, vocabulary={"packs": [tagged]},
                                          catalog=with_parts(catalog(self.words), [tagged]), progress=lambda _message: None)
         self.assertEqual(self.told, [])
-        self.assertTrue(all(scene["entry"] and scene["direct"]["tagged"] for scene in result["scenes"]))
+        self.assertTrue(all(scene["entry"] and scene["direct"]["own_act"] for scene in result["scenes"]))
         prompts.write_prompts({"backend": "mock"}, self.request, brief, result["scenes"], progress=lambda _message: None)
         for call in self.calls:
             self.assertIn("the entry's own act as it says it", call.system_message)
-            self.assertNotIn("tagged", json.loads(call.user_message)["image"], "only the app reads it")
+            self.assertNotIn("own_act", json.loads(call.user_message)["image"], "only the app reads it")
 
     LOOKS = {number: {"man": "short brown hair with grey eyes and fair skin",
                       "woman": "long red hair with green eyes and tan skin"} for number in range(1, 9)}

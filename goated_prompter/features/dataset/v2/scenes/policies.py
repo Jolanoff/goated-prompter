@@ -27,7 +27,7 @@ from ....vocabulary.retrieval import fit_scores, groups_of, telling_words
 from ..rules import per_image
 from ....vocabulary.selection import deal_shares, deal_spread, pair
 from ..consistency import kept_words, levels, locked_categories
-from .actions import (act_plans, action_plan, deal_actions, deal_assignments, entry_names, pack_cover, position_act, rule_pools,
+from .actions import (act_plans, action_plan, deal_actions, deal_assignments, entry_names, pack_cover, position_act, rule_pools, scene_poses,
                       suited_to_place,
                       with_roles)
 from .camera import CAMERA, camera_frames, deal_cameras
@@ -96,12 +96,18 @@ def _find_actions(run, rows):
     direct = run["direct"]
     covered = pack_cover(run["catalog"], run["selection"]["packs"], run["brief"]["input"]["request"]) if direct else None
     position = position_act(run["brief"], found, covered)  # one act split in two: what they do and how
+    scene = scene_poses(run["brief"], found) if direct and not position else []  # several acts at once, in one pose
     # Tagged in the request: one entry for the whole cast, whose own words say the act (direct.py).
-    picked = run["plan"]["tagged"] = any(group.get("picked") for group in found)
+    picked = any(group.get("picked") for group in found)
+    scene = [] if picked else scene
+    run["plan"]["own_act"] = picked or bool(scene)
+    run["plan"]["scene"] = bool(scene)
     run["tags"] = {group["pack"] for group in found if group.get("picked")}
-    run["plans"] = None if position or picked else act_plans(run["brief"], found, run["embeddings"])
+    if scene:  # a random option of the rules box picks among these poses: it adds to the scene, never replaces it
+        run["eligible"] = scene
+    run["plans"] = None if position or picked or scene else act_plans(run["brief"], found, run["embeddings"])
     brief = {**run["brief"], "acts": [position]} if position else run["brief"]
-    poses = action_plan(brief, found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
+    poses = scene or action_plan(brief, found, run["embeddings"], covered, said_act=direct) if run["plans"] is None else [
         group for _, plan in run["plans"] for group in plan]
     run["groups"] = _only(run["groups"], ACTIONS_CATEGORY, [entry for group in poses for entry in group["entries"]])
     return poses
@@ -148,8 +154,8 @@ def _deal_places(run, places):
     if not places and not ruled:
         return False
     chosen = any(group.get("picked") for group in places)  # the request tags its places too: every one of them is used
-    # An entry may not name its act ("crouching beneath a low opening"): for a tagged one its group does.
-    names = entry_names(run["catalog"]) if plan.get("tagged") else {}
+    # An entry may not name its act ("crouching beneath a low opening"): where the prompt says the entry's own, its group does.
+    names = entry_names(run["catalog"]) if plan.get("own_act") else {}
     said = lambda pose: f"{names[pose]}: {pose}" if pose in names else pose
     if len(run.get("tags") or ()) > 1 and run["dealt"] and not (held or ruled or chosen):
         plan["places"] = deal_by_act(places, {number: said(entry) for number, entry in run["dealt"].items()},

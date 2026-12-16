@@ -35,7 +35,7 @@ from ....options.targets import canonical_target
 from ....output_repetition import anima_tag_key
 from ....prompt_library import pick_references
 from ....workflow_output import WorkflowFormatError, ideogram_json, normalize_workflow_output
-from ...vocabulary.retrieval import content_words
+from ...vocabulary.retrieval import content_words, word_stem
 from .aspect import brief_aspect, shape_rule
 from .safety import adult_text, child_place, explicit_text, minor_reference
 from .scenes.direct import asked_letters, direct_answer, direct_instruction, ids, named_triggers, notes_on_people, written_texts
@@ -776,6 +776,43 @@ def act_problem(prompt, brief, scene):
     return None
 
 
+# A fixed detail counts as shown when the prompt says at least this share of its words, in any form: a writer says
+# "soaked red scarf" for "red scarf is dripping wet".
+DETAIL_SHARE = .5
+
+
+def fixed_details(brief, scene):
+    """What the user fixed for an image, each in their own words: the parts of the brief's musts, of what it keeps fixed
+    and of the image's own rules. Words that only name the people are left out, and so is a part the user did not write."""
+    wrote = {word_stem(word) for word in content_words(" ".join([brief["input"]["request"], *brief["input"].get("rules", ())]))}
+    people = {word_stem(word) for person in brief["characters"] for word in content_words(person["label"])}
+    details = {}
+    texts = (*brief["must"], brief["fixed"], *(scene.get("direct", {}).get("rules") or ()))
+    for text in (part for whole in texts for part in re.split(r"[.;,]|\band\b", whole)):
+        words = {word_stem(word) for word in content_words(text)} - people
+        if words and words <= wrote:
+            details.setdefault(frozenset(words), " ".join(text.split()))
+    return details
+
+
+def detail_problem(prompt, brief, scene):
+    """A direct prompt that leaves out something the user fixed for every image (fixed_details): a detail said in one
+    prompt and not in the next is the one thing a set must not vary."""
+    said = {word_stem(word) for word in content_words(prompt)}
+    missing = [text for words, text in fixed_details(brief, scene).items() if len(words & said) < DETAIL_SHARE * len(words)]
+    return (f"The prompt leaves out what holds in every image: \"{'\"; \"'.join(missing)}\". Say it plainly, on the person or "
+            "thing it belongs to, and choose the posture and camera so it can be seen.") if missing else None
+
+
+def letter_problem(prompt, scene):
+    """A direct prompt that kept an entry's letter A as the word "a" ("a side view of a lifted off the floor by ..."),
+    so the one it stands for is gone from the sentence: the entry's words after the letter, with that "a" before them."""
+    for after in re.findall(r"\bA (?!group\b)([a-z]+ [a-z]+)", str(scene.get("entry") or "")):
+        if re.search(rf"\b[Aa] {after}\b", prompt):
+            return f'"a {after}" names nobody: the entry\'s letter A is a person. Write that person\'s "call" in its place.'
+    return None
+
+
 def order_problem(prompt, brief):
     """A direct prompt that tells people apart by their order ("the second man"), which an image model cannot place."""
     nouns = "|".join(sorted({re.escape(re.sub(r"\s+\d+$", "", person["label"]).split()[-1]) for person in brief["characters"]}
@@ -835,7 +872,8 @@ def write_direct_prompts(config, request, brief, scenes, *, checkpoint=lambda: N
                 failed = (minor_problem(placed, brief) or trigger_problem(placed, brief)
                           or (meaning[0] if meaning and meaning[1] else None))
                 problem = (failed or label_problem(prompt, brief) or named_problem(prompt, brief)
-                           or act_problem(prompt, brief, scene) or written_problem(prompt, brief)
+                           or act_problem(prompt, brief, scene) or letter_problem(prompt, scene)
+                           or detail_problem(prompt, brief, scene) or written_problem(prompt, brief)
                            or order_problem(prompt, brief) or (meaning[0] if meaning else None))
                 # A usable first answer stays when the second one still breaks a rule: it may have lost what the first had.
                 if not problem or (kept is None and not failed):
