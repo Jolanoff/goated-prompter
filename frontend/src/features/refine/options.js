@@ -9,15 +9,15 @@ export const quickActions = [
   ["Simplify background", "Simplify the background while preserving the subject and all unrelated details."],
 ];
 
-export const instructionLabels = { system: "System prompt", faithful: "Faithful direction", creative: "Creative direction", experimental: "Experimental direction",
-  writer: "Writer", same_concept: "Same concept", change_only: "Change only", format_only: "Format only", brainstorm: "Brainstorm" };
-
 // Prompt Variations choices; mirrors goated_prompter/options/variations.py.
 export const referenceUsages = [
-  ["Same concept", "Keep the central idea, write genuinely different scenes."],
-  ["Change only", "Change exactly what you ask, keep every other detail."],
-  ["Format only", "Copy only how it is written. Content comes from your instructions."],
+  ["Inherit prompt structure", "Borrow the writing pattern and level of detail. Create distinct scenes from your request for the chosen model."],
+  ["Inherit concept", "Keep the theme, palette and signature details. Explore different ways to stage your request."],
+  ["Change what's requested", "Edit only what you ask for. Keep everything else as close to the original as possible."],
 ];
+export const [[inheritStructure], [inheritConcept], [changeRequested]] = referenceUsages;
+export const instructionLabels = { system: "System prompt", faithful: "Faithful direction", creative: "Creative direction", experimental: "Experimental direction",
+  writer: "Writer", same_concept: inheritConcept, change_only: changeRequested, format_only: inheritStructure, brainstorm: "Brainstorm" };
 export const packDistributions = ["Ordered", "Shuffle", "Random"];
 export const brainstormModes = ["Auto", "On", "Off"];
 export const matchReference = "Match reference";

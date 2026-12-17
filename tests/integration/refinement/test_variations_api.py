@@ -13,6 +13,7 @@ from aiohttp.test_utils import TestClient, TestServer
 import local_app as local
 from tests.helpers import enter_context
 from goated_prompter.backends.base import GoatedPrompterBackend
+from goated_prompter.options.variations import CHANGE_REQUESTED, INHERIT_CONCEPT, INHERIT_STRUCTURE
 
 REFERENCE = "A reader sits in a wooden chair beside a tall window. Soft window light from the left. 35mm film."
 SETTINGS = ["in a station hall under a clock", "on a garden bench among roses", "on a ferry deck at dawn",
@@ -27,6 +28,7 @@ class ScriptedBackend(GoatedPrompterBackend):
     def __init__(self, answers=None, ideas="Idea one\nIdea two\nIdea three"):
         self.answers = list(answers or [])
         self.ideas = ideas
+        self.outline = "Open with the subject and action, then a short sentence on light and one on technique."
         self.calls = []
         self.sessions = 0
         self.gate = None
@@ -42,6 +44,8 @@ class ScriptedBackend(GoatedPrompterBackend):
         self.calls.append(instruction)
         if instruction.diagnostic_stage.startswith("variations:brainstorm"):
             return self.ideas
+        if instruction.diagnostic_stage == "variations:structure":
+            return self.outline
         if self.gate is not None and len(self.writes()) == self.gate_at:
             self.gate.wait(5)
         if self.fail_at is not None and len(self.writes()) == self.fail_at:
@@ -74,7 +78,7 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
 
     async def start(self, **overrides):
-        payload = {"reference": REFERENCE, "instructions": "Different places each time.", "usage": "Same concept",
+        payload = {"reference": REFERENCE, "instructions": "Different places each time.", "usage": INHERIT_CONCEPT,
                    "count": 3}
         payload.update(overrides)
         response = await self.client.post("/api/workspace/variations", json=payload)
@@ -127,6 +131,85 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.backend.calls), 3)
         self.assertEqual([item["entries"][0]["entry"] for item in result["result"]["items"]], ["attic", "porch", "attic"])
         self.assertIn("- Rooms (Where it happens): porch", self.backend.calls[1].user_message)
+
+    async def test_structure_isolated_from_reference_and_other_planned_scenes(self):
+        self.backend.answers = ["A longboat crosses the river at dawn.", "A potter shapes a bowl in a sunny studio."]
+        result = await self.terminal(await self.start(
+            usage=INHERIT_STRUCTURE, reference_target="Krea 2", count=2, locks=["lighting"]))
+        self.assertEqual(self.statuses(result), ["done", "done"])
+        self.assertEqual([call.diagnostic_stage for call in self.backend.calls],
+                         ["variations:brainstorm", "variations:structure", "variations:write", "variations:write"])
+        brainstorm, outline, first, second = self.backend.calls
+        self.assertIn(REFERENCE, outline.user_message)
+        for call in (brainstorm, first, second):
+            self.assertNotIn(REFERENCE, call.user_message)
+            self.assertIn("Different places each time.", call.user_message)
+            self.assertNotIn("DETAIL LOCKS", call.system_message)
+        for call in (first, second):
+            self.assertIn(self.backend.outline, call.user_message)
+            self.assertIn("TARGET MODEL\nKrea 2 target", call.system_message)
+            self.assertIn(f"{len(REFERENCE.split())} words", call.system_message)
+        self.assertNotIn("longboat", second.user_message)
+        self.assertIn("Idea two", second.user_message)
+
+    async def test_structure_retries_a_near_copy_even_on_the_first_card(self):
+        fresh = "A sailboat cuts through a wide river in bright morning light."
+        self.backend.answers = [REFERENCE.replace("wooden", "painted"), fresh]
+        result = await self.terminal(await self.start(usage=INHERIT_STRUCTURE, count=1))
+        self.assertEqual(result["result"]["items"][0]["prompt"], fresh)
+        self.assertIn("copied the reference", self.backend.writes()[1].user_message)
+        self.assertNotIn("TARGET MODEL", self.backend.writes()[0].system_message)
+
+    async def test_structure_carries_tag_weights_without_the_terms_and_respects_chosen_length(self):
+        source = "greenhouse, (clay flowerpot:1.3), cloudy sky\n\nA gardener holds a flowerpot."
+        await self.terminal(await self.start(
+            reference=source, reference_target="Anima", usage=INHERIT_STRUCTURE, length="Short", count=1))
+        writer = self.backend.writes()[0]
+        self.assertIn("Anima target", writer.system_message)
+        self.assertIn("LENGTH\n", writer.system_message)
+        self.assertNotIn(f"{len(source.split())} words", writer.system_message)
+        self.assertIn("tag 2", writer.user_message)
+        self.assertIn(":1.3)", writer.user_message)
+        self.assertNotIn("flowerpot", writer.user_message)
+        self.assertNotIn("greenhouse", writer.user_message)
+
+    async def test_structure_rejects_repeated_copies_without_publishing_them(self):
+        self.backend.answers = [REFERENCE, REFERENCE, variation(1)]
+        result = await self.terminal(await self.start(usage=INHERIT_STRUCTURE, count=2))
+        self.assertEqual(self.statuses(result), ["failed", "done"])
+        self.assertEqual(result["result"]["items"][0]["prompt"], "")
+
+    async def test_structure_checks_previous_cards_even_when_an_idea_is_available(self):
+        earlier = "A sailboat cuts through a wide river in bright morning light."
+        self.backend.answers = [earlier, earlier]
+        result = await self.terminal(await self.start(usage=INHERIT_STRUCTURE, regenerate={
+            "number": 2, "idea": "A fisherman working.", "others": [{"number": 1, "prompt": earlier}]}))
+        self.assertEqual(self.statuses(result), ["failed"])
+        self.assertNotIn("sailboat", self.backend.writes()[0].user_message)
+        self.assertIn("sailboat", self.backend.writes()[1].user_message)
+
+    async def test_concept_retries_a_verbatim_copy_but_keeps_shared_details(self):
+        changed = REFERENCE.replace("sits", "leans back")
+        self.backend.answers = [REFERENCE, changed]
+        result = await self.terminal(await self.start(instructions="Change the pose.", count=1))
+        self.assertEqual(result["result"]["items"][0]["prompt"], changed)
+        self.assertEqual(len(self.backend.writes()), 2)
+        self.assertIn(REFERENCE, self.backend.writes()[1].user_message)
+
+    async def test_structure_rejects_an_outline_that_just_echoes_the_sample(self):
+        self.backend.outline = REFERENCE
+        result = await self.terminal(await self.start(usage=INHERIT_STRUCTURE, count=1))
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(self.backend.writes(), [])
+
+    async def test_precise_edit_accepts_a_small_change_without_rewriting(self):
+        changed = REFERENCE.replace("wooden", "painted")
+        self.backend.answers = [changed]
+        result = await self.terminal(await self.start(
+            usage=CHANGE_REQUESTED, instructions="Make the chair painted.", count=1))
+        self.assertEqual(result["result"]["items"][0]["prompt"], changed)
+        self.assertEqual(len(self.backend.calls), 1)
+        self.assertIn(REFERENCE, self.backend.writes()[0].user_message)
 
     async def test_an_unreadable_brainstorm_does_not_stop_the_batch(self):
         self.backend.ideas = "One long paragraph with every idea in it."
@@ -232,7 +315,16 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
         brainstorm, write = self.backend.calls[0], self.backend.writes()[0]
         self.assertIn("visual style: Anime / 90s cel anime", brainstorm.user_message)
         self.assertIn("VISUAL STYLE — Anime / 90s cel anime", write.system_message)
-        self.assertIn("None beyond the chosen visual style.", write.user_message)
+        self.assertIn("INSTRUCTIONS\nRequested visual style: Anime / 90s cel anime", write.user_message)
+
+    async def test_style_and_capture_are_requested_alongside_caption_changes(self):
+        change = 'Change the caption to "Open today".'
+        await self.terminal(await self.start(
+            instructions=change, style="Realistic", capture="Analog film", count=2))
+        for call in self.backend.calls:
+            self.assertIn(change + "\nRequested visual style: Realistic\nRequested capture: Analog film",
+                          call.user_message)
+        self.assertNotIn("Keep quoted text exact", self.backend.writes()[0].user_message)
 
     async def test_same_as_reference_adds_no_style_even_for_an_anime_target(self):
         await self.terminal(await self.start(reference_target="Anima", brainstorm="Off", count=1))

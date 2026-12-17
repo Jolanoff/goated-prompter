@@ -4,8 +4,9 @@ from ...options.lengths import PROMPT_LENGTH_NAMES
 from ...options.styles import CAPTURE_NAMES, STYLE_NAMES, UNSUPPORTED_STYLES, style_family
 from ...options.targets import TARGET_MODEL_NAMES, canonical_target
 from ...options.variations import (
-    BRAINSTORM_MODES, INHERIT_LENGTH, MATCH_REFERENCE, MAX_ENTRY_CHARS, MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS,
-    MAX_PACK_ENTRIES, MAX_PACK_NAME_CHARS, MAX_PACKS, MAX_VARIATIONS, PACK_DISTRIBUTIONS, REFERENCE_USAGES,
+    BRAINSTORM_MODES, INHERIT_CONCEPT, INHERIT_LENGTH, INHERIT_STRUCTURE, MATCH_REFERENCE, MAX_ENTRY_CHARS,
+    MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS, MAX_PACK_ENTRIES, MAX_PACK_NAME_CHARS, MAX_PACKS,
+    MAX_VARIATIONS, PACK_DISTRIBUTIONS, REFERENCE_USAGE_ALIASES, REFERENCE_USAGES,
 )
 from ...workspace_store import locks, text
 from .variety import MAX_IDEA_CHARS
@@ -20,6 +21,12 @@ def _choice(value, options, name):
     if value not in options:
         raise ValueError(f"Choose a valid {name}.")
     return value
+
+
+def _usage(value):
+    if isinstance(value, str):
+        value = REFERENCE_USAGE_ALIASES.get(value, value)
+    return _choice(value, REFERENCE_USAGES, "reference usage")
 
 
 def _count(value, name, low=1, high=MAX_VARIATIONS):
@@ -97,7 +104,7 @@ def validate_variation_request(payload):
     list entries; the cards it must differ from come in ``regenerate.others``."""
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object.")
-    usage = _choice(payload.get("usage", REFERENCE_USAGES[0]), REFERENCE_USAGES, "reference usage")
+    usage = _usage(payload.get("usage", INHERIT_CONCEPT))
     lists = payload.get("lists", [])
     if not isinstance(lists, list) or len(lists) > MAX_LISTS_PER_BATCH:
         raise ValueError(f"Use at most {MAX_LISTS_PER_BATCH} packs or lists in one batch.")
@@ -115,8 +122,7 @@ def validate_variation_request(payload):
         "brainstorm": _choice(payload.get("brainstorm", BRAINSTORM_MODES[0]), BRAINSTORM_MODES, "brainstorm setting"),
         "target": target,
         "length": _choice(payload.get("length", INHERIT_LENGTH), (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-        # Locks keep facts of the reference; Format only takes no content from it.
-        "locks": [] if usage == "Format only" else locks(payload.get("locks", [])),
+        "locks": [] if usage == INHERIT_STRUCTURE else locks(payload.get("locks", [])),
         "lists": [_list(item) for item in lists],
         "regenerate": None,
     }
@@ -148,7 +154,7 @@ def validate_variation_request(payload):
 
 def default_variations_draft():
     return {"active": False, "reference": "", "reference_target": None, "instructions": "",
-            "usage": REFERENCE_USAGES[0], "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
+            "usage": INHERIT_CONCEPT, "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
             "length": INHERIT_LENGTH, "locks": [], "packs": [], "list_text": "",
             "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto", "job_id": None,
             "merged": 0, "batch": None, "regenerating": None, "results": []}
@@ -168,7 +174,7 @@ def _batch(value):
             "reference_target": reference_target,
             "instructions": _instructions(value["instructions"], style),
             "style": style, "capture": capture,
-            "usage": _choice(value["usage"], REFERENCE_USAGES, "reference usage"),
+            "usage": _usage(value["usage"]),
             "target": _target(value["target"], allow_match=True),
             "length": _choice(value["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
             "locks": locks(value["locks"]), "total": _count(value["total"], "Batch size")}
@@ -231,7 +237,7 @@ def validate_variations_draft(value):
         "instructions": text(draft["instructions"], "Instructions", MAX_INSTRUCTION_CHARS, optional=True),
         "style": _choice(draft["style"], STYLE_NAMES, "style"),
         "capture": _choice(draft["capture"], CAPTURE_NAMES, "capture"),
-        "usage": _choice(draft["usage"], REFERENCE_USAGES, "reference usage"),
+        "usage": _usage(draft["usage"]),
         "count": _count(draft["count"], "Number of variations"),
         "brainstorm": _choice(draft["brainstorm"], BRAINSTORM_MODES, "brainstorm setting"),
         "target": _target(draft["target"], allow_match=True),

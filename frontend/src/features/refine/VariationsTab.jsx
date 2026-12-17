@@ -9,7 +9,9 @@ import PackPicker from "./PackPicker.jsx";
 import SavedPromptPicker from "./SavedPromptPicker.jsx";
 import VariationResults from "./VariationResults.jsx";
 import { usePacks } from "./usePacks.js";
-import { brainstormModes, inheritLength, matchReference, maxListsPerBatch, maxVariations, referenceUsages } from "./options.js";
+import {
+  brainstormModes, changeRequested, inheritLength, inheritStructure, matchReference, maxListsPerBatch, maxVariations, referenceUsages,
+} from "./options.js";
 import {
   applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, mergeBatch, outputTarget, regenerateRequest,
   variationsText,
@@ -60,13 +62,14 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
   const lookTarget = outputTarget(draft, matchReference);
   const subStyles = subStyleChoices(inputs.style[0], draft.style);
   const realistic = captureApplies(draft.style, lookTarget);
+  const structureOnly = draft.usage === inheritStructure;
   // A chosen style is a request of its own, so the instructions may stay empty.
   const asked = draft.instructions.trim() || draft.style !== "Auto";
   const ready = canGenerate && draft.reference.trim() && asked && !disabled && packsReady
     && listCount <= maxListsPerBatch;
   const setResults = (results) => update({ results });
 
-  // A style the target cannot render goes back to the reference's own look.
+  // A style the target cannot render goes back to Auto.
   useEffect(() => {
     if ((unsupportedStyles[lookTarget] || []).includes(styleFamily(draft.style))) update({ style: "Auto" });
   }, [lookTarget, draft.style, update]);
@@ -127,7 +130,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
             <select className={ui.select} value={styleFamily(draft.style)} disabled={disabled}
               onChange={(event) => update({ style: event.target.value })}>
               {styleChoices(inputs.style[0], lookTarget, draft.style).map(({ value, label }) =>
-                <option key={value} value={value}>{value === "Auto" ? "Same as reference" : label}</option>)}
+                <option key={value} value={value}>{value === "Auto" ? (structureOnly ? "From request" : "Same as reference") : label}</option>)}
             </select>
           </label>
           {subStyles.length > 0 && <label className={`${ui.field} flex-1 basis-40`}><span>Sub-style</span>
@@ -143,7 +146,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
             </select>
           </label>
         </div>
-        <p className="-mt-2 text-xs leading-relaxed text-muted">A style turns every variation into that look; instructions become optional.</p>
+        <p className="-mt-2 text-xs leading-relaxed text-muted">Style and Capture count as part of your request. Choose a style to make instructions optional.</p>
         <fieldset className="flex flex-col gap-2" disabled={disabled}>
           <legend className="mb-2 text-[13px] font-semibold">Reference usage</legend>
           {referenceUsages.map(([value, hint]) => <label key={value} className={ui.choiceCard}>
@@ -179,7 +182,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
                   onChange={() => update({ brainstorm: mode })} />{mode}
               </label>)}
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-muted">Auto: one short idea call for open requests. Skipped when packs cover every variation, for Change only, or for a single variation.</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted">Auto skips brainstorming for a single variation, when packs cover every variation, or when you select “{changeRequested}”.</p>
           </fieldset>
           <div className="flex flex-wrap gap-4">
             <label className={`${ui.field} flex-1 basis-52`}><span>Target model</span>
@@ -197,7 +200,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
               <small className="text-xs font-normal text-muted">Inherit keeps the reference's density.</small>
             </label>
           </div>
-          {draft.usage !== "Format only" && <DetailLocks value={draft.locks} onChange={(locks) => update({ locks })}
+          {!structureOnly && <DetailLocks value={draft.locks} onChange={(locks) => update({ locks })}
             disabled={disabled} prefix="Variations" />}
           <div className="border-t border-line pt-4">
             <AdvancedInstructions settings={preferences} label="Variation" disabled={disabled} embedded />

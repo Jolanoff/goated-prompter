@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { changeRequested, inheritConcept, inheritStructure, instructionLabels } from "./options.js";
 import {
   applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, mergeBatch, outputTarget, parseList,
   regenerateRequest, variationsText,
 } from "./variations.js";
 
 const draft = (patch = {}) => ({
-  reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: "Same concept",
+  reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: inheritConcept,
   style: "Auto", capture: "Auto",
   count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"],
   packs: [], list_text: "", list_distribution: "Ordered", job_id: null, merged: 0, results: [], ...patch,
@@ -47,9 +48,21 @@ test("a batch saved before Style existed regenerates with the reference's own lo
   assert.equal(request.style, undefined);
 });
 
-test("format only sends no locks", () => {
-  assert.deepEqual(batchRequest(draft({ usage: "Format only" }), []).locks, []);
-  assert.deepEqual(batchRequest(draft(), []).locks, ["lighting"]);
+test("the selected reference usage and its allowed locks survive regeneration", () => {
+  for (const [usage, locks] of [[inheritStructure, []], [inheritConcept, ["lighting"]], [changeRequested, ["lighting"]]]) {
+    const form = draft({ usage });
+    const later = draft({ batch: batchSnapshot(form), results: [item(1, "done")] });
+    for (const request of [batchRequest(form, []), regenerateRequest(later, 1)]) {
+      assert.equal(request.usage, usage);
+      assert.deepEqual(request.locks, locks);
+    }
+  }
+});
+
+test("advanced instructions use the same names as the mode selector", () => {
+  assert.equal(instructionLabels.format_only, "Inherit prompt structure");
+  assert.equal(instructionLabels.same_concept, "Inherit concept");
+  assert.equal(instructionLabels.change_only, "Change what's requested");
 });
 
 test("finished variations are taken in once, in order, keeping edits and deletions", () => {

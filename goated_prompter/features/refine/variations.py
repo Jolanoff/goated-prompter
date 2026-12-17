@@ -1,7 +1,7 @@
 """Prompt Variations: many prompts from one reference prompt and the user's instructions.
 
 One generation session per batch keeps the model loaded. An optional brainstorm call suggests one idea per
-variation; every variation is then written on its own, always from the original reference. The application
+variation. Writers work from the original reference or a shared writing outline. The application
 distributes pack entries, spots duplicates and publishes each result as soon as it is written.
 """
 
@@ -13,13 +13,12 @@ from ...backends.factory import create_backend
 from ...contracts import PromptInstruction, effective_model_family
 from ...director_profiles import resolve_director_config
 from ...local_jobs import JobCancelled
-from ...options.variations import INHERIT_LENGTH, MATCH_REFERENCE
+from ...options.variations import CHANGE_REQUESTED, INHERIT_LENGTH, INHERIT_STRUCTURE, MATCH_REFERENCE
 from ...prompting.output import OUTPUT_CONTRACT, output_contract
-from ...prompting.styles import style_guidance
 from ...prompting.target_models import get_model_adapter, get_target_capabilities, resolve_target_length
 from .prompting import (
-    build_brainstorm_messages, build_variation_messages, variation_format_note, variation_item_text,
-    variation_variety_note,
+    build_brainstorm_messages, build_structure_messages, build_variation_messages, variation_format_note, variation_item_text,
+    variation_variety_note, writing_outline,
 )
 from .contract import MAX_ERROR_CHARS
 from .service import generate_validated_prompt, source_mode
@@ -27,6 +26,8 @@ from .variety import already_used, distribute, find_duplicate, parse_ideas, used
 
 # A batch stops after this many variations fail in a row: the engine is not answering usefully.
 MAX_FAILURES_IN_A_ROW = 2
+# Earlier cards are numbered. Keep the sample distinct from those numbers when checking for copies.
+REFERENCE_KEY = "reference"
 
 
 def resolve_target(workflow):
@@ -39,13 +40,12 @@ def resolve_target(workflow):
 
 
 def should_brainstorm(workflow, assignments):
-    """Auto runs the idea call only for open requests: more than one variation, not Change only, and not when the
-    user's lists already give every variation its own entries."""
+    """Auto plans ideas for open batches without a full set of list assignments."""
     if workflow["regenerate"] is not None or workflow["brainstorm"] == "Off":
         return False
     if workflow["brainstorm"] == "On":
         return True
-    return (workflow["count"] > 1 and workflow["usage"] != "Change only"
+    return (workflow["count"] > 1 and workflow["usage"] != CHANGE_REQUESTED
             and not (workflow["lists"] and all(assignments)))
 
 
@@ -114,8 +114,7 @@ class VariationService:
         system, user = build_brainstorm_messages(
             workflow["reference"], workflow["instructions"], workflow["usage"], workflow["count"], workflow["behavior"],
             [item["name"] + (f" ({item['description']})" if item["description"] else "") for item in workflow["lists"]],
-            workflow["locks"], "" if workflow["style"] == "Auto" else workflow["style"]
-            + (f" (capture: {workflow['capture']})" if workflow["capture"] != "Auto" else ""))
+            workflow["locks"], workflow["style"], workflow["capture"])
         instruction = PromptInstruction(system_message=system, user_message=user, model_family=family,
                                         diagnostic_stage="variations:brainstorm")
         try:
@@ -130,24 +129,49 @@ class VariationService:
             progress("The brainstorm answer could not be read; writing without ideas.")
         return ideas
 
+    def _outline(self, session, reference, family, progress):
+        progress("Reading the reference's writing structure")
+        system, user = build_structure_messages(reference)
+        instruction = PromptInstruction(system_message=system, user_message=user, model_family=family,
+                                        diagnostic_stage="variations:structure")
+        self.checkpoint()
+        session.validate_instruction(instruction)
+        outline = session.generate(instruction).strip()
+        self.checkpoint()
+        if not outline or find_duplicate(outline, {REFERENCE_KEY: reference}, "") is not None:
+            raise BackendGenerationError("The engine did not produce a separate writing outline. Try again.")
+        return writing_outline(reference, outline)
+
     def _write_all(self, session, workflow, family, target, convert, items, others, total, progress, share):
         reference = workflow["reference"]
-        # Mandatory output rules: the target's own format when it has one or when converting, else plain prompt text.
-        contract = output_contract(target) if convert or get_target_capabilities(target).output_format != "text" \
+        structure_only = workflow["usage"] == INHERIT_STRUCTURE
+        source = self._outline(session, reference, family, progress) if structure_only else reference
+        # An unspecified target lets the sample decide between prose, tags and other forms.
+        target_known = workflow["reference_target"] is not None or workflow["target"] != MATCH_REFERENCE
+        guided = convert or (structure_only and target_known)
+        contract = output_contract(target) if guided or get_target_capabilities(target).output_format != "text" \
             else OUTPUT_CONTRACT
         length = "" if workflow["length"] == INHERIT_LENGTH else resolve_target_length(target, workflow["length"])
-        adapter = get_model_adapter(target) if convert else ""
-        # "Auto" keeps the reference's own look; Builder's style text is added only for a chosen style.
-        style = style_guidance(workflow["style"], workflow["capture"])
+        if structure_only and workflow["length"] == INHERIT_LENGTH:
+            length = (f"Aim for about {len(reference.split())} words in total, matching the sample's density. "
+                      "Select only the target guidance that fits this space and the outline.")
+        adapter = get_model_adapter(target) if guided else ""
+        # Only the modes that inherit content may discount shared reference wording.
+        shared = "" if structure_only else reference
+        # With shared wording discounted, only a verbatim copy of the concept reference counts.
+        compare_source = {} if workflow["usage"] == CHANGE_REQUESTED else {REFERENCE_KEY: reference}
         mode = source_mode(reference)
 
         def instruction(item, earlier, note=""):
             # Only the last user part differs between variations, so the engine can reuse the processed start.
+            # A planned scene stands on its own. Showing other scenes here can pull their subjects into it.
+            used = [] if structure_only and item["idea"] else already_used(earlier.values(), shared)
             item_text = variation_item_text(item["number"], total, idea=item["idea"], entries=item["entries"],
-                                            used=already_used(earlier.values(), reference), note=note)
-            system, user = build_variation_messages(reference, workflow["instructions"], workflow["usage"], item_text,
-                                                    workflow["behavior"], locks=workflow["locks"], style=style,
-                                                    target=adapter, length=length, contract=contract)
+                                            used=used, note=note)
+            system, user = build_variation_messages(
+                source, workflow["instructions"], workflow["usage"], item_text, workflow["behavior"],
+                locks=workflow["locks"], style=workflow["style"], capture=workflow["capture"],
+                target=adapter, length=length, contract=contract)
             return PromptInstruction(system_message=system, user_message=user, model_family=family,
                                      diagnostic_stage="variations:write", max_tokens=None, unlimited_tokens=True)
 
@@ -159,6 +183,37 @@ class VariationService:
             return generate_validated_prompt(session, instruction(item, earlier, note), target, self.checkpoint,
                                              progress, repair, label=f"Variation {item['number']}", mode=mode)
 
+        def write_variation(item, earlier):
+            prompt = write(item, earlier)
+            compared = {**compare_source, **earlier}
+            duplicate = find_duplicate(prompt, compared, shared)
+            if duplicate is None:
+                return prompt, None
+            copied = duplicate == REFERENCE_KEY
+            against = "the reference" if copied else f"variation {duplicate}"
+            progress(f"Variation {item['number']} was too close to {against}. Writing it again.")
+            keep_first = not structure_only and not copied
+            if keep_first:
+                # Preserve a valid edit if the retry fails or the user cancels it.
+                item.update(prompt=prompt, similar_to=duplicate)
+            note = variation_variety_note(None if copied else used_summary(earlier[duplicate], shared))
+            try:
+                retry = write(item, earlier, note)
+            except Exception as exc:
+                if not keep_first:
+                    raise
+                item["status"] = "done"
+                if not isinstance(exc, GoatedPrompterError):
+                    raise
+                self.checkpoint()
+                return prompt, duplicate
+            duplicate = find_duplicate(retry, compared, shared)
+            if duplicate == REFERENCE_KEY or (structure_only and duplicate is not None):
+                if keep_first:
+                    return prompt, item["similar_to"]
+                raise BackendGenerationError("The variation still repeated the reference or another prompt after a retry.")
+            return retry, duplicate
+
         failures = 0
         for position, item in enumerate(items, start=1):
             self.checkpoint()
@@ -168,7 +223,7 @@ class VariationService:
             progress(f"Writing variation {position} of {len(items)}" if len(items) > 1 else
                      f"Writing variation {item['number']}")
             try:
-                prompt = write(item, earlier)
+                prompt, duplicate = write_variation(item, earlier)
             except GoatedPrompterError as exc:
                 self.checkpoint()
                 item.update(status="failed", error=str(exc)[:MAX_ERROR_CHARS])
@@ -183,19 +238,5 @@ class VariationService:
                     return
                 continue
             failures = 0
-            duplicate = find_duplicate(prompt, earlier, reference)
-            if duplicate is not None:
-                progress(f"Variation {item['number']} was too close to variation {duplicate}; writing it again")
-                # The valid first answer is kept, marked as similar, unless the retry succeeds.
-                item.update(prompt=prompt, similar_to=duplicate)
-                try:
-                    retry = write(item, earlier, variation_variety_note(used_summary(earlier[duplicate], reference)))
-                except Exception as exc:
-                    item["status"] = "done"
-                    if not isinstance(exc, GoatedPrompterError):
-                        raise
-                    self.checkpoint()
-                else:
-                    prompt, duplicate = retry, find_duplicate(retry, earlier, reference)
             item.update(status="done", prompt=prompt, similar_to=duplicate)
             share()

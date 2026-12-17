@@ -107,9 +107,9 @@ def _plain(text):
 
 
 def find_duplicate(text, earlier, reference):
-    """Return the number of the earlier variation that ``text`` repeats, or None.
+    """Return the key of the earlier prompt that ``text`` repeats, or None.
 
-    ``earlier`` maps variation numbers to their text, in order.
+    ``earlier`` can include the source alongside the numbered variations.
     """
     reference_shingles = shingles(reference)
     mine, plain = shingles(text) - reference_shingles, _plain(text)

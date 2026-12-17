@@ -1,7 +1,7 @@
 // Prompt Variations page logic without React: building requests and taking job results into the saved draft.
 
 import { captureApplies } from "../../shared/workflow/options.js";
-import { matchReference } from "./options.js";
+import { inheritStructure, matchReference } from "./options.js";
 
 const FINAL = new Set(["done", "failed", "stopped"]);
 
@@ -29,7 +29,7 @@ function effectiveCapture(draft) {
 export function batchSnapshot(draft) {
   return { reference: draft.reference, reference_target: draft.reference_target, instructions: draft.instructions,
     usage: draft.usage, style: draft.style, capture: effectiveCapture(draft), target: draft.target, length: draft.length,
-    locks: draft.usage === "Format only" ? [] : draft.locks, total: draft.count };
+    locks: draft.usage === inheritStructure ? [] : draft.locks, total: draft.count };
 }
 
 /** The target a batch's prompts are written for. */
@@ -39,11 +39,9 @@ export function outputTarget(settings, matchReference) {
 
 /** The job request for a whole batch from the saved draft. */
 export function batchRequest(draft, packs) {
+  const { total, ...settings } = batchSnapshot(draft);
   return {
-    reference: draft.reference, reference_target: draft.reference_target, instructions: draft.instructions,
-    usage: draft.usage, style: draft.style, capture: effectiveCapture(draft), count: draft.count, brainstorm: draft.brainstorm,
-    target: draft.target, length: draft.length,
-    locks: draft.usage === "Format only" ? [] : draft.locks,
+    ...settings, count: total, brainstorm: draft.brainstorm,
     lists: batchLists(packs, draft.packs, draft.list_text, draft.list_distribution),
   };
 }

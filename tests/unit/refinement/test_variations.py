@@ -14,13 +14,14 @@ from goated_prompter.features.refine.variations import resolve_target, should_br
 from goated_prompter.features.refine.variety import (
     already_used, distribute, find_duplicate, parse_ideas, used_summary,
 )
+from goated_prompter.options.variations import CHANGE_REQUESTED, INHERIT_CONCEPT, INHERIT_STRUCTURE
 
 REFERENCE = ("A reader sits in a wooden chair beside a tall window, an open book on her knee. Soft window light "
              "falls from the left. Shot on 35mm film, 50mm lens, shallow depth of field, gentle grain.")
 
 
 def request(**overrides):
-    payload = {"reference": REFERENCE, "instructions": "Different rooms each time.", "usage": "Same concept",
+    payload = {"reference": REFERENCE, "instructions": "Different rooms each time.", "usage": INHERIT_CONCEPT,
                "count": 3}
     payload.update(overrides)
     return validate_variation_request(payload)
@@ -152,14 +153,14 @@ class BrainstormDecisionTests(unittest.TestCase):
         self.assertTrue(should_brainstorm(request(), [[], [], []]))
 
     def test_auto_skips_change_only_single_variations_and_full_lists(self):
-        self.assertFalse(should_brainstorm(request(usage="Change only"), [[], [], []]))
+        self.assertFalse(should_brainstorm(request(usage=CHANGE_REQUESTED), [[], [], []]))
         self.assertFalse(should_brainstorm(request(count=1), [[]]))
         lists = [{"name": "Rooms", "entries": ["a"], "distribution": "Ordered"}]
         entry = [{"name": "Rooms", "description": "", "entry": "a"}]
         self.assertFalse(should_brainstorm(request(lists=lists), [entry, entry, entry]))
 
     def test_on_and_off_are_followed(self):
-        self.assertTrue(should_brainstorm(request(usage="Change only", brainstorm="On"), [[], [], []]))
+        self.assertTrue(should_brainstorm(request(usage=CHANGE_REQUESTED, brainstorm="On"), [[], [], []]))
         self.assertFalse(should_brainstorm(request(brainstorm="Off"), [[], [], []]))
 
     def test_regenerate_never_brainstorms(self):
@@ -179,7 +180,7 @@ class TargetTests(unittest.TestCase):
 
 class MessageTests(unittest.TestCase):
     def messages(self, item_text, **options):
-        return build_variation_messages(REFERENCE, "Different rooms.", "Same concept", item_text,
+        return build_variation_messages(REFERENCE, "Different rooms.", INHERIT_CONCEPT, item_text,
                                         builtin_variation_instructions(), **options)
 
     def test_every_variation_shares_the_message_start(self):
@@ -205,12 +206,11 @@ class MessageTests(unittest.TestCase):
         self.assertIn("LENGTH\nlength text", system)
 
     def test_a_chosen_style_is_sent_as_a_requested_change(self):
-        system, user = build_variation_messages(REFERENCE, "", "Change only", variation_item_text(1, 1),
-                                                builtin_variation_instructions(), style="VISUAL STYLE — Anime\nstyle text")
-        self.assertIn("VISUAL STYLE — Anime (editing criteria only)", system)
-        self.assertIn("- style text", system)
-        self.assertIn("INSTRUCTIONS\nNone beyond the chosen visual style.", user)
-        self.assertIn("The chosen style replaces the reference's medium", user.split("THIS PROMPT")[0])
+        system, user = build_variation_messages(REFERENCE, "", CHANGE_REQUESTED, variation_item_text(1, 1),
+                                                builtin_variation_instructions(), style="Anime")
+        self.assertIn("VISUAL STYLE — Anime\n- ", system)
+        self.assertIn("INSTRUCTIONS\nRequested visual style: Anime", user.split("THIS PROMPT")[0])
+        self.assertIn("Remove conflicting cues", system)
         plain, _user = self.messages(variation_item_text(1, 1))
         self.assertNotIn("VISUAL STYLE", plain)
 
@@ -221,7 +221,7 @@ class MessageTests(unittest.TestCase):
         self.assertIn("- Rooms (Where it happens): attic", text)
 
     def test_brainstorm_names_lists_and_the_number_of_ideas(self):
-        _system, user = build_brainstorm_messages(REFERENCE, "Different rooms.", "Same concept", 4,
+        _system, user = build_brainstorm_messages(REFERENCE, "Different rooms.", INHERIT_CONCEPT, 4,
                                                   builtin_variation_instructions(), ["Rooms (Where it happens)"])
         self.assertIn("- Rooms (Where it happens)", user)
         self.assertTrue(user.endswith("Number of ideas: 4"))
@@ -259,9 +259,18 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(style_guidance("Auto"), "")
         self.assertTrue(style_section("Realistic", "Krea 2", "Analog film").startswith(look))
 
-    def test_format_only_ignores_locks(self):
-        self.assertEqual(request(usage="Format only", locks=["lighting"])["locks"], [])
+    def test_structure_ignores_locks(self):
+        self.assertEqual(request(usage=INHERIT_STRUCTURE, locks=["lighting"])["locks"], [])
         self.assertEqual(request(locks=["lighting"])["locks"], ["lighting"])
+
+    def test_old_usage_names_resolve_for_jobs_drafts_and_saved_batches(self):
+        for old, new in (("Format only", INHERIT_STRUCTURE), ("Same concept", INHERIT_CONCEPT),
+                         ("Change only", CHANGE_REQUESTED)):
+            batch = {"reference": REFERENCE, "reference_target": None, "instructions": "New poses.", "usage": old,
+                     "target": "Match reference", "length": "Inherit", "locks": [], "total": 2}
+            draft = validate_variations_draft({"usage": old, "batch": batch})
+            self.assertEqual((request(usage=old)["usage"], draft["usage"], draft["batch"]["usage"]), (new, new, new))
+        self.assertEqual(default_variations_draft()["usage"], INHERIT_CONCEPT)
 
     def test_count_and_choices_are_checked(self):
         for bad in ({"count": 0}, {"count": 51}, {"count": "3"}, {"usage": "Anything"}, {"target": "Nope"},
@@ -304,7 +313,8 @@ class ContractTests(unittest.TestCase):
         batch = {"reference": "A room.", "reference_target": None, "instructions": "Other rooms.",
                  "usage": "Same concept", "target": "Match reference", "length": "Inherit", "locks": [], "total": 3}
         # Batches saved before Style and Capture existed load as "Auto" for both.
-        self.assertEqual(validate_variations_draft({"batch": batch})["batch"], {**batch, "style": "Auto", "capture": "Auto"})
+        self.assertEqual(validate_variations_draft({"batch": batch})["batch"],
+                         {**batch, "usage": INHERIT_CONCEPT, "style": "Auto", "capture": "Auto"})
         with self.assertRaises(ValueError):
             validate_variations_draft({"batch": {**batch, "total": 0}})
 
