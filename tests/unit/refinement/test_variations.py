@@ -204,6 +204,16 @@ class MessageTests(unittest.TestCase):
         self.assertIn("TARGET MODEL\nguide text", system)
         self.assertIn("LENGTH\nlength text", system)
 
+    def test_a_chosen_style_is_sent_as_a_requested_change(self):
+        system, user = build_variation_messages(REFERENCE, "", "Change only", variation_item_text(1, 1),
+                                                builtin_variation_instructions(), style="VISUAL STYLE — Anime\nstyle text")
+        self.assertIn("VISUAL STYLE — Anime (editing criteria only)", system)
+        self.assertIn("- style text", system)
+        self.assertIn("INSTRUCTIONS\nNone beyond the chosen visual style.", user)
+        self.assertIn("The chosen style replaces the reference's medium", user.split("THIS PROMPT")[0])
+        plain, _user = self.messages(variation_item_text(1, 1))
+        self.assertNotIn("VISUAL STYLE", plain)
+
     def test_item_text_names_its_lists_with_their_meaning(self):
         text = variation_item_text(2, 4, entries=[{"name": "Rooms", "description": "Where it happens", "entry": "attic"}])
         self.assertIn("This is prompt 2 of 4.", text)
@@ -218,6 +228,37 @@ class MessageTests(unittest.TestCase):
 
 
 class ContractTests(unittest.TestCase):
+    def test_a_chosen_style_makes_instructions_optional(self):
+        self.assertEqual(request(instructions="", style="Anime")["instructions"], "")
+        with self.assertRaises(ValueError):
+            request(instructions="")
+        for bad in ({"style": "Neon dreams"}, {"capture": "Telescope"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                request(**bad)
+        self.assertEqual(request(style="Realistic", capture="Analog film")["capture"], "Analog film")
+
+    def test_a_style_must_suit_the_target_and_capture_only_counts_for_realistic(self):
+        with self.assertRaises(ValueError):
+            request(style="Realistic", reference_target="Anima")
+        with self.assertRaises(ValueError):
+            request(style="Realistic", target="Anima")
+        self.assertEqual(request(style="Anime", capture="Analog film")["capture"], "Auto")
+
+    def test_a_saved_batch_needs_instructions_or_a_style(self):
+        batch = {"reference": "A room.", "reference_target": None, "instructions": "", "usage": "Same concept",
+                 "target": "Match reference", "length": "Inherit", "locks": [], "total": 3}
+        with self.assertRaises(ValueError):
+            validate_variations_draft({"batch": batch})
+        self.assertEqual(validate_variations_draft({"batch": {**batch, "style": "Anime"}})["batch"]["style"], "Anime")
+
+    def test_variations_get_the_style_look_without_builder_wording(self):
+        from goated_prompter.prompting.styles import style_guidance, style_section
+        look = style_guidance("Realistic", "Analog film")
+        self.assertTrue(look.startswith("VISUAL STYLE — Realistic"))
+        self.assertNotIn("Director", look)
+        self.assertEqual(style_guidance("Auto"), "")
+        self.assertTrue(style_section("Realistic", "Krea 2", "Analog film").startswith(look))
+
     def test_format_only_ignores_locks(self):
         self.assertEqual(request(usage="Format only", locks=["lighting"])["locks"], [])
         self.assertEqual(request(locks=["lighting"])["locks"], ["lighting"])
@@ -262,7 +303,8 @@ class ContractTests(unittest.TestCase):
             validate_variations_draft({"results": [result, {**result, "number": 2}]})
         batch = {"reference": "A room.", "reference_target": None, "instructions": "Other rooms.",
                  "usage": "Same concept", "target": "Match reference", "length": "Inherit", "locks": [], "total": 3}
-        self.assertEqual(validate_variations_draft({"batch": batch})["batch"], batch)
+        # Batches saved before Style and Capture existed load as "Auto" for both.
+        self.assertEqual(validate_variations_draft({"batch": batch})["batch"], {**batch, "style": "Auto", "capture": "Auto"})
         with self.assertRaises(ValueError):
             validate_variations_draft({"batch": {**batch, "total": 0}})
 

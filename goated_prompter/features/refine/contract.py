@@ -1,6 +1,7 @@
 """Prompt Variations input contracts: the job request, the saved draft and saved packs."""
 
 from ...options.lengths import PROMPT_LENGTH_NAMES
+from ...options.styles import CAPTURE_NAMES, STYLE_NAMES, UNSUPPORTED_STYLES, style_family
 from ...options.targets import TARGET_MODEL_NAMES, canonical_target
 from ...options.variations import (
     BRAINSTORM_MODES, INHERIT_LENGTH, MATCH_REFERENCE, MAX_ENTRY_CHARS, MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS,
@@ -34,6 +35,21 @@ def _target(value, *, allow_match):
     if value not in TARGET_MODEL_NAMES:
         raise ValueError("Invalid target model.")
     return value
+
+
+def _instructions(value, style):
+    # A chosen style is itself a request, so the instructions may then stay empty.
+    return text(value, "Instructions", MAX_INSTRUCTION_CHARS, optional=style != "Auto").strip()
+
+
+def _look(style, capture, target, reference_target):
+    """Check a chosen style against the target it is written for; capture only counts for Realistic."""
+    style = _choice(style, STYLE_NAMES, "style")
+    written_for = reference_target if target == MATCH_REFERENCE else target
+    if style_family(style) in UNSUPPORTED_STYLES.get(written_for, ()):
+        raise ValueError(f"{written_for} cannot render the {style} style. Choose another style or target.")
+    capture = _choice(capture, CAPTURE_NAMES, "capture")
+    return style, capture if style_family(style) == "Realistic" else "Auto"
 
 
 def _optional_target(value):
@@ -85,14 +101,19 @@ def validate_variation_request(payload):
     lists = payload.get("lists", [])
     if not isinstance(lists, list) or len(lists) > MAX_LISTS_PER_BATCH:
         raise ValueError(f"Use at most {MAX_LISTS_PER_BATCH} packs or lists in one batch.")
+    reference_target = _optional_target(payload.get("reference_target"))
+    target = _target(payload.get("target", MATCH_REFERENCE), allow_match=True)
+    style, capture = _look(payload.get("style", "Auto"), payload.get("capture", "Auto"), target, reference_target)
     workflow = {
         "operation": "variations",
         "reference": text(payload.get("reference"), "Reference prompt", MAX_PROMPT_CHARS),
-        "reference_target": _optional_target(payload.get("reference_target")),
-        "instructions": text(payload.get("instructions"), "Instructions", MAX_INSTRUCTION_CHARS),
+        "reference_target": reference_target,
+        "instructions": _instructions(payload.get("instructions", ""), style),
         "usage": usage,
+        "style": style,
+        "capture": capture,
         "brainstorm": _choice(payload.get("brainstorm", BRAINSTORM_MODES[0]), BRAINSTORM_MODES, "brainstorm setting"),
-        "target": _target(payload.get("target", MATCH_REFERENCE), allow_match=True),
+        "target": target,
         "length": _choice(payload.get("length", INHERIT_LENGTH), (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
         # Locks keep facts of the reference; Format only takes no content from it.
         "locks": [] if usage == "Format only" else locks(payload.get("locks", [])),
@@ -129,8 +150,8 @@ def default_variations_draft():
     return {"active": False, "reference": "", "reference_target": None, "instructions": "",
             "usage": REFERENCE_USAGES[0], "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
             "length": INHERIT_LENGTH, "locks": [], "packs": [], "list_text": "",
-            "list_distribution": PACK_DISTRIBUTIONS[0], "job_id": None, "merged": 0, "batch": None, "regenerating": None,
-            "results": []}
+            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto", "job_id": None,
+            "merged": 0, "batch": None, "regenerating": None, "results": []}
 
 
 def _batch(value):
@@ -138,11 +159,15 @@ def _batch(value):
     if value is None:
         return None
     fields = {"reference", "reference_target", "instructions", "usage", "target", "length", "locks", "total"}
-    if not isinstance(value, dict) or set(value) != fields:
+    # Style and capture came later; batches saved before them used neither.
+    if not isinstance(value, dict) or not fields <= set(value) <= fields | {"style", "capture"}:
         raise ValueError("Invalid batch settings.")
+    reference_target = _optional_target(value["reference_target"])
+    style, capture = _look(value.get("style", "Auto"), value.get("capture", "Auto"), value["target"], reference_target)
     return {"reference": text(value["reference"], "Reference prompt", MAX_PROMPT_CHARS),
-            "reference_target": _optional_target(value["reference_target"]),
-            "instructions": text(value["instructions"], "Instructions", MAX_INSTRUCTION_CHARS),
+            "reference_target": reference_target,
+            "instructions": _instructions(value["instructions"], style),
+            "style": style, "capture": capture,
             "usage": _choice(value["usage"], REFERENCE_USAGES, "reference usage"),
             "target": _target(value["target"], allow_match=True),
             "length": _choice(value["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
@@ -204,6 +229,8 @@ def validate_variations_draft(value):
         "reference": text(draft["reference"], "Reference prompt", MAX_PROMPT_CHARS, optional=True),
         "reference_target": _optional_target(draft["reference_target"]),
         "instructions": text(draft["instructions"], "Instructions", MAX_INSTRUCTION_CHARS, optional=True),
+        "style": _choice(draft["style"], STYLE_NAMES, "style"),
+        "capture": _choice(draft["capture"], CAPTURE_NAMES, "capture"),
         "usage": _choice(draft["usage"], REFERENCE_USAGES, "reference usage"),
         "count": _count(draft["count"], "Number of variations"),
         "brainstorm": _choice(draft["brainstorm"], BRAINSTORM_MODES, "brainstorm setting"),

@@ -34,6 +34,11 @@ export function styleChoices(all, target, current) {
     .map((value) => ({ value, label: value }));
 }
 
+/** Whether a capture choice applies: only a Realistic style that the target can render has one. */
+export function captureApplies(style, target) {
+  return styleFamily(style) === "Realistic" && !(unsupportedStyles[target] || []).includes("Realistic");
+}
+
 /** The sub-styles of the current family as select choices ("Any" keeps the family alone); [] when it has none. */
 export function subStyleChoices(all, current) {
   const family = styleFamily(current);

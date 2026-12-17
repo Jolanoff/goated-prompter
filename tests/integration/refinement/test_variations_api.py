@@ -227,6 +227,22 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
         await self.terminal(await self.start(count=1))
         self.assertIn("Custom writer rules.", self.backend.calls[0].system_message)
 
+    async def test_a_chosen_style_reaches_the_writer_and_the_brainstorm(self):
+        await self.terminal(await self.start(instructions="", style="Anime / 90s cel anime", count=2))
+        brainstorm, write = self.backend.calls[0], self.backend.writes()[0]
+        self.assertIn("visual style: Anime / 90s cel anime", brainstorm.user_message)
+        self.assertIn("VISUAL STYLE — Anime / 90s cel anime", write.system_message)
+        self.assertIn("None beyond the chosen visual style.", write.user_message)
+
+    async def test_same_as_reference_adds_no_style_even_for_an_anime_target(self):
+        await self.terminal(await self.start(reference_target="Anima", brainstorm="Off", count=1))
+        self.assertNotIn("VISUAL STYLE", self.backend.calls[0].system_message)
+
+    async def test_instructions_are_required_without_a_style(self):
+        response = await self.client.post("/api/workspace/variations", json={
+            "reference": REFERENCE, "instructions": "", "count": 2})
+        self.assertEqual(response.status, 400)
+
     async def test_variations_do_not_touch_refine_history(self):
         await self.terminal(await self.start(brainstorm="Off"))
         self.assertEqual((await (await self.client.get("/api/workspace")).json())["versions"], [])

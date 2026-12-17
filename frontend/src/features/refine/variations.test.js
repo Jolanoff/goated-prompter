@@ -7,6 +7,7 @@ import {
 
 const draft = (patch = {}) => ({
   reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: "Same concept",
+  style: "Auto", capture: "Auto",
   count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"],
   packs: [], list_text: "", list_distribution: "Ordered", job_id: null, merged: 0, results: [], ...patch,
 });
@@ -25,6 +26,25 @@ test("a batch uses the selected packs in order, then the pasted list", () => {
     { name: "Rooms", description: "Where", entries: ["attic"], distribution: "Random" },
     { name: "Pasted list", description: "", entries: ["x", "y"], distribution: "Shuffle" },
   ]);
+});
+
+test("the chosen style and capture are sent and kept with the batch for regenerate", () => {
+  const styled = draft({ style: "Realistic", capture: "Analog film", instructions: "" });
+  assert.deepEqual([batchRequest(styled, []).style, batchRequest(styled, []).capture], ["Realistic", "Analog film"]);
+  const later = { ...styled, batch: batchSnapshot(styled), style: "Anime", capture: "Auto", results: [item(1, "done")] };
+  const request = regenerateRequest(later, 1);
+  assert.deepEqual([request.style, request.capture], ["Realistic", "Analog film"]);
+});
+
+test("a capture that does not apply is sent as Auto", () => {
+  assert.equal(batchRequest(draft({ style: "Anime", capture: "Analog film" }), []).capture, "Auto");
+  assert.equal(batchRequest(draft({ style: "Realistic", capture: "Analog film", target: "Anima" }), []).capture, "Auto");
+});
+
+test("a batch saved before Style existed regenerates with the reference's own look", () => {
+  const { style: _style, capture: _capture, ...legacy } = batchSnapshot(draft());
+  const request = regenerateRequest(draft({ batch: legacy, results: [item(1, "done")] }), 1);
+  assert.equal(request.style, undefined);
 });
 
 test("format only sends no locks", () => {

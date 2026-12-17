@@ -1,5 +1,8 @@
 // Prompt Variations page logic without React: building requests and taking job results into the saved draft.
 
+import { captureApplies } from "../../shared/workflow/options.js";
+import { matchReference } from "./options.js";
+
 const FINAL = new Set(["done", "failed", "stopped"]);
 
 /** Non-empty trimmed lines of a pasted list. */
@@ -17,10 +20,15 @@ export function batchLists(packs, selected, listText, listDistribution) {
   return pasted.length ? [...lists, { name: "Pasted list", description: "", entries: pasted, distribution: listDistribution }] : lists;
 }
 
+/** The capture actually used: only a Realistic style the target can render has one. */
+function effectiveCapture(draft) {
+  return captureApplies(draft.style, outputTarget(draft, matchReference)) ? draft.capture : "Auto";
+}
+
 /** The settings a batch is written with, kept with its results for regenerate, save and Refine. */
 export function batchSnapshot(draft) {
   return { reference: draft.reference, reference_target: draft.reference_target, instructions: draft.instructions,
-    usage: draft.usage, target: draft.target, length: draft.length,
+    usage: draft.usage, style: draft.style, capture: effectiveCapture(draft), target: draft.target, length: draft.length,
     locks: draft.usage === "Format only" ? [] : draft.locks, total: draft.count };
 }
 
@@ -33,7 +41,8 @@ export function outputTarget(settings, matchReference) {
 export function batchRequest(draft, packs) {
   return {
     reference: draft.reference, reference_target: draft.reference_target, instructions: draft.instructions,
-    usage: draft.usage, count: draft.count, brainstorm: draft.brainstorm, target: draft.target, length: draft.length,
+    usage: draft.usage, style: draft.style, capture: effectiveCapture(draft), count: draft.count, brainstorm: draft.brainstorm,
+    target: draft.target, length: draft.length,
     locks: draft.usage === "Format only" ? [] : draft.locks,
     lists: batchLists(packs, draft.packs, draft.list_text, draft.list_distribution),
   };

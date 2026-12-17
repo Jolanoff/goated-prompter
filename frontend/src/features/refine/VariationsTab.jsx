@@ -3,6 +3,7 @@ import { Layers } from "lucide-react";
 import { ui } from "../../ui.js";
 import { activeJobStatuses } from "../../useJobPolling.js";
 import { DetailLocks } from "../../shared/workflow/WorkflowControls.jsx";
+import { captureApplies, styleChoices, styleFamily, subStyleChoices, unsupportedStyles } from "../../shared/workflow/options.js";
 import AdvancedInstructions from "./AdvancedInstructions.jsx";
 import PackPicker from "./PackPicker.jsx";
 import SavedPromptPicker from "./SavedPromptPicker.jsx";
@@ -24,8 +25,8 @@ function downloadText(text, name) {
 }
 
 /** Refine › Variations: one reference prompt and instructions in, many variations out. */
-export default function VariationsTab({ preferences, job, disabled, canGenerate, targets, lengths, onGenerate, onCopy,
-  onSavePrompt, canSavePrompt, onRefine, builderPrompt, savedPrompts }) {
+export default function VariationsTab({ preferences, job, disabled, canGenerate, targets, lengths, inputs, onGenerate,
+  onCopy, onSavePrompt, canSavePrompt, onRefine, builderPrompt, savedPrompts }) {
   const draft = preferences.draft;
   const update = preferences.update;
   const library = usePacks();
@@ -55,9 +56,20 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
   const missingPacks = draft.packs.filter((choice) => !library.packs.some((pack) => pack.id === choice.id));
   const listCount = batchLists(library.packs, draft.packs, draft.list_text, draft.list_distribution).length;
   const packsReady = !library.busy && (!draft.packs.length || (library.loaded && !missingPacks.length));
-  const ready = canGenerate && draft.reference.trim() && draft.instructions.trim() && !disabled && packsReady
+  // The target the look is written for: it decides which styles are offered (Anima draws no photographs).
+  const lookTarget = outputTarget(draft, matchReference);
+  const subStyles = subStyleChoices(inputs.style[0], draft.style);
+  const realistic = captureApplies(draft.style, lookTarget);
+  // A chosen style is a request of its own, so the instructions may stay empty.
+  const asked = draft.instructions.trim() || draft.style !== "Auto";
+  const ready = canGenerate && draft.reference.trim() && asked && !disabled && packsReady
     && listCount <= maxListsPerBatch;
   const setResults = (results) => update({ results });
+
+  // A style the target cannot render goes back to the reference's own look.
+  useEffect(() => {
+    if ((unsupportedStyles[lookTarget] || []).includes(styleFamily(draft.style))) update({ style: "Auto" });
+  }, [lookTarget, draft.style, update]);
 
   async function generate() {
     const done = draft.results.filter((result) => result.status === "done").length;
@@ -110,6 +122,28 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
             placeholder="Different people and places each time, keep the film look. Or: change only the season, one per prompt: spring, summer, autumn."
             onChange={(event) => update({ instructions: event.target.value })} />
         </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className={`${ui.field} flex-1 basis-40`}><span>Style</span>
+            <select className={ui.select} value={styleFamily(draft.style)} disabled={disabled}
+              onChange={(event) => update({ style: event.target.value })}>
+              {styleChoices(inputs.style[0], lookTarget, draft.style).map(({ value, label }) =>
+                <option key={value} value={value}>{value === "Auto" ? "Same as reference" : label}</option>)}
+            </select>
+          </label>
+          {subStyles.length > 0 && <label className={`${ui.field} flex-1 basis-40`}><span>Sub-style</span>
+            <select className={ui.select} value={draft.style} disabled={disabled} onChange={(event) => update({ style: event.target.value })}>
+              {subStyles.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>}
+          <label className={`${ui.field} flex-1 basis-40 ${realistic ? "" : "opacity-45"}`}>
+            <span>Capture {!realistic && <span className="font-normal text-muted">(Realistic only)</span>}</span>
+            <select className={ui.select} value={draft.capture} disabled={disabled || !realistic}
+              onChange={(event) => update({ capture: event.target.value })}>
+              {inputs.capture[0].map((value) => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="-mt-2 text-xs leading-relaxed text-muted">A style turns every variation into that look; instructions become optional.</p>
         <fieldset className="flex flex-col gap-2" disabled={disabled}>
           <legend className="mb-2 text-[13px] font-semibold">Reference usage</legend>
           {referenceUsages.map(([value, hint]) => <label key={value} className={ui.choiceCard}>

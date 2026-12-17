@@ -184,15 +184,22 @@ def resolve_style(style, target=None, mode=None):
     return "Anime" if target == "Anima" else "Auto"
 
 
-def style_section(style, target=None, capture="Auto", mode=None):
-    """Return the prompt section for the effective style, or an empty string for Auto."""
-    resolved = resolve_style(style, target, mode)
-    if resolved == "Auto":
+def style_guidance(style, capture="Auto"):
+    """The look of one chosen style (and, for Realistic, its capture) as a titled block, or "" for Auto."""
+    if style not in STYLE_NAMES or style == "Auto":
         return ""
-    family, _, sub = resolved.partition(SUB_STYLE_SEPARATOR)
+    family, _, sub = style.partition(SUB_STYLE_SEPARATOR)
     text = STYLE_ADAPTERS[family] + (" " + SUB_STYLE_ADAPTERS[family][sub] if sub else "")
-    if resolved == "Realistic":
+    if style == "Realistic":
         text += " " + CAPTURE_ADAPTERS.get(capture, CAPTURE_ADAPTERS["Auto"])
-    return ("VISUAL STYLE — " + resolved + "\n" + text
-            + " Use this style unless the user's text explicitly asks for a different one. The style decides the medium "
-              "and rendering; the target model decides how the prompt is written and the Director what it emphasizes.")
+    return "VISUAL STYLE — " + style + "\n" + text
+
+
+def style_section(style, target=None, capture="Auto", mode=None):
+    """Return the Builder's prompt section for the effective style, or an empty string for Auto."""
+    guidance = style_guidance(resolve_style(style, target, mode), capture)
+    if not guidance:
+        return ""
+    return (guidance + " Use this style unless the user's text explicitly asks for a different one. The style decides "
+            "the medium and rendering; the target model decides how the prompt is written and the Director what it "
+            "emphasizes.")

@@ -4,7 +4,7 @@ import { orderDisplayPresets, presetDisplayLabel } from "../../presetPresentatio
 import { ui } from "../../ui.js";
 import { taskLabels } from "./options.js";
 import { engineOptionLabel } from "./engineImages.js";
-import { styleChoices, styleFamily, subStyleChoices } from "../../shared/workflow/options.js";
+import { captureApplies, styleChoices, styleFamily, subStyleChoices } from "../../shared/workflow/options.js";
 import SendToComfyUI from "../../shared/workflow/SendToComfyUI.jsx";
 
 function BuilderField({ name, label, short, schema, value, choices: override, onChange }) {
@@ -74,7 +74,7 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                     choices={styleChoices(inputs.style[0], settings.target_model, settings.style)} onChange={onChange} />
                   {subStyleChoices(inputs.style[0], settings.style).length > 0 && <BuilderField name="style" label="Sub-style"
                     schema={inputs.style} value={settings.style} choices={subStyleChoices(inputs.style[0], settings.style)} onChange={onChange} />}
-                  {settings.style === "Realistic" && settings.target_model !== "Anima" && field("capture", "Capture")}
+                  {captureApplies(settings.style, settings.target_model) && field("capture", "Capture")}
                   {field("prompt_length", "Prompt length", "Length", ["Short", "Medium", "Detailed", "Maximum Detail"].map(
                     (value) => ({ value, label: value })))}
                   <label className={ui.pillField}>

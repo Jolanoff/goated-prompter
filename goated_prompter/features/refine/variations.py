@@ -15,6 +15,7 @@ from ...director_profiles import resolve_director_config
 from ...local_jobs import JobCancelled
 from ...options.variations import INHERIT_LENGTH, MATCH_REFERENCE
 from ...prompting.output import OUTPUT_CONTRACT, output_contract
+from ...prompting.styles import style_guidance
 from ...prompting.target_models import get_model_adapter, get_target_capabilities, resolve_target_length
 from .prompting import (
     build_brainstorm_messages, build_variation_messages, variation_format_note, variation_item_text,
@@ -113,7 +114,8 @@ class VariationService:
         system, user = build_brainstorm_messages(
             workflow["reference"], workflow["instructions"], workflow["usage"], workflow["count"], workflow["behavior"],
             [item["name"] + (f" ({item['description']})" if item["description"] else "") for item in workflow["lists"]],
-            workflow["locks"])
+            workflow["locks"], "" if workflow["style"] == "Auto" else workflow["style"]
+            + (f" (capture: {workflow['capture']})" if workflow["capture"] != "Auto" else ""))
         instruction = PromptInstruction(system_message=system, user_message=user, model_family=family,
                                         diagnostic_stage="variations:brainstorm")
         try:
@@ -135,6 +137,8 @@ class VariationService:
             else OUTPUT_CONTRACT
         length = "" if workflow["length"] == INHERIT_LENGTH else resolve_target_length(target, workflow["length"])
         adapter = get_model_adapter(target) if convert else ""
+        # "Auto" keeps the reference's own look; Builder's style text is added only for a chosen style.
+        style = style_guidance(workflow["style"], workflow["capture"])
         mode = source_mode(reference)
 
         def instruction(item, earlier, note=""):
@@ -142,8 +146,8 @@ class VariationService:
             item_text = variation_item_text(item["number"], total, idea=item["idea"], entries=item["entries"],
                                             used=already_used(earlier.values(), reference), note=note)
             system, user = build_variation_messages(reference, workflow["instructions"], workflow["usage"], item_text,
-                                                    workflow["behavior"], locks=workflow["locks"], target=adapter,
-                                                    length=length, contract=contract)
+                                                    workflow["behavior"], locks=workflow["locks"], style=style,
+                                                    target=adapter, length=length, contract=contract)
             return PromptInstruction(system_message=system, user_message=user, model_family=family,
                                      diagnostic_stage="variations:write", max_tokens=None, unlimited_tokens=True)
 

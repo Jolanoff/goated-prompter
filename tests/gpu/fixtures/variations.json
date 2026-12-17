@@ -158,6 +158,57 @@
         "owl",
         "dripping"
       ]
+    },
+    {
+      "id": "style-anime-from-photo",
+      "covers": "Style select alone (no instructions): a film photo reference becomes anime, scene kept",
+      "absent": [
+        "35mm",
+        "film grain",
+        "lens",
+        "f/2",
+        "photograph"
+      ],
+      "present": [
+        "armchair"
+      ],
+      "request": {
+        "reference": "A quiet reading nook at dusk: an older man in a grey wool cardigan sits in a worn leather armchair beside a tall window, an open hardback resting on his knee. Soft blue window light falls across his face from the left; a brass floor lamp glows warm behind him. Shelves of faded books fill the background. Shot on 35mm film, 50mm lens at f/2, shallow depth of field, gentle grain, muted teal and amber palette.",
+        "reference_target": "Krea 2",
+        "instructions": "",
+        "style": "Anime",
+        "usage": "Change only",
+        "count": 5
+      }
+    },
+    {
+      "id": "style-realistic-from-comic",
+      "covers": "Style Realistic with Pro camera capture, no instructions: comic becomes a photograph, subjects and text kept",
+      "absent": [
+        "ink",
+        "hatching",
+        "cel colour",
+        "halftone",
+        "comic",
+        "panel"
+      ],
+      "present": [
+        "cat"
+      ],
+      "keep": [
+        "\"you know that 15k readers are watching?\"",
+        "\"this is my big moment!\"",
+        "\"Thanks for 15k followers!\""
+      ],
+      "request": {
+        "reference": "Realistic comic-book illustration with bold ink outlines, dense hatching, flat cel colour and halftone dot shading, a wide horizontal panel layout. A cosy library at night with a green velvet armchair, brass reading lamps, a tall arched window and tall shelves, rendered in cream, deep black and gold with one teal accent. In the armchair sits a proud grey cat with long whiskers and a fluffy tail curled around its paws, wearing a tiny gold monocle, chin lifted, looking down at the other cat with an amused, superior expression. A speech bubble above it reads \"you know that 15k readers are watching?\". On the rug before it sits a small ginger cat, soaked from the rain and dripping onto the rug, whiskers twitching, front paws pressed together, gazing up with an eager grin. A speech bubble above it reads \"this is my big moment!\". At the top of the panel, bold headline text: \"Thanks for 15k followers!\". Dramatic light from the window, deep warm shadows, crisp lettering, high-contrast graphic composition.",
+        "reference_target": "Krea 2",
+        "instructions": "",
+        "style": "Realistic",
+        "capture": "Pro camera",
+        "usage": "Change only",
+        "count": 5
+      }
     }
   ]
 }

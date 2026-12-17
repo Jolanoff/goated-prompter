@@ -1,5 +1,7 @@
 """Prompt construction for the Refine workflow."""
 
+import re
+
 REFINE_SYSTEM_PROMPT = (
     "Refine the supplied source prompt with the minimum changes needed to satisfy "
     "REQUESTED CHANGES. Preserve all unrelated details and the original intent. "
@@ -96,7 +98,9 @@ def builtin_variation_instructions():
 
 
 def _reference_and_instructions(reference, instructions):
-    return [f"REFERENCE PROMPT\n<reference>\n{reference}\n</reference>", "INSTRUCTIONS\n" + instructions]
+    # Empty instructions only happen with a chosen visual style, which is then the whole request.
+    return [f"REFERENCE PROMPT\n<reference>\n{reference}\n</reference>",
+            "INSTRUCTIONS\n" + (instructions or "None beyond the chosen visual style.")]
 
 
 def variation_item_text(number, total, *, idea=None, entries=(), used=(), note=""):
@@ -118,8 +122,25 @@ def variation_item_text(number, total, *, idea=None, entries=(), used=(), note="
     return "\n".join(lines)
 
 
-def build_variation_messages(reference, instructions, usage, item_text, behavior, *, locks=(), target="", length="",
-                             contract=""):
+def _writer_style(style):
+    """Present catalog guidance as editing criteria, indenting dependent clauses."""
+    title, _, body = style.partition("\n")
+    cues = re.sub(r"[.;]\s+", "\n- ", body)
+    cues = re.sub(r"([,:])\s+", r"\1\n  ", cues)
+    notes = f"\n- {cues}" if cues else ""
+    return (
+        f"{title} (editing criteria only){notes}\n"
+        "Open with the medium name immediately followed by the subject or setting. "
+        "Translate relevant criteria into visible details as you describe each subject or object. "
+        "Say where a line tapers, what shape a shadow takes or which surface catches the light. "
+        "Omit criteria you cannot show. Never repeat design commentary or append a style summary. "
+        "Use one colour treatment, giving the chosen sub-style or capture priority over the general style. "
+        "Replace conflicting reference palette terms and keep compatible colours."
+    )
+
+
+def build_variation_messages(reference, instructions, usage, item_text, behavior, *, locks=(), style="", target="",
+                             length="", contract=""):
     """Build one variation's writer messages. Everything before ``item_text`` is the same for the whole batch."""
     system = "\n\n".join(part for part in [
         "You write prompts for image and video models. Return only the finished prompt: no title, notes, "
@@ -128,17 +149,25 @@ def build_variation_messages(reference, instructions, usage, item_text, behavior
         "you. Do not echo the labels.",
         behavior["writer"],
         behavior[USAGE_SECTIONS[usage]],
+        _writer_style(style) if style else "",
         ("DETAIL LOCKS\nKeep these details exactly as the reference has them, whatever else changes: "
          + ", ".join(locks) + ".") if locks else "",
         "TARGET MODEL\n" + target if target else "",
         "LENGTH\n" + length if length else "",
         contract,
     ] if part)
-    user = "\n\n".join(_reference_and_instructions(reference, instructions) + [item_text])
+    parts = _reference_and_instructions(reference, instructions)
+    if style:
+        parts[-1] += (
+            "\nThe chosen style replaces the reference's medium, rendering and layout wording throughout. "
+            "Keep quoted text exact. Locate everything, including text, relative to visible elements in the scene. "
+            "Never use the frame, the image or its boundaries to describe positions."
+        )
+    user = "\n\n".join(parts + [item_text])
     return system, user
 
 
-def build_brainstorm_messages(reference, instructions, usage, count, behavior, lists=(), locks=()):
+def build_brainstorm_messages(reference, instructions, usage, count, behavior, lists=(), locks=(), style=""):
     """Build the optional idea call. ``lists`` names the user's lists, which already vary their own details."""
     system = "\n\n".join(part for part in [
         "You suggest ideas for new image and video prompts. Return only the list.",
@@ -150,6 +179,8 @@ def build_brainstorm_messages(reference, instructions, usage, count, behavior, l
     if lists:
         parts.append("The user's lists already vary these, one entry per prompt; leave them out of the ideas:\n"
                      + "\n".join("- " + name for name in lists))
+    if style:
+        parts.append(f"Every prompt will be in this visual style: {style}")
     parts.append(f"Number of ideas: {count}")
     return system, "\n\n".join(parts)
 
