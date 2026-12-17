@@ -190,8 +190,8 @@ def normalize_workflow_output(raw, target, *, expected_visible_text=(), mode=Non
     structured = capabilities.supports_structured_output
     value = _unfence(str(raw or "").strip())
     if structured and capabilities.output_format == "minimax_fields":
-        # The adapter preserves non-video tasks; do not turn Dataset images or
-        # captions into videos simply because H3 is selected.
+        # The adapter preserves non-video tasks; do not turn images or captions
+        # into videos simply because H3 is selected.
         if mode is None or mode == "Video":
             try:
                 return normalize_h3_sections(value)

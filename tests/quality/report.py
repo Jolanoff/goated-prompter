@@ -32,7 +32,7 @@ def verdict(audit_result, check_rows, review):
             if row["change"] in ("better", "worse"):
                 notes.append(f"{row['check']} ({row['kind']}) went {'down' if row['candidate'] < row['baseline'] else 'up'}"
                              f" ({row['baseline']} -> {row['candidate']})"
-                             + (": read the scenes it points at" if row["kind"] == "hint" else ""))
+                             + (": read the prompts it points at" if row["kind"] == "hint" else ""))
             continue
         if row["change"] in ("better", "worse"):
             (better if row["change"] == "better" else worse).append(

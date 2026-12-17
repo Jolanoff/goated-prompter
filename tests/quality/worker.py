@@ -48,13 +48,7 @@ def _owners(gp):
         pass
     for owner, module, names in (
             ("planner", "goated_prompter.planning.scene_planner", ("AUTHORITY",)),
-            ("repair", "goated_prompter.planning.semantic_validation", ("AUDIT_CONTRACT",)),
-            ("dataset_understanding", "goated_prompter.features.dataset.v2.understanding", ("SYSTEM",)),
-            ("dataset_scenes", "goated_prompter.features.dataset.v2.scenes",
-             ("COMPOSE_SYSTEM", "VOCABULARY_RULES", "NO_PEOPLE_RULE", "GUIDED_RULE", "ENTRY_RULE")),
-            ("dataset_prompts", "goated_prompter.features.dataset.v2.prompts", ("SCENE_RULES", "KNOWN_RULE")),
-            ("nsfw", "goated_prompter.features.dataset.v2.scenes", ("NSFW_RULE", "SFW_RULE")),
-            ("nsfw", "goated_prompter.features.dataset.v2.prompts", ("ADULT_RULE",))):
+            ("repair", "goated_prompter.planning.semantic_validation", ("AUDIT_CONTRACT",))):
         try:
             loaded = __import__(module, fromlist=["_"])
         except Exception:
@@ -83,7 +77,6 @@ def _assembled():
     combos.update({f"style {name}": {"style": name} for name in STYLE_NAMES})
     combos.update({f"mode {name}": {"mode": name} for name in MODE_ADAPTERS if name not in ("Image Edit", "Style Transfer")})
     result = {}
-    combos.pop("mode Remix", None)  # Remix needs saved prompts, which the audit never reads
     for name, fields in combos.items():
         try:
             result[name] = assemble_instruction(GoatedPrompterRequest(idea=IDEA, **fields)).system_message
@@ -164,45 +157,6 @@ def _builder_case(case, seed, config, profile, log):
     return {"prompt": result.prompt}
 
 
-def _dataset_case(case, seed, config, profile, log):
-    from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
-    from goated_prompter.features.dataset.v2.prompts import write_prompts
-    from goated_prompter.features.dataset.v2.scenes import write_scenes
-    from goated_prompter.features.dataset.v2.understanding import confirm, understand
-    from goated_prompter.features.vocabulary.catalog import catalog_for, validate_selection
-    fields = {"subject": case["subject"], "amount": case.get("amount", 4), "nsfw": bool(case.get("nsfw", False)),
-              "target": case.get("target", "Generic"), "length": case.get("length", "Medium"),
-              "creativity": case.get("creativity", "Balanced"), "style": case.get("style", "Auto"),
-              "capture": case.get("capture", "Auto"), "aspect": case.get("aspect", "Auto"),
-              "director_preset": case.get("director", "general_director"),
-              "constraints": case.get("rules", ""), "triggers": case.get("triggers", []),
-              "trigger_type": case.get("type", "Character"), "consistency": case.get("consistency", {}),
-              "vocabulary_packs": case.get("vocabulary_packs", []),
-              "source_mode": "guided" if case.get("inputs") else "random", "inputs": case.get("inputs", ""),
-              "seed": seed, "seed_mode": "fixed"}
-    data = validate_dataset_draft({**default_dataset_draft(), **fields}, generation=True)
-    understanding = _request(profile, config, idea=data["subject"], mode="Custom", target_model=data["target"],
-                             creativity=data["creativity"], style=data["style"], prompt_length=data["length"],
-                             director_preset="general_director")
-    packs = [] if data["source_mode"] == "guided" else data["vocabulary_packs"]
-    try:  # like the app's runner; an older code copy has no pack sizes and keeps Understanding's own count
-        from goated_prompter.features.dataset.v2.scenes.actions import pack_sizes
-    except ImportError:
-        sized = {}
-    else:
-        sized = {"sizes": pack_sizes(packs)}
-    brief = confirm(understand(config, understanding, data, progress=log, **sized), data)
-    director = _request(profile, config, idea=brief["input"]["request"], mode="Custom", target_model=brief["settings"]["target"],
-                        creativity=brief["settings"]["creativity"], style=brief["settings"]["style"],
-                        capture=brief["settings"].get("capture") or "Auto", prompt_length=brief["settings"]["length"],
-                        director_preset=brief["settings"]["director"])
-    vocabulary = validate_selection(catalog_for(packs), packs)
-    result = write_scenes(config, director, brief, progress=log, vocabulary=vocabulary)
-    prompts = write_prompts(config, director, brief, result["scenes"], progress=log)
-    return {"brief": brief, "scenes": result["scenes"], "missing": result["missing"], "slots": result.get("slots", []),
-            "prompts": prompts}
-
-
 def _record_call(calls, event):
     """One entry per model call from the backend's activity events: {"stage", "outcome", "tokens"?}."""
     kind = event.get("type")
@@ -217,15 +171,14 @@ def _record_call(calls, event):
 def live(args):
     settings = json.loads(Path(args.settings).read_text(encoding="utf-8"))
     main_root = Path(args.main_root)
-    # The app's own data (Prompt Library, custom Directors, vocabulary packs) is used exactly as the app uses it.
-    os.environ.setdefault("GOATED_PROMPTER_LIBRARY_DIR", str(main_root / "data" / "prompt_library"))
+    # The app's own data (custom Directors) is used exactly as the app uses it.
     config, profile = _engine(settings, main_root)
     from goated_prompter.backends.factory import create_backend
     from goated_prompter.director_profiles import resolve_director_config
     effective, _ = resolve_director_config(config, _request(profile, config, idea="x"))
     out = Path(args.out)
     results = {"side": args.side, "code_root": str(args.code_root), "cases": []}
-    runners = {"builder": _builder_case, "dataset": _dataset_case}
+    runners = {"builder": _builder_case}
     # One session for the whole side keeps the model loaded between cases.
     with create_backend(effective).generation_session():
         for case in settings["cases"]:
@@ -284,39 +237,9 @@ def judge(args):
     return review
 
 
-def scenes(args):
-    """{item number: {question: "yes"/"no"/"n/a"}}: the scene reviewer's answers for every image of the packet."""
-    settings = json.loads(Path(args.settings).read_text(encoding="utf-8"))
-    packet = json.loads(Path(args.packet).read_text(encoding="utf-8"))
-    judge_settings = settings.get("judge") or {}
-    config, profile = _engine({**settings, "model_config": judge_settings.get("config") or settings["model_config"]},
-                              Path(args.main_root))
-    from goated_prompter.backends.factory import create_backend
-    from goated_prompter.contracts import PromptInstruction
-    from goated_prompter.director_profiles import resolve_director_config
-    effective, _ = resolve_director_config(config, _request(profile, config, idea="x"))
-    questions = packet["questions"]
-    schema = {"type": "object", "additionalProperties": False, "required": list(questions),
-              "properties": {name: {"type": "string", "enum": ["yes", "no", "n/a"]} for name in questions}}
-    system = packet["rubric"] + '\n\nReturn one JSON object with one key per question, each "yes", "no" or "n/a".'
-    answers = {}
-    with create_backend(effective).generation_session() as session:
-        for number, item in enumerate(packet["items"]):
-            print(f"[scene review] {number + 1} of {len(packet['items'])}", flush=True)
-            try:
-                raw = session.generate(PromptInstruction(system_message=system, user_message=item["text"],
-                                                         diagnostic_stage="quality:scene_review", json_output=True,
-                                                         json_schema=schema, temperature=0.0, max_tokens=200,
-                                                         hard_max_tokens=200))
-                answers[str(number)] = json.loads(str(raw).strip().strip("`").removeprefix("json"))
-            except Exception as error:
-                print(f"    scene review failed: {error}", flush=True)
-    return answers
-
-
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("audit", "live", "judge", "scenes"))
+    parser.add_argument("action", choices=("audit", "live", "judge"))
     parser.add_argument("--code-root", required=True, type=Path)
     parser.add_argument("--main-root", type=Path)
     parser.add_argument("--out", required=True, type=Path)
@@ -325,7 +248,7 @@ def main():
     parser.add_argument("--side", default="")
     args = parser.parse_args()
     sys.path.insert(0, str(args.code_root.resolve()))
-    result = {"audit": audit, "live": live, "judge": judge, "scenes": scenes}[args.action](args)
+    result = {"audit": audit, "live": live, "judge": judge}[args.action](args)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

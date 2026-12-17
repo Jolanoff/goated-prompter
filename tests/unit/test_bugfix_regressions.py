@@ -1,4 +1,4 @@
-"""Regression tests for the code-review fixes: library deletes, Director file names, idle timeouts, request paths."""
+"""Regression tests for the code-review fixes: Director file names, idle timeouts, request paths."""
 
 import asyncio
 import importlib.util
@@ -11,35 +11,9 @@ from pathlib import Path
 from unittest import mock
 from urllib.request import Request
 
-from goated_prompter import prompt_library
 from goated_prompter.backends.interruptible_http import interruptible_urlopen
 from goated_prompter.json_store import atomic_json
 from goated_prompter.presets import _free_destination, _safe_filename
-
-
-class LibraryTests(unittest.TestCase):
-    def test_delete_leaves_no_orphan_separator(self):
-        with tempfile.TemporaryDirectory() as directory:
-            snapshot = prompt_library.library_snapshot("Generic", directory)
-            for text in ("alpha", "beta", "gamma"):
-                snapshot = prompt_library.update_library("Generic", snapshot["revision"], "add", prompt=text, directory=directory)
-            before = prompt_library.library_path("Generic", directory).read_text(encoding="utf-8").count("\n---\n")
-            snapshot = prompt_library.update_library("Generic", snapshot["revision"], "delete", index=1, directory=directory)
-            after = prompt_library.library_path("Generic", directory).read_text(encoding="utf-8").count("\n---\n")
-            self.assertEqual(snapshot["prompts"], ("alpha", "gamma"))
-            self.assertEqual(after, before - 1)
-
-    def test_merged_z_image_library_starts_with_the_old_base_and_turbo_prompts(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "z-image-base.txt").write_text("# old\nalpha\n---\nbeta\n", encoding="utf-8")
-            (root / "z-image-turbo.txt").write_text("beta\n---\ngamma\n", encoding="utf-8")
-            prompt_library.ensure_library_files(directory)
-            self.assertEqual(prompt_library.library_snapshot("Z-Image Turbo", directory)["prompts"], ("alpha", "beta", "gamma"))
-            self.assertTrue((root / "z-image-base.txt").exists(), "the old files are kept")
-
-    def test_tokenize_keeps_non_ascii_letters(self):
-        self.assertEqual(prompt_library.tokenize("café 1girl"), ["café", "girl"])
 
 
 class DirectorFileNameTests(unittest.TestCase):

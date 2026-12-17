@@ -16,7 +16,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tests", nargs="*", help="Fully qualified test modules, classes or methods")
     parser.add_argument("--suite", choices=("all", "unit", "integration"), default="all")
-    parser.add_argument("--workflow", help="Domain directory, such as dataset, minimax or backends")
+    parser.add_argument("--workflow", help="Domain directory, such as builder, minimax or backends")
     parser.add_argument("--task-key", default="synthetic-suite")
     args = parser.parse_args(argv)
     from tests.support.artifacts import task_paths

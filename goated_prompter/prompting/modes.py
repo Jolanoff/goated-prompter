@@ -2,7 +2,6 @@
 
 # Prompt task (Mode)
 MODE_ADAPTERS = {
-    "Remix": """Remix mode: recast the saved scenario below with the user's subjects. The user's request decides who appears and any changes; the scenario supplies the place, activity, props, camera and mood.""",
     "Enhance": """Enhance mode: improve clarity, visual specificity, and coherence while preserving the original meaning.""",
     "Archviz": """Archviz mode: describe architecture and interiors: spatial relationships, layout, furniture, believable scale, camera height, controlled verticals, composition, window and practical light, and every material and finish with its surface response. Keep the architecture, layout, furniture and finishes the request or reference specifies.""",
     "Photography": """Photography mode: describe the idea as one real moment seen from one camera position: subject, action, setting, composition, viewpoint and where the light comes from, while preserving the original meaning.""",

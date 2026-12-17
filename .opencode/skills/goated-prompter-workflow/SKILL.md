@@ -79,22 +79,18 @@ Load only skills needed for the approved work; generic skills do not expand it.
 ## 4a. Prompt-quality changes
 
 Any change to prompt text, a guide (Mode, target, Length, Creativity, Director,
-Style, NSFW), the Dataset scene or prompt steps, vocabulary use or sampling is
+Style) or sampling is
 verified with the quality check (`tests/quality/README.md`), never by reading
 the code alone.
 
 - Run `python -m tests.quality audit --no-open` (no model) before and after the
   change. It must show no new collision and no setting that stops building.
   Never add an `audit_allow.json` entry without the owner's approval and a reason.
-- Before a run, edit `quality.json` yourself: at most 4 requests, all of the
-  workflow the change touches (Dataset requests for a Dataset change, Builder
-  requests for a Builder change, not both), chosen so the change is exercised.
+- Before a run, edit `quality.json` yourself: at most 4 Builder requests,
+  chosen so the change is exercised.
   Keep `baseline` on the commit before the change and `candidate` on `working`.
   Use at most 3 seeds. A result "within noise" is reported as unproven, never
   as a claim.
-- For Dataset runs you may add or edit vocabulary packs in `data/vocabulary/`
-  (the only part of `data/` an agent may touch); keep entries general, never
-  tailored to one test request.
 - With owner GPU approval, run `python -m tests.quality --no-open` (set
   `QUALITY_NO_PAUSE=1`), or ask the owner to run `quality.bat`. Each request
   and seed runs once per side: count them against the approved GPU maximum.
@@ -123,7 +119,7 @@ the code alone.
 
 ## 5. GPU execution and process cleanup
 
-- Request a Dataset GPU maximum only if none was explicitly approved: ask
+- Request a GPU maximum only if none was explicitly approved: ask
   "How many GPU tests do you want me to run?" Treat it as a ceiling, not a quota.
 - Use a maintained prebuilt example and synthetic temporary test storage. Run
   sequentially: test, inspect, diagnose, repair if authorized, verify. Never batch

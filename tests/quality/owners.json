@@ -90,17 +90,6 @@
     "repair": [
       "invention",
       "format"
-    ],
-    "dataset_understanding": [
-      "format",
-      "invention"
-    ],
-    "dataset_scenes": [
-      "format"
-    ],
-    "dataset_prompts": [],
-    "nsfw": [
-      "explicitness"
     ]
   }
 }

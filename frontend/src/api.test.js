@@ -9,8 +9,8 @@ test("JSON transport honors bodyless DELETE and preserves default GET/POST", asy
     return { ok: true, json: async () => ({ ok: true }) };
   });
   await api("/bootstrap");
-  await api("/jobs?kind=dataset", undefined, "DELETE");
-  await api("/workspace/dataset", { input: "example" });
+  await api("/jobs?kind=refine", undefined, "DELETE");
+  await api("/workspace/refine", { input: "example" });
   assert.deepEqual(requests.map(({ options }) => options.method), ["GET", "DELETE", "POST"]);
   assert.equal(requests[1].options.body, undefined);
   assert.equal(requests[2].options.body, '{"input":"example"}');

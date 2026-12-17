@@ -4,7 +4,6 @@ import unittest
 
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.builder.service import assemble_instruction
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
 from goated_prompter.presets import get_director_preset
 from goated_prompter.prompting.target_models import TARGET_CAPABILITIES, get_model_adapter, get_target_capabilities, resolve_target_length
 from goated_prompter.options.targets import TARGET_MODEL_NAMES
@@ -33,7 +32,6 @@ class TargetControlTests(unittest.TestCase):
             with self.subTest(legacy=legacy):
                 self.assertNotIn(legacy, TARGET_MODEL_NAMES)
                 self.assertEqual(GoatedPrompterRequest(idea="A book", target_model=legacy).target_model, current)
-                self.assertEqual(validate_dataset_draft({**default_dataset_draft(), "target": legacy})["target"], current)
                 self.assertEqual(validate_draft("refine", {"target": legacy})["target"], current)
                 self.assertEqual(get_model_adapter(legacy), get_model_adapter(current))
         self.assertIn("Qwen/Qwen-Image checkpoint", get_model_adapter("Qwen Image (original)"))
@@ -59,12 +57,6 @@ class TargetControlTests(unittest.TestCase):
         self.assertIn("one whole-body camera angle that sees every person", adapter)
         self.assertIn("clothing dressed from top to bottom in one clause", adapter)
         self.assertIn("Keep tables, desks, counters and benches out of the space between a person and the camera", adapter)
-        # A style trigger carries the medium, so neither the medium demand nor its place in the order is sent.
-        bare = " ".join(get_model_adapter("Krea 2", describe_style=False).split())
-        self.assertNotIn("opening words", bare)
-        self.assertIn("in this order: each person with their pose", bare)
-        # The user's library templates replace the default order.
-        self.assertNotIn("in this order", get_model_adapter("Krea 2", templates=True))
 
     def test_flux_maximum_detail_stays_moderate(self):
         message = self.instruction("FLUX.2 Klein", prompt_length="Maximum Detail")

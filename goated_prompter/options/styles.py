@@ -1,4 +1,4 @@
-"""Visual style choices shared by Builder and Dataset."""
+"""Visual style choices for the Builder."""
 
 # Style families; a family may offer sub-styles, chosen as one value "Family / Sub-style". Realistic has none: its
 # capture is its sub-choice.
@@ -31,8 +31,6 @@ NO_COLOR_STYLES = ("Manga", "Sketch")
 NO_COLOR_CAPTURES = ("Black-and-white film",)
 # Styles a target model cannot render: Anima draws anime and illustration only, never a photograph.
 UNSUPPORTED_STYLES = {"Anima": ("Realistic", "Cinematic")}
-# Internal: no Style section at all (a Dataset style trigger carries the style). Never offered in the UI.
-OFF_STYLE = "Off"
 # A Mode whose task is a medium: with Style on Auto the Style follows it, so the medium is still set in one place.
 MODE_STYLES = {"Photography": "Realistic", "Product": "Product"}
 

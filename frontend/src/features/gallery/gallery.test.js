@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { finishedRender, galleryCount, keptAndRejected, keptPosition, reasonCounts, rejectedEntries, runLabel, stepPosition,
+import { finishedRender, galleryCount, keptAndRejected, keptPosition, reasonCounts, runLabel, stepPosition,
   viewerImages, visibleRuns } from "./gallery.js";
 
 const run = (count, created_at = "2026-11-30T15:30:12+00:00") => ({ id: "20261130-153012-a1b2", created_at,
@@ -22,7 +22,7 @@ test("a job's heading names when it was saved and how many images it has", () =>
 test("only a finished ComfyUI job asks the gallery to reload", () => {
   assert.equal(finishedRender({ id: "j1", kind: "comfyui", status: "succeeded" }), "j1");
   assert.equal(finishedRender({ id: "j2", kind: "comfyui", status: "running" }), "");
-  assert.equal(finishedRender({ id: "j3", kind: "dataset_v2_scenes", status: "succeeded" }), "");
+  assert.equal(finishedRender({ id: "j3", kind: "builder", status: "succeeded" }), "");
   assert.equal(finishedRender(null), "");
 });
 
@@ -30,12 +30,12 @@ const reviewed = {
   reasons: ["Anatomy", "Placement", "Other"],
   runs: [
     { id: "r2", created_at: "", images: [
-      { index: 0, rejected: ["Anatomy"], details: { entries: { "Actions & Poses": "two people lean on a rail", Place: "a pier" } } },
-      { index: 1, rejected: null, details: { entries: { "Actions & Poses": "two people lean on a rail", Place: "a porch" } } },
+      { index: 0, rejected: ["Anatomy"] },
+      { index: 1, rejected: null },
     ] },
     { id: "r1", created_at: "", images: [
-      { index: 0, rejected: ["Anatomy", "Placement"], details: { entries: { Place: "a pier" } } },
-      { index: 1, rejected: [], details: null },
+      { index: 0, rejected: ["Anatomy", "Placement"] },
+      { index: 1, rejected: [] },
       { index: 2, rejected: null },
     ] },
   ],
@@ -51,15 +51,6 @@ test("each view shows its own images; one rejected while the kept view is open s
   assert.deepEqual(ids(visibleRuns(reviewed, "kept")), [["r2", [1]], ["r1", [2]]]);
   assert.deepEqual(ids(visibleRuns(reviewed, "kept", new Set(["r1/1"]))), [["r2", [1]], ["r1", [1, 2]]]);
   assert.deepEqual(ids(visibleRuns(reviewed, "rejected")), [["r2", [0]], ["r1", [0, 1]]]);
-});
-
-test("the entries behind rejected images are ranked by how many of their images were rejected", () => {
-  assert.deepEqual(rejectedEntries(reviewed), [
-    { category: "Place", entry: "a pier", rejected: 2, total: 2 },
-    { category: "Actions & Poses", entry: "two people lean on a rail", rejected: 1, total: 2 },
-  ]);
-  assert.deepEqual(rejectedEntries(reviewed, 1).length, 1);
-  assert.deepEqual(rejectedEntries({ runs: [] }), []);
 });
 
 test("reasons are counted in the gallery's own order", () => {

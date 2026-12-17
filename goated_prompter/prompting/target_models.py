@@ -56,18 +56,6 @@ def get_target_capabilities(name):
     return TARGET_CAPABILITIES.get(canonical_target(name), TARGET_CAPABILITIES["Generic"])
 
 
-# Scene requirements a target model adds to Dataset composition, as a Director-style vocabulary block
-# (features/vocabulary/preferences.py); its "require" entries (actions, items, places or visual directions such as a
-# camera angle) are mandatory in every image, in the same joint search as the user's. Data only; the target's own
-# adapter still decides the final prompt's format. No built-in target needs one yet.
-TARGET_VOCABULARY = {}
-
-
-def target_vocabulary(name):
-    """The target's vocabulary block for Dataset composition ({} when it adds none)."""
-    return dict(TARGET_VOCABULARY.get(canonical_target(name), {}))
-
-
 def resolve_target_length(name, length):
     return get_target_capabilities(name).resolve_length(length)
 
@@ -173,22 +161,20 @@ _PEOPLE_RULES = {
 }
 
 
-def get_model_adapter(name, *, templates=False, describe_style=True):
-    """Return the target's writing rules; omit medium-description demands when a trigger carries the style."""
+def get_model_adapter(name):
+    """Return the target's writing rules."""
     target = canonical_target(name)
     adapter = MODEL_ADAPTERS.get(target, MODEL_ADAPTERS["Generic"])
-    adapter = adapter.format(style_guidance=_STYLE_GUIDANCE.get(target, "") if describe_style else "",
-                             composition_number=3 if describe_style else 2)
+    adapter = adapter.format(style_guidance=_STYLE_GUIDANCE.get(target, ""), composition_number=3)
     if people := _PEOPLE_RULES.get(target, _PEOPLE_RULE):
         adapter = f"{adapter} {people}"
     layout = ADAPTER_LAYOUTS.get(target)
-    if templates or not layout:
+    if not layout:
         return adapter
-    layout = layout.format(style_guidance=_STYLE_LAYOUT_GUIDANCE.get(target, "") if describe_style else "")
+    layout = layout.format(style_guidance=_STYLE_LAYOUT_GUIDANCE.get(target, ""))
     return f"{adapter} {layout}"
 
 
-# Edit instructions are not covered by the prompt library (it holds generation prompts), so
 # Qwen Image 2.1 editing keeps one worked example.
 QWEN21_EDIT_EXAMPLE = (
     "make the sky a sunset",
@@ -198,29 +184,8 @@ QWEN21_EDIT_EXAMPLE = (
 )
 
 
-def library_reference_section(references, *, continuation=False):
-    """Present user library prompts as templates for how a good prompt is built, not for its look."""
-    if not references:
-        return ""
-    numbered = "\n\n".join(f"Template {index}:\n{prompt}" for index, prompt in enumerate(references, 1))
-    return ("TEMPLATES FROM THE USER'S PROMPT LIBRARY\n"
-            "The user saved these prompts as examples of how a good prompt for this model is written. Use them as "
-            "templates for the craft: the structure, the order of information, how concretely each subject, pose, "
-            "outfit, camera and light is described, and how dense the detail is. Do not take the look of the image "
-            "from them: the medium, visual style, aesthetic, palette, mood, subjects, names, setting and sentences "
-            "come from this request, the selected Style and the Director. Where the templates differ in structure, "
-            "follow Template 1. The selected length still sets roughly how long, and the target's required format "
-            "still applies."
-            "\n\n" + numbered
-            + ("\n\nYour output is only the continuation after the app-inserted character tags; do not repeat character tags."
-               if continuation else ""))
-
-
 def get_target_example(name, *, qwen_task="t2i"):
-    """Return the worked example for Qwen Image 2.1 editing, or an empty string.
-
-    Generation prompts learn their form from the user's library templates instead.
-    """
+    """Return the worked example for Qwen Image 2.1 editing, or an empty string."""
     if canonical_target(name) != "Qwen Image 2.1" or qwen_task != "edit":
         return ""
     request, output = QWEN21_EDIT_EXAMPLE

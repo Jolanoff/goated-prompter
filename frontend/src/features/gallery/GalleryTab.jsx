@@ -1,35 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, ExternalLink, Images, LoaderCircle, RefreshCw, Trash2, Undo2, X }
+import { ChevronLeft, ChevronRight, Copy, ExternalLink, Images, LoaderCircle, RefreshCw, Trash2, Undo2, X }
   from "lucide-react";
 import { ui } from "../../ui.js";
 import { api } from "../../api.js";
-import { finishedRender, galleryCount, imageKey, keptAndRejected, keptPosition, reasonCounts, rejectedEntries, runLabel,
+import { finishedRender, galleryCount, imageKey, keptAndRejected, keptPosition, reasonCounts, runLabel,
   stepPosition, viewerImages, visibleRuns } from "./gallery.js";
-
-function Lines({ title, rows }) {
-  if (!rows.length) return null;
-  return <div className="grid gap-1">
-    <strong className="text-[11px] font-semibold text-muted">{title}</strong>
-    {rows.map(([label, text]) => <p key={label} className="text-xs leading-relaxed wrap-anywhere">
-      <span className="text-muted">{label}: </span>{text}</p>)}
-  </div>;
-}
-
-/** What one image was made from: the request, the vocabulary entries it was dealt and the scene's words. */
-function MadeFrom({ details, open }) {
-  if (!details) return <p className="text-xs text-muted">Sent without the entries it was made from (only Dataset sends them).</p>;
-  return <details className="dataset-details rounded-lg border border-line p-2 text-xs" open={open}>
-    <summary><span>Made from</span><ChevronDown size={14} aria-hidden="true" /></summary>
-    <div className="mt-2 grid gap-3">
-      {details.request && <div className="grid gap-1">
-        <strong className="text-[11px] font-semibold text-muted">Request</strong>
-        <p className="text-xs leading-relaxed wrap-anywhere">{details.request}</p>
-      </div>}
-      <Lines title="Entries it was dealt" rows={Object.entries(details.entries || {})} />
-      <Lines title="Scene" rows={Object.entries(details.scene || {})} />
-    </div>
-  </details>;
-}
 
 function Reasons({ reasons, picked, disabled, onChange }) {
   return <div className="flex flex-wrap gap-1.5" role="group" aria-label="Why it was rejected">
@@ -60,7 +35,6 @@ function ImageActions({ run, image, view, gallery, busy, armed, onArm, onChange 
     </div>
     {rejected && <Reasons reasons={gallery.reasons || []} picked={image.rejected} disabled={busy}
       onChange={(next) => onChange(run, image, "reasons", { reasons: next })} />}
-    {(rejected || view === "rejected") && <MadeFrom details={image.details} open={view === "rejected"} />}
   </>;
 }
 
@@ -125,7 +99,7 @@ function ImageViewer({ items, position, view, gallery, working, armed, onArm, on
 
 /** Only the images this app's own ComfyUI jobs saved in output/goated-prompter, each with the prompt that made it.
  * Rejecting moves an image and its prompt file into output/goated-prompter/rejected; deleting removes both for good.
- * The Rejected view shows what each was made from and which entries get rejected most. Clicking an image opens it in
+ * The Rejected view shows how often each reason was picked. Clicking an image opens it in
  * the viewer, where the arrows move through the images the view shows. */
 export default function GalleryTab({ visible, job, onCopy }) {
   const [gallery, setGallery] = useState(null);
@@ -191,7 +165,6 @@ export default function GalleryTab({ visible, job, onCopy }) {
   }
 
   const counts = keptAndRejected(gallery);
-  const entries = view === "rejected" ? rejectedEntries(gallery) : [];
   const reasons = view === "rejected" ? reasonCounts(gallery) : [];
 
   return <div hidden={!visible}>
@@ -214,24 +187,18 @@ export default function GalleryTab({ visible, job, onCopy }) {
         <button key={id} type="button" className={view === id ? ui.primaryButton : ui.button} aria-pressed={view === id}
           onClick={() => show(id)}>{label}</button>)}
     </div>}
-    {view === "rejected" && (entries.length > 0 || reasons.length > 0) && <section className={`${ui.panel} mb-6 grid gap-3`}
+    {view === "rejected" && reasons.length > 0 && <section className={`${ui.panel} mb-6 grid gap-3`}
       aria-label="What rejected images have in common">
       <h3 className="text-sm font-semibold">What rejected images have in common</h3>
-      {reasons.length > 0 && <p className="text-xs text-muted">
-        {reasons.map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
-      {entries.length > 0 && <ol className="grid gap-1.5">
-        {entries.map((row) => <li key={`${row.category}/${row.entry}`} className="text-xs leading-relaxed wrap-anywhere">
-          <strong>{row.rejected} of {row.total}</strong>
-          <span className="text-muted"> · {row.category} · </span>{row.entry}</li>)}
-      </ol>}
+      <p className="text-xs text-muted">{reasons.map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>
     </section>}
     {!gallery ? (loading && <div className={ui.emptyState}>
-      <LoaderCircle size={30} className="dataset-loader" aria-hidden="true" /><h3>Loading the gallery…</h3>
+      <LoaderCircle size={30} className="gallery-loader" aria-hidden="true" /><h3>Loading the gallery…</h3>
     </div>) : !runs.length ? <div className={ui.emptyState}>
       <Images size={34} aria-hidden="true" />
-      {view === "rejected" ? <><h3>No rejected images</h3><p>Reject an image in Kept to see it here with what it was made from.</p></>
+      {view === "rejected" ? <><h3>No rejected images</h3><p>Reject an image in Kept to see it here.</p></>
         : <><h3>No images yet</h3>
-          <p>Send prompts to ComfyUI from Prompt Builder or Dataset. The images those runs save appear here with their prompts.</p></>}
+          <p>Send prompts to ComfyUI from Prompt Builder. The images those runs save appear here with their prompts.</p></>}
     </div> : runs.map((run) => <section key={run.id} className="mb-8" aria-label={runLabel(run)}>
       <h3 className="mb-3 text-sm font-semibold text-muted">{runLabel(run)}</h3>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] items-start gap-4">

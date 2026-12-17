@@ -4,7 +4,7 @@ import json
 import re
 import unittest
 
-from goated_prompter.options import dataset, detail_locks, minimax, styles
+from goated_prompter.options import detail_locks, minimax, styles
 from tests.support.paths import ROOT
 
 FRONTEND = ROOT / "frontend" / "src"
@@ -28,36 +28,8 @@ class OptionParityTests(unittest.TestCase):
         self.assertEqual(tuple(exported("features/minimax/options.js", "ratios")), minimax.RATIOS)
         self.assertEqual(exported("features/minimax/options.js", "referenceLimits"), minimax.LIMITS)
 
-    def test_dataset_types_match_backend(self):
-        self.assertEqual(tuple(exported("features/dataset/options.js", "triggerTypes")), dataset.DATASET_TYPES)
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "consistencyParts")),
-                         dataset.CONSISTENCY_PARTS)
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "consistencyLevels")),
-                         dataset.CONSISTENCY_LEVELS)
-        self.assertEqual(exported("features/dataset/options.js", "typeConsistency"), dataset.TYPE_CONSISTENCY)
-
-    def test_dataset_seed_options_match_backend(self):
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "seedModes")),
-                         dataset.SEED_MODES)
-        self.assertEqual(exported("features/dataset/options.js", "maxSeed"), dataset.MAX_SEED)
-        self.assertEqual(exported("features/dataset/options.js", "imageSizeLimits"),
-                         {"min": dataset.MIN_SIDE, "max": dataset.MAX_SIDE, "step": dataset.SIDE_STEP})
-
-    def test_dataset_trigger_options_match_backend(self):
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "triggerKinds")),
-                         dataset.TRIGGER_KINDS)
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "triggerExpansions")),
-                         dataset.TRIGGER_EXPANSIONS)
-        self.assertEqual(exported("features/dataset/options.js", "maxTriggers"), dataset.MAX_TRIGGERS)
-
-    def test_dataset_director_exclusions_match_backend(self):
-        self.assertEqual(tuple(exported("features/dataset/options.js", "excludedDirectors")),
-                         dataset.DATASET_EXCLUDED_DIRECTORS)
-
     def test_styles_match_backend(self):
         self.assertEqual(tuple(exported("shared/workflow/options.js", "styles")), styles.STYLE_NAMES)
-        self.assertEqual(tuple(exported("shared/workflow/options.js", "captures")), styles.CAPTURE_NAMES)
-        self.assertEqual(tuple(exported("shared/workflow/options.js", "aspectRatios")), dataset.ASPECT_RATIO_NAMES)
         self.assertEqual({key: tuple(value) for key, value in exported("shared/workflow/options.js", "unsupportedStyles").items()},
                          styles.UNSUPPORTED_STYLES)
 

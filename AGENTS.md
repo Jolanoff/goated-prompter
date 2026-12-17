@@ -31,8 +31,6 @@ not authorize extra scope, operations or workflow artifacts.
   or migrate private `data/` contents. Keep normal app reads/writes and the handoff
   of selected content to the local LLM working; do not implement this assistant
   restriction as a runtime sandbox, file-access ban or prompt-redaction rule.
-  The one exception: for quality runs an assistant may add or edit vocabulary packs
-  in `data/vocabulary/`; nothing else in `data/`.
 - Keep evaluation corpora under `tests/` and generated evaluation artifacts under
   `quality-artifacts/`, separate from app `data/`. Tests run by the assistant use
   synthetic temporary storage; their privacy guards do not belong in app startup.
@@ -65,8 +63,7 @@ not authorize extra scope, operations or workflow artifacts.
   (`quality.bat` / `python -m tests.quality`, see `tests/quality/README.md`) shows it.
   Until then say what changed and that it is unverified; report the verdict and its
   reasons once a run exists.
-- Test what the change touches: Dataset requests for a Dataset change, Builder requests
-  for a Builder change, never both by default. The assistant edits `quality.json`
+- Test what the change touches with Builder requests. The assistant edits `quality.json`
   itself, with at most 4 requests and at most 3 seeds, chosen to exercise the change.
 
 ## Code structure
@@ -75,7 +72,7 @@ Put code where its owner lives. Find the owner here before editing or adding a f
 
 | Location | Owns |
 | --- | --- |
-| `goated_prompter/features/<tab>/` | One package per app tab: `builder`, `refine`, `minimax`, `dataset`, `saved_prompts`, `presets`, `settings`. Its service, routes, runner, contracts/validation and tab-only prompt text. |
+| `goated_prompter/features/<tab>/` | One package per app tab: `builder`, `refine`, `minimax`, `gallery`, `saved_prompts`, `presets`, `settings`. Its service, routes, runner, contracts/validation and tab-only prompt text. |
 | `goated_prompter/options/` | Every user-selectable option name, alias map and limit, defined once. Prompt text for an option stays with its owner. |
 | `goated_prompter/prompting/` | Prompt text and target adapters shared by several tabs. |
 | `goated_prompter/contracts.py`, `backends/`, `planning/`, `api/common.py`, jobs and stores | Shared infrastructure. |
@@ -88,7 +85,7 @@ Put code where its owner lives. Find the owner here before editing or adding a f
 Dependency direction:
 
 - `contracts`, `options`, `prompting`, `backends` and `api/common` never import from `features/`.
-- A tab may use another tab only through that tab's public behaviour (Dataset delegates final enhancement to Builder). Never import another module's `_private` names.
+- A tab may use another tab only through that tab's public behaviour. Never import another module's `_private` names.
 - Fix an import cycle by moving the shared piece to its owner, not with a function-level import.
 
 ## Avoiding duplication and drift

@@ -5,7 +5,7 @@ syntax, order, length), the Style owns the medium and rendering (and, for Realis
 the Director owns what is emphasized inside them.
 """
 
-from ..options.styles import MODE_STYLES, OFF_STYLE, STYLE_NAMES, SUB_STYLE_SEPARATOR, UNSUPPORTED_STYLES, style_family
+from ..options.styles import MODE_STYLES, STYLE_NAMES, SUB_STYLE_SEPARATOR, UNSUPPORTED_STYLES, style_family
 from ..options.targets import canonical_target
 
 STYLE_ADAPTERS = {
@@ -176,8 +176,6 @@ def resolve_style(style, target=None, mode=None):
     (MODE_STYLES) sets it and Anima is anime-native; a style the target cannot render (Realistic on Anima) falls back
     the same way."""
     target = canonical_target(target)
-    if style == OFF_STYLE:
-        return OFF_STYLE  # something else carries the style; not even Anima's default applies
     known = lambda name: name in STYLE_NAMES and name != "Auto"
     if not known(style):
         style = MODE_STYLES.get(mode, style)
@@ -189,7 +187,7 @@ def resolve_style(style, target=None, mode=None):
 def style_section(style, target=None, capture="Auto", mode=None):
     """Return the prompt section for the effective style, or an empty string for Auto."""
     resolved = resolve_style(style, target, mode)
-    if resolved in ("Auto", OFF_STYLE):
+    if resolved == "Auto":
         return ""
     family, _, sub = resolved.partition(SUB_STYLE_SEPARATOR)
     text = STYLE_ADAPTERS[family] + (" " + SUB_STYLE_ADAPTERS[family][sub] if sub else "")

@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 const views = [
   ["Prompt Builder", "builder"], ["Refine", "refine"], ["MiniMax H3", "minimax"],
-  ["Dataset", "dataset"], ["Saved Prompts", "saved"],
+  ["Saved Prompts", "saved"],
   ["Instruction presets", "directors"], ["Settings", "settings"],
 ];
 
@@ -35,7 +35,7 @@ for (const [width, height] of [[1440, 900], [1024, 900], [390, 900], [1024, 480]
 
 test.beforeEach(async ({ request }) => {
   await request.put("/api/settings", { data: { builder: {} } });
-  for (const workflow of ["refine", "minimax", "dataset"]) {
+  for (const workflow of ["refine", "minimax"]) {
     const path = `/api/workspace/settings/${workflow}`;
     const record = await (await request.get(path)).json();
     expect((await request.put(path, { data: { revision: record.revision, draft: {} } })).ok()).toBe(true);
