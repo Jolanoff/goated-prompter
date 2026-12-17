@@ -1,6 +1,7 @@
-"""Refine job execution: edit the current version and save the result."""
+"""Refine job execution: edit the current version and save the result, or write a batch of variations."""
 
 from .service import RefineService
+from .variations import VariationService
 
 
 def run_refine(state, job, request, config, workflow):
@@ -21,3 +22,9 @@ def run_refine(state, job, request, config, workflow):
         result["version_id"] = snapshot["current_id"]
         return result
     job.commit(finish, finish=True)
+
+
+def run_variations(state, job, request, config, workflow):
+    """Results are published as they are written; the page keeps them, not Refine's version history."""
+    result, reason = VariationService(config, job.checkpoint).run(request, workflow, job.set_progress, job.publish)
+    job.commit(lambda: result, finish=True, reason=reason)

@@ -37,6 +37,6 @@ async def workflow_settings_endpoint(request):
 
 
 def register(app):
-    app.add_routes([web.get("/api/workspace/settings/{operation:refine|minimax}", workflow_settings_endpoint),
-                    web.put("/api/workspace/settings/{operation:refine|minimax}", workflow_settings_endpoint),
-                    web.post("/api/workspace/settings/{operation:refine}/instructions", workflow_settings_endpoint)])
+    app.add_routes([web.get("/api/workspace/settings/{operation:refine|minimax|variations}", workflow_settings_endpoint),
+                    web.put("/api/workspace/settings/{operation:refine|minimax|variations}", workflow_settings_endpoint),
+                    web.post("/api/workspace/settings/{operation:refine|variations}/instructions", workflow_settings_endpoint)])

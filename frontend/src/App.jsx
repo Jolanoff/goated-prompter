@@ -201,7 +201,7 @@ function App() {
         }
         if (next.result.history_error) setError(next.result.history_error);
         setNotice(next.kind === "refine" ? "Prompt refined."
-          : next.kind === "comfyui" ? next.status_reason
+          : next.kind === "comfyui" || next.kind === "variations" ? next.status_reason
           : "Your prompt is ready. Make it yours.");
       } else if (next.status === "cancelled") {
         setNotice(next.kind === "comfyui" ? "ComfyUI job cancelled." : "Generation ended.");
@@ -680,7 +680,8 @@ function App() {
           {bootstrap && (
             <CreativeWorkspace view={view} job={job} busy={busy || actionBusy || settingsBusy || !!uploading}
               active={active} noEngine={noEngine} builderIdea={settings.idea}
-              builderImport={refineInput} inputs={bootstrap.inputs}
+              builderImport={refineInput} inputs={bootstrap.inputs} savedPrompts={saved}
+              builderPrompt={{ prompt: settings.generated_prompt || "", target: settings.target_model }}
               onSavePrompt={requestPromptSave} canSavePrompt={storageReady && !promptsBusy && !dialogBusy && !saveKind}
               engineLabel={configuredBackend ? `Configured backend (${bootstrap.backend})` : selectedProfile?.label}
               onGenerate={startWorkflow} onCancel={endGeneration} onCopy={copy}

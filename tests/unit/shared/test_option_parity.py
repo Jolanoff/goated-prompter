@@ -4,7 +4,7 @@ import json
 import re
 import unittest
 
-from goated_prompter.options import detail_locks, minimax, styles
+from goated_prompter.options import detail_locks, minimax, styles, variations
 from tests.support.paths import ROOT
 
 FRONTEND = ROOT / "frontend" / "src"
@@ -36,6 +36,17 @@ class OptionParityTests(unittest.TestCase):
     def test_detail_locks_match_backend(self):
         self.assertEqual(tuple(value for value, _label in exported("shared/workflow/options.js", "lockOptions")),
                          detail_locks.LOCKS)
+
+
+    def test_variation_options_match_backend(self):
+        path = "features/refine/options.js"
+        self.assertEqual(tuple(value for value, _hint in exported(path, "referenceUsages")), variations.REFERENCE_USAGES)
+        self.assertEqual(tuple(exported(path, "packDistributions")), variations.PACK_DISTRIBUTIONS)
+        self.assertEqual(tuple(exported(path, "brainstormModes")), variations.BRAINSTORM_MODES)
+        self.assertEqual(exported(path, "matchReference"), variations.MATCH_REFERENCE)
+        self.assertEqual(exported(path, "inheritLength"), variations.INHERIT_LENGTH)
+        self.assertEqual(exported(path, "maxVariations"), variations.MAX_VARIATIONS)
+        self.assertEqual(exported(path, "maxListsPerBatch"), variations.MAX_LISTS_PER_BATCH)
 
 
 if __name__ == "__main__":

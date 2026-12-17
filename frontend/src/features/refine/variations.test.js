@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, mergeBatch, outputTarget, parseList,
+  regenerateRequest, variationsText,
+} from "./variations.js";
+
+const draft = (patch = {}) => ({
+  reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: "Same concept",
+  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"],
+  packs: [], list_text: "", list_distribution: "Ordered", job_id: null, merged: 0, results: [], ...patch,
+});
+const item = (number, status, prompt = `prompt ${number}`) => ({ number, status, prompt, idea: null, entries: [],
+  similar_to: null, error: null });
+const job = (items, extra = {}) => ({ id: "job1", kind: "variations", result: { items, regenerate: false, ...extra } });
+
+test("pasted lists keep only non-empty trimmed lines", () => {
+  assert.deepEqual(parseList(" attic \n\n porch\r\n"), ["attic", "porch"]);
+});
+
+test("a batch uses the selected packs in order, then the pasted list", () => {
+  const packs = [{ id: "a", name: "Rooms", description: "Where", entries: ["attic"] }];
+  const lists = batchLists(packs, [{ id: "a", distribution: "Random" }, { id: "gone", distribution: "Ordered" }], "x\ny", "Shuffle");
+  assert.deepEqual(lists, [
+    { name: "Rooms", description: "Where", entries: ["attic"], distribution: "Random" },
+    { name: "Pasted list", description: "", entries: ["x", "y"], distribution: "Shuffle" },
+  ]);
+});
+
+test("format only sends no locks", () => {
+  assert.deepEqual(batchRequest(draft({ usage: "Format only" }), []).locks, []);
+  assert.deepEqual(batchRequest(draft(), []).locks, ["lighting"]);
+});
+
+test("finished variations are taken in once, in order, keeping edits and deletions", () => {
+  const first = mergeBatch(draft({ job_id: "job1" }), job([item(1, "done"), item(2, "writing"), item(3, "waiting")]));
+  assert.equal(first.merged, 1);
+  assert.deepEqual(first.results.map((result) => result.number), [1]);
+  const edited = draft({ job_id: "job1", ...first, results: [{ ...first.results[0], prompt: "my edit" }] });
+  assert.equal(mergeBatch(edited, job([item(1, "done"), item(2, "writing"), item(3, "waiting")])), null);
+  const later = mergeBatch(edited, job([item(1, "done"), item(2, "failed"), item(3, "done")]));
+  assert.deepEqual(later.results.map((result) => [result.number, result.status, result.prompt]),
+    [[1, "done", "my edit"], [2, "failed", "prompt 2"], [3, "done", "prompt 3"]]);
+  const deleted = draft({ ...later, results: later.results.filter((result) => result.number !== 2) });
+  assert.equal(mergeBatch(deleted, job([item(1, "done"), item(2, "failed"), item(3, "done")])), null);
+});
+
+test("only the draft's own batch is taken in; other jobs never replace its results", () => {
+  const current = draft({ job_id: "new", merged: 1, results: [{ ...item(1, "done"), id: "new-1" }] });
+  assert.equal(mergeBatch(current, job([item(1, "done"), item(2, "done")])), null);
+  assert.equal(mergeBatch(draft(), job([item(1, "done")])), null);
+});
+
+test("cancelled batches keep finished cards and mark the rest as not written", () => {
+  const merged = mergeBatch(draft({ job_id: "job1" }), job([item(1, "done"), item(2, "stopped", ""), item(3, "stopped", "")]));
+  assert.deepEqual(merged.results.map((result) => result.status), ["done", "stopped", "stopped"]);
+});
+
+test("a regenerate job replaces only the card it was started for, and only when it succeeded", () => {
+  const results = [{ ...item(1, "done"), id: "a" }, { ...item(2, "failed", ""), id: "b" }];
+  const done = applyRegenerate(results, job([item(2, "done", "new text")], { regenerate: true }), "b");
+  assert.deepEqual(done.map((result) => result.prompt), ["prompt 1", "new text"]);
+  assert.equal(applyRegenerate(results, job([item(2, "failed", "")], { regenerate: true }), "b"), null);
+  assert.equal(applyRegenerate(results, job([item(2, "done")], { regenerate: true }), "gone"), null);
+  assert.equal(mergeBatch(draft({ job_id: "job1" }), job([item(2, "done")], { regenerate: true })), null);
+});
+
+test("regenerate uses the batch's own settings, keeps the card's idea and entries and sends the other cards", () => {
+  const entries = [{ name: "Rooms", description: "", entry: "attic" }];
+  const batch = batchSnapshot(draft({ count: 5 }));
+  const edited = draft({ reference: "A different reference.", target: "Z-Image", batch, results: [
+    { ...item(1, "done"), idea: "A library", entries }, item(2, "done"), item(3, "failed", ""),
+  ] });
+  const request = regenerateRequest(edited, 1);
+  assert.equal(request.reference, "A reader in a chair.");
+  assert.equal(request.target, "Match reference");
+  assert.deepEqual(request.regenerate, { number: 1, idea: "A library", entries, total: 5,
+    others: [{ number: 2, prompt: "prompt 2" }] });
+  assert.deepEqual(request.lists, []);
+  assert.equal(outputTarget(edited.batch, "Match reference"), "Krea 2");
+});
+
+test("cards show live progress for variations not yet taken in", () => {
+  const saved = draft({ job_id: "job1", merged: 1, results: [{ ...item(1, "done"), id: "job1-1" }] });
+  const cards = batchCards(saved, job([item(1, "done"), item(2, "writing"), item(3, "waiting")]), true);
+  assert.deepEqual(cards.map((card) => [card.number, card.status, !!card.pending]), [[1, "done", false], [2, "writing", true], [3, "waiting", true]]);
+  assert.deepEqual(batchCards(saved, job([item(2, "writing")]), false).map((card) => card.number), [1]);
+});
+
+test("copy all joins written variations with a blank line", () => {
+  assert.equal(variationsText([item(1, "done", " a "), item(2, "failed", ""), item(3, "done", "b")]), "a\n\nb");
+});

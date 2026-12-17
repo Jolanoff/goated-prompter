@@ -9,13 +9,14 @@ stays in ``LocalState.execute``.
 from .backends.comfyui import run_comfyui
 from .features.builder.runner import run_builder
 from .features.minimax.runner import run_minimax
-from .features.refine.runner import run_refine
+from .features.refine.runner import run_refine, run_variations
 
 
 WORKFLOW_RUNNERS = {
     "builder": run_builder,
     "minimax": run_minimax,
     "refine": run_refine,
+    "variations": run_variations,
     "comfyui": run_comfyui,
 }
 

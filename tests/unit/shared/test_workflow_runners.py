@@ -46,7 +46,7 @@ class WorkflowRunnerTests(unittest.TestCase):
         FakeService.calls = []
 
     def test_every_admitted_operation_has_a_runner(self):
-        self.assertEqual(set(WORKFLOW_RUNNERS), {"builder", "minimax", "refine", "comfyui"})
+        self.assertEqual(set(WORKFLOW_RUNNERS), {"builder", "minimax", "refine", "variations", "comfyui"})
 
     def test_unknown_operation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unknown workflow operation"):

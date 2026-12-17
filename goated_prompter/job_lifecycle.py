@@ -7,7 +7,7 @@ from .local_jobs import TERMINAL
 
 TERMINAL_JOB_STATUSES = frozenset(TERMINAL)
 JOB_FAMILIES = {
-    "builder": {"builder"}, "refine": {"refine"}, "minimax": {"minimax"},
+    "builder": {"builder"}, "refine": {"refine", "variations"}, "minimax": {"minimax"},
 }
 
 

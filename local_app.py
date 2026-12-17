@@ -70,6 +70,9 @@ class LocalState:
         if workflow_settings_path in {self.settings_path, self.prompts_path}:
             raise ValueError("Workflow settings require a separate JSON path.")
         self.workflow_settings = WorkflowSettingsStore(workflow_settings_path, read_store, atomic_json)
+        self.packs_path = self.settings_path.parent / "variation_packs.json"
+        if self.packs_path in {self.settings_path, self.prompts_path}:
+            raise ValueError("Variation packs require a separate JSON path.")
         # One record per ComfyUI job this app queued; the Gallery shows only the images these name.
         self.renders_path = self.settings_path.parent / "comfyui_renders"
         self.jobs = OrderedDict()

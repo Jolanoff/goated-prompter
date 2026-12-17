@@ -1,12 +1,16 @@
-"""Prompt version history and Refine admission."""
+"""Prompt version history, Refine and Variations admission, and variation packs."""
 
 import asyncio
+import uuid
 from aiohttp import web
 
 from ...options.lengths import PROMPT_LENGTH_NAMES
 from ...options.targets import TARGET_MODEL_NAMES, canonical_target
+from ...json_store import atomic_json, read_store
 from ...workspace_store import WorkspaceConflict, locks, text
 from ...api.common import STATE, active_job_conflict, engine_request, json_object
+from .contract import validate_pack, validate_packs, validate_variation_request
+from .variations import resolve_target
 
 
 async def workspace_endpoint(request):
@@ -62,6 +66,47 @@ async def workspace_endpoint(request):
             return web.json_response({"error": str(exc)}, status=409)
 
 
+async def variations_endpoint(request):
+    state = request.app[STATE]
+    payload = await json_object(request)
+    settings = payload.pop("settings", {})
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be an object.")
+    workflow = validate_variation_request(payload)
+    async with state.admission:
+        if (conflict := active_job_conflict(state, "Wait for the active generation before writing variations.")) is not None:
+            return conflict
+        saved = await asyncio.to_thread(state.workflow_settings.snapshot, "variations")
+        workflow["behavior"] = saved["instructions"]
+        target, _converts = resolve_target(workflow)
+        config = state.config()
+        director_request = engine_request(
+            state, config, settings, idea=workflow["reference"], target_model=target,
+            prompt_length=workflow["length"] if workflow["length"] in PROMPT_LENGTH_NAMES else "Medium")
+        return web.json_response(state.start_job("variations", director_request, config, True, workflow), status=202)
+
+
+async def packs_endpoint(request):
+    state = request.app[STATE]
+    incoming = None
+    if request.method == "POST":
+        incoming = validate_pack({"id": uuid.uuid4().hex, **await json_object(request)})
+    async with state.storage_lock:
+        current = await asyncio.to_thread(read_store, state.packs_path, {"packs": []}, validate_packs)
+        packs = {pack["id"]: pack for pack in current["packs"]}
+        if incoming is not None:
+            packs[incoming["id"]] = incoming
+        elif request.method == "DELETE":
+            packs.pop(request.match_info["id"], None)
+        snapshot = validate_packs({"packs": list(packs.values())})
+        if snapshot != current:
+            await asyncio.to_thread(atomic_json, state.packs_path, snapshot)
+    return web.json_response(snapshot)
+
+
 def register(app):
     app.add_routes([web.get("/api/workspace", workspace_endpoint), web.post("/api/workspace", workspace_endpoint),
-                    web.post("/api/workspace/{operation:refine}", workspace_endpoint)])
+                    web.post("/api/workspace/{operation:refine}", workspace_endpoint),
+                    web.post("/api/workspace/variations", variations_endpoint),
+                    web.get("/api/refine/packs", packs_endpoint), web.post("/api/refine/packs", packs_endpoint),
+                    web.delete("/api/refine/packs/{id}", packs_endpoint)])

@@ -427,6 +427,20 @@
   .saved-card pre { max-height: 250px; min-height: 100px; overflow: auto; margin: 12px 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-sans); font-size: 14px; line-height: 1.75; color: var(--color-muted); }
   .saved-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--color-muted); }
   .saved-meta > span { padding: 3px 10px; border-radius: 999px; background: var(--color-selected); color: var(--color-accent); font-weight: 600; }
+  .mode-switch { display: flex; padding: 4px; border: 1px solid var(--color-line); border-radius: 14px; background: var(--color-surface); }
+  .mode-switch .button:not([aria-selected=true]) { border-color: transparent; background: transparent; box-shadow: none; color: var(--color-muted); }
+  .mode-switch .button[aria-selected=true] { border-color: var(--select-border); background: var(--color-selected); color: var(--color-accent); }
+  .variation-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--color-line); border-radius: 14px; background: color-mix(in srgb, var(--raised) 45%, var(--color-surface)); animation: rise-in 260ms ease-out; }
+  .variation-card[data-status=failed] { border-color: var(--danger-border); background: var(--danger-bg); color: var(--color-danger); }
+  .variation-card[data-status=writing] { border-style: dashed; border-color: var(--control-border); background: var(--color-surface); }
+  .variation-card[data-status=waiting], .variation-card[data-status=stopped] { flex-direction: row; align-items: center; padding: 9px 14px; border-radius: 12px; background: transparent; color: var(--color-muted); font-size: 13px; }
+  .variation-chip { display: inline-flex; align-items: center; padding: 3px 10px; border: 1px solid var(--color-line); border-radius: 999px; background: var(--raised); font-size: 12px; line-height: 1.5; color: var(--color-muted); overflow-wrap: anywhere; }
+  .variation-chip[data-tone=accent] { border-color: var(--select-border); background: var(--color-selected); color: var(--color-accent); }
+  .variation-chip[data-tone=warning] { border-color: color-mix(in srgb, var(--warning) 35%, var(--line)); background: var(--warning-bg); color: var(--warning); }
+  .skeleton-line { height: 10px; border-radius: 6px; background: var(--raised); }
+  .progress-track { height: 6px; overflow: hidden; border-radius: 999px; background: var(--raised); }
+  .progress-fill { height: 100%; background: var(--color-accent); transition: width .3s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .variation-card, .progress-fill { animation: none; transition: none; } }
   .app-dialog { margin: auto; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid var(--line); border-radius: 20px; background: var(--color-surface); color: var(--color-ink); box-shadow: var(--edge), 0 30px 100px var(--shadow); }
   .app-dialog[open] { animation: dialog-in 220ms cubic-bezier(.2, .7, .3, 1); }
   .app-dialog::backdrop { background: #0c0c0bb3; backdrop-filter: blur(10px); }

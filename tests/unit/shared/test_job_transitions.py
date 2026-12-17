@@ -113,7 +113,7 @@ class JobTransitionTests(unittest.TestCase):
 class JobConstantTests(unittest.TestCase):
     def test_constants_have_one_definition(self):
         self.assertEqual(TERMINAL_JOB_STATUSES, frozenset(TERMINAL))
-        self.assertEqual(JOB_FAMILIES["refine"], {"refine"})
+        self.assertEqual(JOB_FAMILIES["refine"], {"refine", "variations"})
 
 
 class StrictJsonTests(unittest.TestCase):
