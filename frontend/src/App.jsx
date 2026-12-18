@@ -46,7 +46,7 @@ const titleCase = (text) =>
   text.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 const workspaceViews = [
   { id: "builder", label: "Prompt Builder", icon: SlidersHorizontal },
-  { id: "refine", label: "Refine", icon: WandSparkles },
+  { id: "refine", label: "Variations", icon: WandSparkles },
   { id: "minimax", label: "MiniMax H3", icon: Film },
   { id: "gallery", label: "Gallery", icon: Images },
   { id: "saved", label: "Saved Prompts", icon: Bookmark },
@@ -199,9 +199,7 @@ function App() {
         if (!next.kind || next.kind === "builder") {
           setSettings((current) => ({ ...current, generated_prompt: next.result.prompt }));
         }
-        if (next.result.history_error) setError(next.result.history_error);
-        setNotice(next.kind === "refine" ? "Prompt refined."
-          : next.kind === "comfyui" || next.kind === "variations" ? next.status_reason
+        setNotice(next.kind === "comfyui" || next.kind === "variations" ? next.status_reason
           : "Your prompt is ready. Make it yours.");
       } else if (next.status === "cancelled") {
         setNotice(next.kind === "comfyui" ? "ComfyUI job cancelled." : "Generation ended.");
@@ -680,16 +678,12 @@ function App() {
           {bootstrap && (
             <CreativeWorkspace view={view} job={job} busy={busy || actionBusy || settingsBusy || !!uploading}
               active={active} noEngine={noEngine} builderIdea={settings.idea}
-              builderImport={refineInput} inputs={bootstrap.inputs} savedPrompts={saved}
+              builderImport={refineInput} inputs={bootstrap.inputs} savedPrompts={saved} imagesEnabled={imagesEnabled}
               builderPrompt={{ prompt: settings.generated_prompt || "", target: settings.target_model }}
               onSavePrompt={requestPromptSave} canSavePrompt={storageReady && !promptsBusy && !dialogBusy && !saveKind}
               engineLabel={configuredBackend ? `Configured backend (${bootstrap.backend})` : selectedProfile?.label}
               onGenerate={startWorkflow} onCancel={endGeneration} onCopy={copy}
-              onNavigate={navigate} onReceiveJob={receiveJob}
-              onUsePrompt={(text, target) => {
-                setSettings((current) => ({ ...current, generated_prompt: text, target_model: target }));
-                navigate("builder");
-              }} />
+              onNavigate={navigate} />
           )}
           {bootstrap && <MiniMaxTab visible={view === "minimax"} job={job}
             busy={busy || actionBusy || settingsBusy || !!uploading} active={active} noEngine={noEngine}

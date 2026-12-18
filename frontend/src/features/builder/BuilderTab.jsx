@@ -155,7 +155,7 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                   <Bookmark size={15} />Save Prompt
                 </button>
                 <button className={ui.button} disabled={!prompt.trim()} onClick={() => onNavigate("refine", { prompt, target: settings.target_model })}>
-                  <WandSparkles size={15} />Refine prompt
+                  <WandSparkles size={15} />Make variations
                 </button>
                 <button className={ui.iconButton} disabled={!prompt} aria-label="Clear" title="Clear"
                   onClick={() => onChange("generated_prompt", "")}>

@@ -4,14 +4,13 @@ from copy import deepcopy
 import threading
 
 from .features.refine.contract import default_variations_draft, validate_variations_draft
-from .features.refine.prompting import builtin_refine_instructions, builtin_variation_instructions
-from .options.targets import TARGET_MODEL_NAMES, canonical_target
-from .workspace_store import WorkspaceConflict, locks, text
+from .features.refine.prompting import builtin_variation_instructions
+from .workspace_store import WorkspaceConflict, text
 from .features.minimax.contract import default_minimax_draft, validate_minimax_draft
 
-OPERATIONS = ("refine", "minimax", "variations")
+OPERATIONS = ("minimax", "variations")
 # Workflows whose built-in instructions can be edited in Advanced settings.
-BUILTIN_INSTRUCTIONS = {"refine": builtin_refine_instructions, "variations": builtin_variation_instructions}
+BUILTIN_INSTRUCTIONS = {"variations": builtin_variation_instructions}
 
 
 def builtin_instructions(operation):
@@ -24,8 +23,6 @@ def default_draft(operation):
         return default_minimax_draft()
     if operation == "variations":
         return default_variations_draft()
-    if operation == "refine":
-        return {"target": "Generic", "locks": ["identity"], "changes": "", "source": "", "editing": None, "lock_version_id": None}
     raise ValueError("Unknown workflow settings operation.")
 
 
@@ -34,27 +31,7 @@ def validate_draft(operation, value):
         return validate_minimax_draft(value)
     if operation == "variations":
         return validate_variations_draft(value)
-    defaults = default_draft(operation)
-    if not isinstance(value, dict) or value.keys() - defaults.keys():
-        raise ValueError(f"Invalid {operation} settings fields.")
-    result = {**defaults, **value}
-    result["target"] = canonical_target(result["target"])
-    if result["target"] not in TARGET_MODEL_NAMES:
-        raise ValueError("Invalid target model.")
-    result["locks"] = locks(result["locks"])
-    for key in ("changes", "source", "base", "selected_id"):
-        if key in result:
-            text(result[key], key, 10000 if key == "changes" else 128 if key == "selected_id" else 100000, optional=True)
-    if operation == "refine":
-        if result["lock_version_id"] is not None:
-            text(result["lock_version_id"], "Version id", 128)
-        edit = result["editing"]
-        if edit is not None:
-            if not isinstance(edit, dict) or set(edit) != {"id", "text"}:
-                raise ValueError("Invalid manual edit draft.")
-            text(edit["id"], "Edit version id", 128)
-            text(edit["text"], "Manual edit", optional=True)
-    return result
+    raise ValueError("Unknown workflow settings operation.")
 
 
 def validate_instructions(operation, value):
@@ -71,8 +48,9 @@ def empty_settings():
 
 def validate_settings_store(value):
     supported = set(OPERATIONS)
-    if not isinstance(value, dict) or "refine" not in value:
+    if not isinstance(value, dict):
         raise ValueError("Invalid workflow settings store.")
+    # Records of removed workflows (the old Refine mode) are dropped, not validated.
     value = {key: record for key, record in value.items() if key in supported}
     for operation, record in value.items():
         if not isinstance(record, dict) or set(record) != {"revision", "draft", "overrides"} or type(record["revision"]) is not int or record["revision"] < 0:

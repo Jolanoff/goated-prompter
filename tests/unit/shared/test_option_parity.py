@@ -4,6 +4,7 @@ import json
 import re
 import unittest
 
+from goated_prompter.features.refine.contract import PROFILE_SETTINGS
 from goated_prompter.options import detail_locks, minimax, styles, variations
 from tests.support.paths import ROOT
 
@@ -42,7 +43,14 @@ class OptionParityTests(unittest.TestCase):
         path = "features/refine/options.js"
         self.assertEqual(tuple(value for value, _hint in exported(path, "referenceUsages")), variations.REFERENCE_USAGES)
         self.assertEqual(tuple(exported(path, "packDistributions")), variations.PACK_DISTRIBUTIONS)
+        self.assertEqual(tuple(exported(path, "conceptDefaultLocks")), variations.CONCEPT_DEFAULT_LOCKS)
+        self.assertEqual(tuple(exported(path, "keepDetails")), variations.KEEP_DETAILS)
+        self.assertEqual(tuple(exported(path, "panelModes")), variations.PANEL_MODES)
+        self.assertEqual(tuple(exported(path, "colorModes")), variations.COLOR_MODES)
+        self.assertEqual(tuple(exported(path, "profileSettings")), PROFILE_SETTINGS)
         self.assertEqual(tuple(exported(path, "brainstormModes")), variations.BRAINSTORM_MODES)
+        self.assertEqual(tuple(exported(path, "seedModes")), variations.SEED_MODES)
+        self.assertEqual(exported(path, "maxSeed"), variations.MAX_SEED)
         self.assertEqual(exported(path, "matchReference"), variations.MATCH_REFERENCE)
         self.assertEqual(exported(path, "inheritLength"), variations.INHERIT_LENGTH)
         self.assertEqual(exported(path, "maxVariations"), variations.MAX_VARIATIONS)

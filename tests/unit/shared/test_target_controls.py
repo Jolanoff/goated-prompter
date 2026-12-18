@@ -32,7 +32,7 @@ class TargetControlTests(unittest.TestCase):
             with self.subTest(legacy=legacy):
                 self.assertNotIn(legacy, TARGET_MODEL_NAMES)
                 self.assertEqual(GoatedPrompterRequest(idea="A book", target_model=legacy).target_model, current)
-                self.assertEqual(validate_draft("refine", {"target": legacy})["target"], current)
+                self.assertEqual(validate_draft("variations", {"target": legacy})["target"], current)
                 self.assertEqual(get_model_adapter(legacy), get_model_adapter(current))
         self.assertIn("Qwen/Qwen-Image checkpoint", get_model_adapter("Qwen Image (original)"))
 

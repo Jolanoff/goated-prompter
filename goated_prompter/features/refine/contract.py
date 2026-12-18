@@ -4,9 +4,10 @@ from ...options.lengths import PROMPT_LENGTH_NAMES
 from ...options.styles import CAPTURE_NAMES, STYLE_NAMES, UNSUPPORTED_STYLES, style_family
 from ...options.targets import TARGET_MODEL_NAMES, canonical_target
 from ...options.variations import (
-    BRAINSTORM_MODES, INHERIT_CONCEPT, INHERIT_LENGTH, INHERIT_STRUCTURE, MATCH_REFERENCE, MAX_ENTRY_CHARS,
-    MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS, MAX_PACK_ENTRIES, MAX_PACK_NAME_CHARS, MAX_PACKS,
-    MAX_VARIATIONS, PACK_DISTRIBUTIONS, REFERENCE_USAGE_ALIASES, REFERENCE_USAGES,
+    BRAINSTORM_MODES, CHANGE_REQUESTED, COLOR_MODES, INHERIT_LENGTH, INHERIT_STRUCTURE, KEEP_DETAILS,
+    MATCH_REFERENCE, MAX_ENTRY_CHARS, MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS, MAX_PACK_ENTRIES,
+    MAX_PACK_NAME_CHARS, MAX_PACKS, MAX_PROFILES, MAX_SEED, MAX_VARIATIONS, PACK_DISTRIBUTIONS, PANEL_MODES,
+    PANELS_WHOLE, REFERENCE_USAGE_ALIASES, REFERENCE_USAGES, SEED_MODES,
 )
 from ...workspace_store import locks, text
 from .variety import MAX_IDEA_CHARS
@@ -35,6 +36,12 @@ def _count(value, name, low=1, high=MAX_VARIATIONS):
     return value
 
 
+def _seed(value, *, optional=False):
+    if optional and value is None:
+        return None
+    return _count(value, "Seed", low=0, high=MAX_SEED)
+
+
 def _target(value, *, allow_match):
     if allow_match and value == MATCH_REFERENCE:
         return value
@@ -44,9 +51,9 @@ def _target(value, *, allow_match):
     return value
 
 
-def _instructions(value, style):
-    # A chosen style is itself a request, so the instructions may then stay empty.
-    return text(value, "Instructions", MAX_INSTRUCTION_CHARS, optional=style != "Auto").strip()
+def _instructions(value, style, has_image=False):
+    # A chosen style is itself a request, and an image can be recreated as it is, so the instructions may stay empty.
+    return text(value, "Instructions", MAX_INSTRUCTION_CHARS, optional=style != "Auto" or has_image).strip()
 
 
 def _look(style, capture, target, reference_target):
@@ -99,33 +106,53 @@ def _idea(value):
     return None if value in (None, "") else text(value, "Idea", MAX_IDEA_CHARS)
 
 
-def validate_variation_request(payload):
+def _kept(prompt_locks, image_locks):
+    """Details kept from the reference prompt and from the reference image; a detail has one source at most."""
+    prompt_locks, image_locks = locks(prompt_locks), locks(image_locks)
+    if set(prompt_locks) & set(image_locks):
+        raise ValueError("Keep each detail from the image or from the prompt, not both.")
+    return prompt_locks, image_locks
+
+
+def validate_variation_request(payload, *, has_image=False):
     """The admitted Variations workflow. A request with ``regenerate`` rewrites one card and keeps its idea and
-    list entries; the cards it must differ from come in ``regenerate.others``."""
+    list entries; the cards it must differ from come in ``regenerate.others``. With a reference image the reference
+    prompt and the instructions are optional."""
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object.")
-    usage = _usage(payload.get("usage", INHERIT_CONCEPT))
+    usage = _usage(payload.get("usage", CHANGE_REQUESTED))
     lists = payload.get("lists", [])
     if not isinstance(lists, list) or len(lists) > MAX_LISTS_PER_BATCH:
         raise ValueError(f"Use at most {MAX_LISTS_PER_BATCH} packs or lists in one batch.")
     reference_target = _optional_target(payload.get("reference_target"))
     target = _target(payload.get("target", MATCH_REFERENCE), allow_match=True)
     style, capture = _look(payload.get("style", "Auto"), payload.get("capture", "Auto"), target, reference_target)
+    structure = usage == INHERIT_STRUCTURE
+    kept, from_image = _kept([] if structure else payload.get("locks", []),
+                             [] if structure or not has_image else payload.get("image_locks", []))
     workflow = {
         "operation": "variations",
-        "reference": text(payload.get("reference"), "Reference prompt", MAX_PROMPT_CHARS),
+        "reference": text(payload.get("reference", ""), "Reference prompt", MAX_PROMPT_CHARS, optional=has_image),
         "reference_target": reference_target,
-        "instructions": _instructions(payload.get("instructions", ""), style),
+        "instructions": _instructions(payload.get("instructions", ""), style, has_image),
         "usage": usage,
         "style": style,
         "capture": capture,
         "brainstorm": _choice(payload.get("brainstorm", BRAINSTORM_MODES[0]), BRAINSTORM_MODES, "brainstorm setting"),
         "target": target,
         "length": _choice(payload.get("length", INHERIT_LENGTH), (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-        "locks": [] if usage == INHERIT_STRUCTURE else locks(payload.get("locks", [])),
+        "locks": kept,
+        "image_locks": from_image,
+        "has_image": has_image,
+        "panels": _choice(payload.get("panels", PANELS_WHOLE), PANEL_MODES, "panel setting") if has_image else PANELS_WHOLE,
+        "colors": _choice(payload.get("colors", COLOR_MODES[0]), COLOR_MODES, "colour setting"),
         "lists": [_list(item) for item in lists],
+        # The batch seed deals the packs and seeds each variation's sampling; None lets the engine choose.
+        "seed": _seed(payload.get("seed"), optional=True),
         "regenerate": None,
     }
+    if structure and not workflow["reference"].strip():
+        raise ValueError("New scenes borrows a reference prompt's writing. Add a reference prompt.")
     regenerate = payload.get("regenerate")
     if regenerate is None:
         workflow["count"] = _count(payload.get("count"), "Number of variations")
@@ -153,10 +180,13 @@ def validate_variation_request(payload):
 
 
 def default_variations_draft():
+    # "active" was the old Refine/Variations mode switch; saved drafts may still carry it.
     return {"active": False, "reference": "", "reference_target": None, "instructions": "",
-            "usage": INHERIT_CONCEPT, "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
-            "length": INHERIT_LENGTH, "locks": [], "packs": [], "list_text": "",
-            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto", "job_id": None,
+            "usage": CHANGE_REQUESTED, "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
+            "length": INHERIT_LENGTH, "locks": list(KEEP_DETAILS), "image_locks": [], "packs": [], "list_text": "",
+            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto",
+            "panels": PANEL_MODES[1], "colors": COLOR_MODES[0],
+            "seed": 0, "seed_mode": SEED_MODES[0], "job_id": None,
             "merged": 0, "batch": None, "regenerating": None, "results": []}
 
 
@@ -165,19 +195,27 @@ def _batch(value):
     if value is None:
         return None
     fields = {"reference", "reference_target", "instructions", "usage", "target", "length", "locks", "total"}
-    # Style and capture came later; batches saved before them used neither.
-    if not isinstance(value, dict) or not fields <= set(value) <= fields | {"style", "capture"}:
+    # Style, capture and the image settings came later; batches saved before them used none.
+    later = {"style", "capture", "image_locks", "panels", "colors", "has_image"}
+    if not isinstance(value, dict) or not fields <= set(value) <= fields | later:
+        raise ValueError("Invalid batch settings.")
+    has_image = value.get("has_image", False)
+    if not isinstance(has_image, bool):
         raise ValueError("Invalid batch settings.")
     reference_target = _optional_target(value["reference_target"])
     style, capture = _look(value.get("style", "Auto"), value.get("capture", "Auto"), value["target"], reference_target)
-    return {"reference": text(value["reference"], "Reference prompt", MAX_PROMPT_CHARS),
+    kept, from_image = _kept(value["locks"], value.get("image_locks", []))
+    return {"reference": text(value["reference"], "Reference prompt", MAX_PROMPT_CHARS, optional=has_image),
             "reference_target": reference_target,
-            "instructions": _instructions(value["instructions"], style),
+            "instructions": _instructions(value["instructions"], style, has_image),
             "style": style, "capture": capture,
             "usage": _usage(value["usage"]),
             "target": _target(value["target"], allow_match=True),
             "length": _choice(value["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-            "locks": locks(value["locks"]), "total": _count(value["total"], "Batch size")}
+            "locks": kept, "image_locks": from_image, "has_image": has_image,
+            "panels": _choice(value.get("panels", PANELS_WHOLE), PANEL_MODES, "panel setting"),
+            "colors": _choice(value.get("colors", COLOR_MODES[0]), COLOR_MODES, "colour setting"),
+            "total": _count(value["total"], "Batch size")}
 
 
 def _regenerating(value):
@@ -242,10 +280,14 @@ def validate_variations_draft(value):
         "brainstorm": _choice(draft["brainstorm"], BRAINSTORM_MODES, "brainstorm setting"),
         "target": _target(draft["target"], allow_match=True),
         "length": _choice(draft["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-        "locks": locks(draft["locks"]),
+        **dict(zip(("locks", "image_locks"), _kept(draft["locks"], draft["image_locks"]))),
+        "panels": _choice(draft["panels"], PANEL_MODES, "panel setting"),
+        "colors": _choice(draft["colors"], COLOR_MODES, "colour setting"),
         "packs": packs,
         "list_text": text(draft["list_text"], "Pasted list", MAX_PROMPT_CHARS, optional=True),
         "list_distribution": _choice(draft["list_distribution"], PACK_DISTRIBUTIONS, "distribution"),
+        "seed": _seed(draft["seed"]),
+        "seed_mode": _choice(draft["seed_mode"], SEED_MODES, "seed control"),
         "job_id": None if draft["job_id"] is None else text(draft["job_id"], "Job id", 128),
         # How many of the batch's variations the page has taken in, so a deleted card is not added back.
         "merged": _count(draft["merged"], "Merged variations", low=0),
@@ -273,14 +315,51 @@ def validate_packs(payload):
     return {"packs": list(packs.values())}
 
 
+def _record_id(value, name):
+    record_id = text(value, f"{name} id", 128)
+    if any(ord(char) < 33 or char in '/\\?#' for char in record_id):
+        raise ValueError(f"{name} id must not contain whitespace, controls, or URL path separators.")
+    return record_id
+
+
 def validate_pack(record):
     if not isinstance(record, dict) or set(record) - {"id", "name", "description", "entries"}:
         raise ValueError("A pack has an id, a name, an optional description and entries.")
-    pack_id = text(record.get("id"), "Pack id", 128)
-    if any(ord(char) < 33 or char in '/\\?#' for char in pack_id):
-        raise ValueError("Pack id must not contain whitespace, controls, or URL path separators.")
+    pack_id = _record_id(record.get("id"), "Pack")
     name = text(record.get("name"), "Pack name", MAX_PACK_NAME_CHARS).strip()
     return {"id": pack_id, "name": name,
             "description": text(record.get("description", ""), "Pack description", MAX_PACK_DESCRIPTION_CHARS,
                                 optional=True).strip(),
             "entries": _entries(record.get("entries"), name)}
+
+
+# What a saved profile restores: how a batch is written, not its sources (reference, image) or its results.
+PROFILE_SETTINGS = ("instructions", "usage", "style", "capture", "colors", "panels", "locks", "image_locks", "count",
+                    "brainstorm", "target", "length", "packs", "list_text", "list_distribution", "seed", "seed_mode")
+
+
+def validate_profile(record):
+    if not isinstance(record, dict) or set(record) != {"id", "name", "settings"} or not isinstance(record["settings"], dict):
+        raise ValueError("A profile has an id, a name and its settings.")
+    if record["settings"].keys() - set(PROFILE_SETTINGS):
+        raise ValueError("Invalid profile settings fields.")
+    settings = validate_variations_draft(record["settings"])
+    return {"id": _record_id(record["id"], "Profile"),
+            "name": text(record["name"], "Profile name", MAX_PACK_NAME_CHARS).strip(),
+            "settings": {key: settings[key] for key in PROFILE_SETTINGS}}
+
+
+def validate_profiles(payload):
+    """The saved profile library, in the order the profiles were saved."""
+    if not isinstance(payload, dict) or set(payload) != {"profiles"} or not isinstance(payload["profiles"], list):
+        raise ValueError("Expected an object containing only a profiles array.")
+    if len(payload["profiles"]) > MAX_PROFILES:
+        raise ValueError(f"At most {MAX_PROFILES} profiles are supported.")
+    profiles, names = {}, set()
+    for record in payload["profiles"]:
+        profile = validate_profile(record)
+        if profile["id"] in profiles or profile["name"].casefold() in names:
+            raise ValueError(f"A profile named {profile['name']} already exists.")
+        profiles[profile["id"]] = profile
+        names.add(profile["name"].casefold())
+    return {"profiles": list(profiles.values())}

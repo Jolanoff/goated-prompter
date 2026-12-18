@@ -1,7 +1,9 @@
 // Prompt Variations page logic without React: building requests and taking job results into the saved draft.
 
 import { captureApplies } from "../../shared/workflow/options.js";
-import { inheritStructure, matchReference } from "./options.js";
+import {
+  conceptDefaultLocks, inheritConcept, inheritStructure, keepDetails, matchReference, maxSeed, panelsWhole,
+} from "./options.js";
 
 const FINAL = new Set(["done", "failed", "stopped"]);
 
@@ -25,11 +27,37 @@ function effectiveCapture(draft) {
   return captureApplies(draft.style, outputTarget(draft, matchReference)) ? draft.capture : "Auto";
 }
 
-/** The settings a batch is written with, kept with its results for regenerate, save and Refine. */
-export function batchSnapshot(draft) {
+/**
+ * The settings a batch is written with, kept with its results for regenerate and save. ``hasImage`` says a source
+ * image goes with the batch; the image itself stays in the page, not in the saved settings.
+ */
+export function batchSnapshot(draft, hasImage = false) {
+  const structure = draft.usage === inheritStructure;
   return { reference: draft.reference, reference_target: draft.reference_target, instructions: draft.instructions,
     usage: draft.usage, style: draft.style, capture: effectiveCapture(draft), target: draft.target, length: draft.length,
-    locks: draft.usage === inheritStructure ? [] : draft.locks, total: draft.count };
+    locks: structure ? [] : draft.locks, image_locks: structure || !hasImage ? [] : draft.image_locks,
+    has_image: hasImage, panels: hasImage ? draft.panels : panelsWhole, colors: draft.colors, total: draft.count };
+}
+
+/** The details a mode keeps by default, all from the image when there is one, else from the prompt. */
+export function defaultKeep(usage, hasImage) {
+  const kept = usage === inheritStructure ? [] : usage === inheritConcept ? conceptDefaultLocks : keepDetails;
+  return hasImage ? { locks: [], image_locks: [...kept] } : { locks: [...kept], image_locks: [] };
+}
+
+/** Keep or free one detail from one source ("image" or "prompt"); a detail is kept from one source at most. */
+export function toggleKeep(draft, detail, source) {
+  const field = source === "image" ? "image_locks" : "locks";
+  const other = source === "image" ? "locks" : "image_locks";
+  const kept = draft[field].includes(detail);
+  return { [field]: kept ? draft[field].filter((item) => item !== detail) : [...draft[field], detail],
+    [other]: draft[other].filter((item) => item !== detail) };
+}
+
+/** Adding or removing the source image moves the kept details to the source that remains. */
+export function moveKept(draft, hasImage) {
+  const all = [...new Set([...draft.locks, ...draft.image_locks])];
+  return hasImage ? { locks: [], image_locks: all } : { locks: all, image_locks: [] };
 }
 
 /** The target a batch's prompts are written for. */
@@ -37,25 +65,34 @@ export function outputTarget(settings, matchReference) {
   return settings.target === matchReference ? settings.reference_target || "Generic" : settings.target;
 }
 
-/** The job request for a whole batch from the saved draft. */
-export function batchRequest(draft, packs) {
-  const { total, ...settings } = batchSnapshot(draft);
+/** The seed for the next batch, like ComfyUI's control: a new one, the same one, or the last one plus one. */
+export function nextBatchSeed(draft, random = Math.random) {
+  const seed = Number.isInteger(draft.seed) ? draft.seed : 0;
+  if (draft.seed_mode === "Fixed") return seed;
+  if (draft.seed_mode === "Increment") return seed >= maxSeed ? 0 : seed + 1;
+  return Math.floor(random() * (maxSeed + 1));
+}
+
+/** The job request for a whole batch from the saved draft, written with ``seed`` and the source ``image`` if any. */
+export function batchRequest(draft, packs, seed, image = null) {
+  const { total, has_image: _hasImage, ...settings } = batchSnapshot(draft, !!image);
   return {
-    ...settings, count: total, brainstorm: draft.brainstorm,
+    ...settings, count: total, brainstorm: draft.brainstorm, seed, ...(image ? { image: image.data } : {}),
     lists: batchLists(packs, draft.packs, draft.list_text, draft.list_distribution),
   };
 }
 
 /**
  * The job request that rewrites one card with the settings its batch was written with, keeping the card's idea and
- * list entries and avoiding the other cards.
+ * list entries and avoiding the other cards. A batch written from an image needs that image again: null without it.
  */
-export function regenerateRequest(draft, number) {
+export function regenerateRequest(draft, number, image = null) {
   const card = draft.results.find((result) => result.number === number);
-  const batch = draft.batch || batchSnapshot(draft);
-  const { total, ...settings } = batch;
+  const batch = draft.batch || batchSnapshot(draft, !!image);
+  const { total, has_image: hasImage, ...settings } = batch;
+  if (hasImage && !image) return null;
   return {
-    ...settings, brainstorm: "Off", lists: [],
+    ...settings, brainstorm: "Off", lists: [], ...(hasImage ? { image: image.data } : {}),
     regenerate: {
       number, idea: card?.idea || null, entries: card?.entries || [], total: Math.max(total, number),
       others: draft.results.filter((result) => result.number !== number && result.status === "done" && result.prompt.trim())
@@ -105,10 +142,10 @@ export function batchCards(draft, job, active) {
   return [...draft.results, ...pending].sort((a, b) => a.number - b.number);
 }
 
-/** Every written variation, separated by a blank line, for Copy all and Download TXT. */
+/** Copy all and Download TXT: one written variation per line, as prompt-list nodes read them. */
 export function variationsText(results) {
   return results.filter((result) => result.status === "done" && result.prompt.trim())
-    .map((result) => result.prompt.trim()).join("\n\n");
+    .map((result) => result.prompt.replace(/\s*[\r\n]+\s*/g, " ").trim()).join("\n");
 }
 
 /** Short progress counts for the results header. */

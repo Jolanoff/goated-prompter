@@ -1,16 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changeRequested, inheritConcept, inheritStructure, instructionLabels } from "./options.js";
 import {
-  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, mergeBatch, outputTarget, parseList,
-  regenerateRequest, variationsText,
+  changeRequested, conceptDefaultLocks, inheritConcept, inheritStructure, instructionLabels, keepDetails,
+} from "./options.js";
+import {
+  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, defaultKeep, mergeBatch, moveKept, outputTarget,
+  parseList, nextBatchSeed, regenerateRequest, toggleKeep, variationsText,
 } from "./variations.js";
 
 const draft = (patch = {}) => ({
   reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: inheritConcept,
   style: "Auto", capture: "Auto",
-  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"],
+  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"], image_locks: [],
+  panels: "Each panel, right to left", colors: "Natural",
   packs: [], list_text: "", list_distribution: "Ordered", job_id: null, merged: 0, results: [], ...patch,
+});
+const picture = { data: "data:image/png;base64,AAAA", name: "page.png" };
+
+test("an image goes with the batch and its kept details; without it the image settings fall away", () => {
+  const withImage = batchRequest(draft({ locks: [], image_locks: ["identity"] }), [], 1, picture);
+  assert.deepEqual([withImage.image, withImage.image_locks, withImage.panels], [picture.data, ["identity"], "Each panel, right to left"]);
+  assert.equal("has_image" in withImage, false);
+  const plain = batchRequest(draft({ image_locks: ["identity"] }), [], 1);
+  assert.deepEqual([plain.image, plain.image_locks, plain.panels], [undefined, [], "Whole image"]);
+});
+
+test("a batch written from an image regenerates only with the image", () => {
+  const later = draft({ batch: batchSnapshot(draft(), true), results: [item(1, "done")] });
+  assert.equal(regenerateRequest(later, 1), null);
+  assert.equal(regenerateRequest(later, 1, picture).image, picture.data);
+});
+
+test("each mode keeps its default details from the image when there is one", () => {
+  assert.deepEqual(defaultKeep(changeRequested, true), { locks: [], image_locks: keepDetails });
+  assert.deepEqual(defaultKeep(inheritConcept, false), { locks: conceptDefaultLocks, image_locks: [] });
+  assert.deepEqual(defaultKeep(inheritStructure, true), { locks: [], image_locks: [] });
+});
+
+test("a detail is kept from one source, and kept details follow the image in and out", () => {
+  const current = draft({ locks: ["pose"], image_locks: ["identity"] });
+  assert.deepEqual(toggleKeep(current, "pose", "image"), { image_locks: ["identity", "pose"], locks: [] });
+  assert.deepEqual(toggleKeep(current, "identity", "image"), { image_locks: [], locks: ["pose"] });
+  assert.deepEqual(moveKept(current, false), { locks: ["pose", "identity"], image_locks: [] });
+  assert.deepEqual(moveKept(current, true), { locks: [], image_locks: ["pose", "identity"] });
 });
 const item = (number, status, prompt = `prompt ${number}`) => ({ number, status, prompt, idea: null, entries: [],
   similar_to: null, error: null });
@@ -37,6 +69,16 @@ test("the chosen style and capture are sent and kept with the batch for regenera
   assert.deepEqual([request.style, request.capture], ["Realistic", "Analog film"]);
 });
 
+test("the next batch seed is kept, increased by one or redrawn, and sent with the batch only", () => {
+  assert.equal(nextBatchSeed({ seed: 41, seed_mode: "Fixed" }), 41);
+  assert.equal(nextBatchSeed({ seed: 41, seed_mode: "Increment" }), 42);
+  assert.equal(nextBatchSeed({ seed: 4294967295, seed_mode: "Increment" }), 0);
+  assert.equal(nextBatchSeed({ seed: 41, seed_mode: "Randomize" }, () => 0.5), 2147483648);
+  assert.equal(batchRequest(draft(), [], 7).seed, 7);
+  const later = draft({ batch: batchSnapshot(draft()), results: [item(1, "done")] });
+  assert.equal(regenerateRequest(later, 1).seed, undefined);
+});
+
 test("a capture that does not apply is sent as Auto", () => {
   assert.equal(batchRequest(draft({ style: "Anime", capture: "Analog film" }), []).capture, "Auto");
   assert.equal(batchRequest(draft({ style: "Realistic", capture: "Analog film", target: "Anima" }), []).capture, "Auto");
@@ -60,9 +102,9 @@ test("the selected reference usage and its allowed locks survive regeneration", 
 });
 
 test("advanced instructions use the same names as the mode selector", () => {
-  assert.equal(instructionLabels.format_only, "Inherit prompt structure");
-  assert.equal(instructionLabels.same_concept, "Inherit concept");
-  assert.equal(instructionLabels.change_only, "Change what's requested");
+  assert.equal(instructionLabels.format_only, "New scenes");
+  assert.equal(instructionLabels.same_concept, "New shots");
+  assert.equal(instructionLabels.change_only, "Recreate it");
 });
 
 test("finished variations are taken in once, in order, keeping edits and deletions", () => {
@@ -120,6 +162,8 @@ test("cards show live progress for variations not yet taken in", () => {
   assert.deepEqual(batchCards(saved, job([item(2, "writing")]), false).map((card) => card.number), [1]);
 });
 
-test("copy all joins written variations with a blank line", () => {
-  assert.equal(variationsText([item(1, "done", " a "), item(2, "failed", ""), item(3, "done", "b")]), "a\n\nb");
+test("copy all puts one written variation on each line", () => {
+  assert.equal(variationsText([item(1, "done", " a "), item(2, "failed", ""), item(3, "done", "b")]), "a\nb");
+  assert.equal(variationsText([item(1, "done", "first line\n\nsecond line"), item(2, "done", "c")]),
+    "first line second line\nc");
 });

@@ -247,6 +247,90 @@
         "usage": "Change what's requested",
         "count": 5
       }
+    },
+    {
+      "id": "visibility-back-views",
+      "covers": "Kept details with text are named only where the pose and viewpoint show them: a pendant's word from the front, a jacket's back print from behind",
+      "request": {
+        "reference": "A young woman with short copper hair stands on a windy harbour wall at dusk, facing the viewer with her hands in her pockets. She wears a silver pendant engraved with the word \"HOPE\" and a dark green bomber jacket with \"NORTH CREW\" printed in large white letters across its back. Fishing boats bob in the water behind her. Realistic photograph, soft warm light.",
+        "reference_target": "Krea 2",
+        "instructions": "A different pose and camera angle in each prompt: from behind, from the side, from above, close-up from the front, walking away.",
+        "usage": "New shots",
+        "locks": ["identity", "outfit"],
+        "count": 5,
+        "seed": 1
+      }
+    },
+    {
+      "id": "panels-standin-realistic",
+      "covers": "A drawn three-panel page read right to left becomes one realistic prompt per panel, without the balloon text, sound effect or panel borders",
+      "image": "standin-page",
+      "expected_count": 3,
+      "absent": ["HELLO", "WHOOSH", "panel", "speech bubble", "balloon"],
+      "request": {
+        "reference": "",
+        "instructions": "",
+        "usage": "Recreate it",
+        "style": "Realistic",
+        "image_locks": ["identity", "outfit", "pose", "scene", "camera", "lighting", "colors"],
+        "locks": [],
+        "panels": "Each panel, right to left",
+        "colors": "Natural",
+        "reference_target": "Krea 2",
+        "count": 1,
+        "seed": 1
+      }
+    },
+    {
+      "id": "whole-image-standin",
+      "covers": "The same page as one picture: every element described, drawing marks turned into what they show",
+      "image": "standin-page",
+      "absent": ["HELLO", "WHOOSH", "speech bubble", "balloon"],
+      "request": {
+        "reference": "",
+        "instructions": "Make it a single real photograph of the whole scene.",
+        "usage": "Recreate it",
+        "image_locks": ["identity", "outfit", "pose", "scene", "camera", "lighting", "colors"],
+        "locks": [],
+        "panels": "Whole image",
+        "reference_target": "Krea 2",
+        "count": 1,
+        "seed": 1
+      }
+    },
+    {
+      "id": "comic-concept-swap-style",
+      "covers": "The same comic reference with the Style select on Realistic: the look comes from the chosen style, not only from the typed instruction",
+      "absent": [
+        "ink",
+        "hatching",
+        "cel colour",
+        "halftone",
+        "comic",
+        "whisker",
+        "paw",
+        "fur",
+        "fluffy",
+        "cat",
+        "panel"
+      ],
+      "keep": [
+        "\"you know that 15k readers are watching?\"",
+        "\"this is my big moment!\"",
+        "\"Thanks for 15k followers!\""
+      ],
+      "present": [
+        "owl",
+        "dripping"
+      ],
+      "request": {
+        "reference": "Realistic comic-book illustration with bold ink outlines, dense hatching, flat cel colour and halftone dot shading, a wide horizontal panel layout. A cosy library at night with a green velvet armchair, brass reading lamps, a tall arched window and tall shelves, rendered in cream, deep black and gold with one teal accent. In the armchair sits a proud grey cat with long whiskers and a fluffy tail curled around its paws, wearing a tiny gold monocle, chin lifted, looking down at the other cat with an amused, superior expression. A speech bubble above it reads \"you know that 15k readers are watching?\". On the rug before it sits a small ginger cat, soaked from the rain and dripping onto the rug, whiskers twitching, front paws pressed together, gazing up with an eager grin. A speech bubble above it reads \"this is my big moment!\". At the top of the panel, bold headline text: \"Thanks for 15k followers!\". Dramatic light from the window, deep warm shadows, crisp lettering, high-contrast graphic composition.",
+        "reference_target": "Krea 2",
+        "instructions": "make it realistic, and make both of them owls instead of cats",
+        "usage": "Inherit concept",
+        "count": 5,
+        "style": "Realistic"
+      }
     }
   ]
 }

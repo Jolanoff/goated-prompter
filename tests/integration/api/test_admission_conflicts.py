@@ -32,12 +32,11 @@ class AdmissionConflictTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
 
     async def test_every_workspace_route_returns_conflict_without_starting_a_job(self):
-        workspace = await (await self.client.get("/api/workspace")).json()
-        settings = await (await self.client.get("/api/workspace/settings/refine")).json()
+        settings = await (await self.client.get("/api/workspace/settings/variations")).json()
         requests = (
             ("/api/workspace/minimax", {"input": dance_input()}),
-            ("/api/workspace", {"action": "add", "prompt": "A red bicycle.", "revision": workspace["revision"]}),
-            ("/api/workspace/settings/refine/instructions", {"action": "reset", "revision": settings["revision"]}),
+            ("/api/workspace/variations", {"reference": "A red bicycle.", "instructions": "A blue one.", "count": 1}),
+            ("/api/workspace/settings/variations/instructions", {"action": "reset", "revision": settings["revision"]}),
         )
         for path, payload in requests:
             with self.subTest(path=path):

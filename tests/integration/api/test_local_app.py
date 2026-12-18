@@ -130,16 +130,14 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
         from goated_prompter.features.minimax.contract import default_minimax_draft
 
         state = self.app[local.STATE]
-        state.workspace.add_version("A cup on a table.", "Generic", "Starting prompt")
         minimax = {**default_minimax_draft(), "user_request": "A car driving down a street."}
         # A deliberately invalid local selection must be ignored by configured backends.
         settings = {"director_profile": 123}
         for name, _expected in CONFIGURED_BACKENDS:
             state.config_loader = lambda: backend_config(name)
-            revision = state.workspace.snapshot()["revision"]
             for path, payload in (
                 ("minimax", {"input": minimax}),
-                ("refine", {"revision": revision, "changes": "Soften the light."}),
+                ("variations", {"reference": "A cup on a table.", "instructions": "Soften the light.", "count": 1}),
             ):
                 with self.subTest(name=name, workflow=path), patch.object(state, "start_job", return_value={"id": "admitted"}) as start:
                     response = await self.client.post(f"/api/workspace/{path}", json={**payload, "settings": settings})
@@ -716,11 +714,11 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_checkpoint_cleanup_is_scoped_memory_only_and_preserves_saved_content(self):
         state = self.app[local.STATE]
         completed = local.Job()
-        completed.kind = "refine"
+        completed.kind = "variations"
         completed.deliver({"prompt": "private checkpoint"})
         completed.record_llm_activity({"type": "request", "messages": [{"content": "private request"}]})
         active = local.Job()
-        active.kind = "refine"
+        active.kind = "variations"
         other = local.Job()
         other.kind = "minimax"
         other.deliver({"prompt": "other workflow"})

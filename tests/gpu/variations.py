@@ -9,6 +9,8 @@ One generation session wraps the whole run, so the model loads once and is relea
 """
 
 import argparse
+import base64
+from io import BytesIO
 import json
 import re
 from pathlib import Path
@@ -21,16 +23,56 @@ from tests.support.safety import private_storage_guard
 FIXTURE = Path(__file__).parent / "fixtures" / "variations.json"
 
 
+def standin_page():
+    """A neutral drawn page, built in code: three panels read right to left (a house under the sun; a person saying
+    "HELLO!" in a speech balloon; a tree in the wind with a "WHOOSH" sound effect and motion lines)."""
+    from PIL import Image, ImageDraw, ImageFont
+    page = Image.new("RGB", (600, 800), "white")
+    draw = ImageDraw.Draw(page)
+    font = ImageFont.load_default(size=28)
+    for box in ((310, 10, 590, 390), (10, 10, 290, 390), (10, 410, 590, 790)):
+        draw.rectangle(box, outline="black", width=6)
+    # Panel 1 (top right): a house with a pitched roof under the sun.
+    draw.ellipse((480, 40, 560, 120), outline="black", width=4)
+    draw.rectangle((360, 230, 520, 360), outline="black", width=4)
+    draw.polygon(((350, 230), (440, 150), (530, 230)), outline="black", width=4)
+    draw.rectangle((425, 290, 465, 360), outline="black", width=4)
+    # Panel 2 (top left): a person waving, with a speech balloon.
+    draw.ellipse((110, 190, 170, 250), outline="black", width=4)
+    draw.line(((140, 250), (140, 330)), fill="black", width=4)
+    draw.line(((140, 270), (200, 220)), fill="black", width=4)
+    draw.line(((140, 270), (90, 300)), fill="black", width=4)
+    draw.line(((140, 330), (110, 380)), fill="black", width=4)
+    draw.line(((140, 330), (170, 380)), fill="black", width=4)
+    draw.ellipse((40, 40, 260, 140), outline="black", width=4)
+    draw.text((85, 72), "HELLO!", fill="black", font=font)
+    # Panel 3 (bottom): a tree bending in the wind with a sound effect and motion lines.
+    draw.line(((300, 780), (320, 560)), fill="black", width=10)
+    draw.ellipse((220, 450, 440, 600), outline="black", width=5)
+    for y in (480, 530, 580, 630):
+        draw.line(((40, y), (180, y - 20)), fill="black", width=3)
+    draw.text((420, 650), "WHOOSH", fill="black", font=font)
+    buffer = BytesIO()
+    page.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+IMAGES = {"standin-page": standin_page}
+
+
 def run_batch(case, config, profile):
     from goated_prompter.contracts import GoatedPrompterRequest
     from goated_prompter.features.refine.contract import validate_variation_request
     from goated_prompter.features.refine.prompting import builtin_variation_instructions
     from goated_prompter.features.refine.variations import VariationService, resolve_target
-    workflow = validate_variation_request(case["request"])
+    from goated_prompter.uploaded_images import decode_image
+    image = case.get("image")
+    workflow = validate_variation_request(case["request"], has_image=image is not None)
     workflow["behavior"] = builtin_variation_instructions()
     target, _converts = resolve_target(workflow)
     request = GoatedPrompterRequest(idea=workflow["reference"], target_model=target, prompt_model="Custom",
-                                    director_profile=profile, director_keep_model_loaded=False)
+                                    director_profile=profile, director_keep_model_loaded=False,
+                                    image=decode_image(IMAGES[image]()) if image else None)
     calls, log, started = [], [], time.perf_counter()
 
     def progress(message):
@@ -38,7 +80,7 @@ def run_batch(case, config, profile):
         print(f"    {message}", flush=True)
 
     row = {"id": case["id"], "covers": case["covers"], "request": case["request"], "log": log,
-           "requested": case["request"]["count"], "done": 0}
+           "requested": case.get("expected_count", case["request"]["count"]), "done": 0}
     try:
         result, reason = VariationService({**config, "_activity_callback": lambda event: capture(calls, event)},
                                           lambda: None).run(request, workflow, progress, lambda _result: None)

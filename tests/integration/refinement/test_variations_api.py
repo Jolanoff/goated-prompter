@@ -1,7 +1,9 @@
 """Prompt Variations batches through the local API with a scripted engine."""
 
 import asyncio
+import base64
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 import tempfile
 import threading
@@ -9,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from aiohttp.test_utils import TestClient, TestServer
+from PIL import Image
 
 import local_app as local
 from tests.helpers import enter_context
@@ -24,6 +27,7 @@ class ScriptedBackend(GoatedPrompterBackend):
     """Answers the brainstorm with ideas and each write from ``answers`` (a list consumed in order)."""
 
     name = "scripted"
+    supports_vision = True
 
     def __init__(self, answers=None, ideas="Idea one\nIdea two\nIdea three"):
         self.answers = list(answers or [])
@@ -46,6 +50,8 @@ class ScriptedBackend(GoatedPrompterBackend):
             return self.ideas
         if instruction.diagnostic_stage == "variations:structure":
             return self.outline
+        if instruction.diagnostic_stage == "variations:panels":
+            return "A reader opens a door.\nA reader looks out of a window."
         if self.gate is not None and len(self.writes()) == self.gate_at:
             self.gate.wait(5)
         if self.fail_at is not None and len(self.writes()) == self.fail_at:
@@ -302,7 +308,8 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_saved_variation_instructions_reach_the_engine(self):
         settings = await (await self.client.get("/api/workspace/settings/variations")).json()
         self.assertEqual(set(settings["instructions"]),
-                         {"writer", "same_concept", "change_only", "format_only", "brainstorm"})
+                         {"writer", "same_concept", "change_only", "recreate_image", "drawn_source", "panels",
+                          "format_only", "brainstorm"})
         response = await self.client.post("/api/workspace/settings/variations/instructions", json={
             "revision": settings["revision"], "action": "save",
             "instructions": {**settings["instructions"], "writer": "Custom writer rules."}})
@@ -335,9 +342,43 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
             "reference": REFERENCE, "instructions": "", "count": 2})
         self.assertEqual(response.status, 400)
 
-    async def test_variations_do_not_touch_refine_history(self):
-        await self.terminal(await self.start(brainstorm="Off"))
-        self.assertEqual((await (await self.client.get("/api/workspace")).json())["versions"], [])
+    async def test_an_image_page_is_written_as_one_prompt_per_panel_with_the_image_attached(self):
+        buffer = BytesIO()
+        Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
+        image = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+        job = await self.terminal(await self.start(reference="", instructions="", usage=CHANGE_REQUESTED, count=1,
+                                                   image=image, image_locks=["identity", "outfit"], locks=[],
+                                                   panels="Each panel, right to left"))
+        self.assertEqual(job["status"], "succeeded", job)
+        self.assertEqual([item["idea"] for item in job["result"]["items"]],
+                         ["A reader opens a door.", "A reader looks out of a window."])
+        panels = [call for call in self.backend.calls if call.diagnostic_stage == "variations:panels"]
+        self.assertEqual(len(panels), 1)
+        self.assertIn("right to left", panels[0].system_message)
+        writes = self.backend.writes()
+        self.assertEqual(len(writes), 2)
+        self.assertTrue(all(call.image is not None and call.image_label == "Reference image"
+                            for call in panels + writes))
+        self.assertIn("recreates only panel 2 of the reference image", writes[1].user_message)
+        self.assertNotIn("REFERENCE PROMPT", writes[0].user_message)
+        self.assertIn("Recreate the reference image", writes[0].system_message)
+
+    async def test_profiles_are_saved_replaced_and_deleted(self):
+        saved = await (await self.client.post("/api/refine/profiles", json={
+            "name": "Panels", "settings": {"usage": CHANGE_REQUESTED, "seed": 3}})).json()
+        profile = saved["profiles"][0]
+        replaced = await (await self.client.post("/api/refine/profiles", json={
+            **profile, "settings": {**profile["settings"], "seed": 4}})).json()
+        self.assertEqual([item["settings"]["seed"] for item in replaced["profiles"]], [4])
+        clash = await self.client.post("/api/refine/profiles", json={"name": "panels", "settings": {}})
+        self.assertEqual(clash.status, 400)
+        deleted = await (await self.client.delete(f"/api/refine/profiles/{profile['id']}")).json()
+        self.assertEqual(deleted, {"profiles": []})
+
+    async def test_the_removed_refine_routes_are_gone(self):
+        for method, path in (("GET", "/api/workspace"), ("POST", "/api/workspace"), ("POST", "/api/workspace/refine")):
+            with self.subTest(method=method, path=path):
+                self.assertIn((await self.client.request(method, path, json={})).status, (404, 405))
 
     async def test_invalid_requests_are_rejected_before_a_job_starts(self):
         response = await self.client.post("/api/workspace/variations", json={"reference": REFERENCE, "count": 2})

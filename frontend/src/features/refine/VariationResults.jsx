@@ -10,7 +10,7 @@ function Chips({ card }) {
   </>;
 }
 
-function Card({ card, busy, locked, onChange, onCopy, onSave, canSave, onRefine, onRegenerate, onDelete }) {
+function Card({ card, busy, locked, onChange, onCopy, onSave, canSave, onUseAsReference, onRegenerate, onDelete }) {
   const number = <b className="font-display text-[15px]">#{card.number}</b>;
   const remove = <button className={`${ui.iconButton} ml-auto`} disabled={busy} aria-label={`Delete variation ${card.number}`}
     onClick={() => onDelete(card.number)}><Trash2 size={16} /></button>;
@@ -45,7 +45,7 @@ function Card({ card, busy, locked, onChange, onCopy, onSave, canSave, onRefine,
     <div className="flex flex-wrap items-center gap-2">
       <button className={ui.button} onClick={() => onCopy(card.prompt)}><Copy size={15} />Copy</button>
       <button className={ui.saveButton} disabled={!canSave || !card.prompt.trim()} onClick={() => onSave(card)}><Bookmark size={15} />Save</button>
-      <button className={ui.button} disabled={busy || !card.prompt.trim()} onClick={() => onRefine(card)}><WandSparkles size={15} />Refine</button>
+      <button className={ui.button} disabled={busy || !card.prompt.trim()} onClick={() => onUseAsReference(card)}><WandSparkles size={15} />Use as reference</button>
       {regenerate}{remove}
     </div>
   </article>;

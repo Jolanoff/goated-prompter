@@ -13,21 +13,30 @@ from ...backends.factory import create_backend
 from ...contracts import PromptInstruction, effective_model_family
 from ...director_profiles import resolve_director_config
 from ...local_jobs import JobCancelled
-from ...options.variations import CHANGE_REQUESTED, INHERIT_LENGTH, INHERIT_STRUCTURE, MATCH_REFERENCE
+from ...options.variations import (
+    CHANGE_REQUESTED, INHERIT_LENGTH, INHERIT_STRUCTURE, MATCH_REFERENCE, MAX_VARIATIONS, PANELS_WHOLE,
+)
 from ...prompting.output import OUTPUT_CONTRACT, output_contract
 from ...prompting.target_models import get_model_adapter, get_target_capabilities, resolve_target_length
 from .prompting import (
-    build_brainstorm_messages, build_structure_messages, build_variation_messages, variation_format_note, variation_item_text,
-    variation_variety_note, writing_outline,
+    build_brainstorm_messages, build_panel_messages, build_structure_messages, build_variation_messages,
+    variation_format_note, variation_item_text, variation_variety_note, writing_outline,
 )
 from .contract import MAX_ERROR_CHARS
 from .service import generate_validated_prompt, source_mode
-from .variety import already_used, distribute, find_duplicate, parse_ideas, used_summary
+from .variety import distribute, earlier_prompts, find_duplicate, parse_ideas, used_summary, variation_seed
 
 # A batch stops after this many variations fail in a row: the engine is not answering usefully.
 MAX_FAILURES_IN_A_ROW = 2
 # Earlier cards are numbered. Keep the sample distinct from those numbers when checking for copies.
 REFERENCE_KEY = "reference"
+# How the attached reference image is named in every message that carries it.
+IMAGE_LABEL = "Reference image"
+
+
+def is_panel_batch(workflow):
+    """One prompt per panel of the reference image."""
+    return workflow.get("has_image", False) and workflow.get("panels", PANELS_WHOLE) != PANELS_WHOLE
 
 
 def resolve_target(workflow):
@@ -59,17 +68,26 @@ class VariationService:
         result and the completion message."""
         target, convert = resolve_target(workflow)
         regenerate = workflow["regenerate"]
-        if regenerate is None:
-            numbers = list(range(1, workflow["count"] + 1))
-            assignments = distribute(workflow["lists"], workflow["count"], self.rng)
+        # One prompt per panel: the panels are read from the image first, so the batch size comes from the image.
+        by_panel = is_panel_batch(workflow) and regenerate is None
+        seed = workflow.get("seed")
+        rng = self.rng if seed is None else random.Random(seed)
+
+        def make_items(numbers, assignments, ideas):
+            return [{"number": number, "status": "waiting", "prompt": "", "entries": entries, "similar_to": None,
+                     "error": None, "idea": idea} for number, entries, idea in zip(numbers, assignments, ideas)]
+
+        if by_panel:
+            items, assignments, others, total = [], [], {}, 0
+        elif regenerate is None:
+            assignments = distribute(workflow["lists"], workflow["count"], rng)
+            items = make_items(range(1, workflow["count"] + 1), assignments, [None] * workflow["count"])
             others, total = {}, workflow["count"]
         else:
-            numbers, assignments = [regenerate["number"]], [regenerate["entries"]]
+            assignments = [regenerate["entries"]]
+            items = make_items([regenerate["number"]], assignments, [regenerate["idea"]])
             others = {other["number"]: other["prompt"] for other in regenerate["others"]}
             total = regenerate["total"] or max([regenerate["number"], *others])
-        items = [{"number": number, "status": "waiting", "prompt": "", "entries": entries, "similar_to": None,
-                  "error": None, "idea": regenerate["idea"] if regenerate else None}
-                 for number, entries in zip(numbers, assignments)]
         result = {"ok": True, "kind": "variations", "total": len(items), "items": items, "brainstorm": "skipped",
                   "target": target, "regenerate": regenerate is not None, "backend": None}
 
@@ -84,13 +102,20 @@ class VariationService:
             family = effective_model_family(request, profile, effective)
             result["backend"] = backend.name
             with backend.generation_session() as session:
-                if should_brainstorm(workflow, assignments):
-                    ideas = self._brainstorm(session, workflow, family, progress)
+                if by_panel:
+                    panels = self._panels(session, request.image, workflow, family, progress)
+                    assignments = distribute(workflow["lists"], len(panels), rng)
+                    items.extend(make_items(range(1, len(panels) + 1), assignments, panels))
+                    result["total"] = total = len(items)
+                    share()
+                elif should_brainstorm(workflow, assignments):
+                    ideas = self._brainstorm(session, request.image, workflow, family, progress)
                     result["brainstorm"] = "used" if ideas else "failed"
                     for item, idea in zip(items, ideas):
                         item["idea"] = idea
                     share()
-                self._write_all(session, workflow, family, target, convert, items, others, total, progress, share)
+                self._write_all(session, request.image, workflow, family, target, convert, items, others, total,
+                                progress, share)
         except Exception:
             # Engine setup failed, cancelled, stopped or crashed: every unfinished card becomes "not written",
             # finished ones stay.
@@ -109,14 +134,31 @@ class VariationService:
             reason = "Variation rewritten." if regenerate else f"Wrote {done} variations."
         return {**result, "items": [dict(item) for item in items]}, reason
 
-    def _brainstorm(self, session, workflow, family, progress):
+    def _panels(self, session, image, workflow, family, progress):
+        """The reference image's panels in reading order, one short description each."""
+        progress("Reading the panels of the image")
+        system, user = build_panel_messages(workflow["panels"], workflow["behavior"])
+        instruction = PromptInstruction(system_message=system, user_message=user, model_family=family, image=image,
+                                        image_label=IMAGE_LABEL, diagnostic_stage="variations:panels",
+                                        seed=variation_seed(workflow.get("seed"), 0))
+        self.checkpoint()
+        raw = session.generate(instruction)
+        self.checkpoint()
+        # A page with a single panel is still one prompt.
+        panels = parse_ideas(raw, MAX_VARIATIONS) or parse_ideas(raw, 1)
+        if not panels:
+            raise BackendGenerationError("The panels of the image could not be read. Choose Whole image, or try again.")
+        return panels
+
+    def _brainstorm(self, session, image, workflow, family, progress):
         progress("Brainstorming ideas")
         system, user = build_brainstorm_messages(
             workflow["reference"], workflow["instructions"], workflow["usage"], workflow["count"], workflow["behavior"],
             [item["name"] + (f" ({item['description']})" if item["description"] else "") for item in workflow["lists"]],
-            workflow["locks"], workflow["style"], workflow["capture"])
-        instruction = PromptInstruction(system_message=system, user_message=user, model_family=family,
-                                        diagnostic_stage="variations:brainstorm")
+            workflow["locks"], workflow["image_locks"], workflow["has_image"], workflow["style"], workflow["capture"])
+        instruction = PromptInstruction(system_message=system, user_message=user, model_family=family, image=image,
+                                        image_label=IMAGE_LABEL, diagnostic_stage="variations:brainstorm",
+                                        seed=variation_seed(workflow.get("seed"), 0))
         try:
             self.checkpoint()
             raw = session.generate(instruction)
@@ -142,9 +184,10 @@ class VariationService:
             raise BackendGenerationError("The engine did not produce a separate writing outline. Try again.")
         return writing_outline(reference, outline)
 
-    def _write_all(self, session, workflow, family, target, convert, items, others, total, progress, share):
+    def _write_all(self, session, image, workflow, family, target, convert, items, others, total, progress, share):
         reference = workflow["reference"]
         structure_only = workflow["usage"] == INHERIT_STRUCTURE
+        by_panel = is_panel_batch(workflow)
         source = self._outline(session, reference, family, progress) if structure_only else reference
         # An unspecified target lets the sample decide between prose, tags and other forms.
         target_known = workflow["reference_target"] is not None or workflow["target"] != MATCH_REFERENCE
@@ -165,15 +208,19 @@ class VariationService:
         def instruction(item, earlier, note=""):
             # Only the last user part differs between variations, so the engine can reuse the processed start.
             # A planned scene stands on its own. Showing other scenes here can pull their subjects into it.
-            used = [] if structure_only and item["idea"] else already_used(earlier.values(), shared)
+            # A panel is recreated on its own; other panels' prompts would only pull their content into it.
+            shown = [] if (structure_only and item["idea"]) or by_panel else earlier_prompts(earlier)
             item_text = variation_item_text(item["number"], total, idea=item["idea"], entries=item["entries"],
-                                            used=used, note=note)
+                                            earlier=shown, note=note, panel=by_panel)
             system, user = build_variation_messages(
                 source, workflow["instructions"], workflow["usage"], item_text, workflow["behavior"],
-                locks=workflow["locks"], style=workflow["style"], capture=workflow["capture"],
+                locks=workflow["locks"], image_locks=workflow["image_locks"], image=workflow["has_image"],
+                colors=workflow["colors"], style=workflow["style"], capture=workflow["capture"],
                 target=adapter, length=length, contract=contract)
             return PromptInstruction(system_message=system, user_message=user, model_family=family,
-                                     diagnostic_stage="variations:write", max_tokens=None, unlimited_tokens=True)
+                                     image=image, image_label=IMAGE_LABEL,
+                                     diagnostic_stage="variations:write", max_tokens=None, unlimited_tokens=True,
+                                     seed=variation_seed(workflow.get("seed"), item["number"]))
 
         def repair(current, error):
             return replace(current, user_message=current.user_message + "\n\n" + variation_format_note(error, contract),

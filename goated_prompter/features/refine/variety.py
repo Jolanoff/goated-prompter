@@ -15,11 +15,15 @@ DUPLICATE_SIMILARITY = 0.6
 # Below this many new 3-grams between two variations, only identical text counts as a duplicate.
 MIN_NOVEL_SHINGLES = 4
 SHINGLE_SIZE = 3
-# The "already used" summary: phrases per earlier variation, words per phrase, and how many recent variations.
+# The short summary of a repeated variation in a retry note: phrases and words per phrase.
 USED_PHRASES = 3
 USED_PHRASE_WORDS = 10
-USED_RECENT = 8
+# How many of the most recent earlier variations a writer sees in full, so it does not write them again.
+EARLIER_PROMPTS = 10
 MAX_IDEA_CHARS = 300
+# Each variation samples with its own seed, worked out from the batch seed and its number, so neighbouring batch
+# seeds (Increment) never give two variations the same sampling seed within a batch.
+SEED_STRIDE = 1_000_003
 
 _WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 # A list marker is a bullet or a number followed by its separator and a space, so "3:2" or "1.5" stay text.
@@ -37,6 +41,11 @@ def shingles(text, size=SHINGLE_SIZE):
     if len(tokens) < size:
         return {tuple(tokens)} if tokens else set()
     return {tuple(tokens[index:index + size]) for index in range(len(tokens) - size + 1)}
+
+
+def variation_seed(seed, number):
+    """The sampling seed of one variation (number 0 is the brainstorm), or None when the batch has no seed."""
+    return None if seed is None else (seed + number * SEED_STRIDE) % 2**32
 
 
 def distribute(lists, count, rng=None):
@@ -146,6 +155,6 @@ def used_summary(text, reference):
     return "; ".join(phrases)
 
 
-def already_used(earlier, reference, limit=USED_RECENT):
-    """Summaries of the most recent earlier variations, oldest first, skipping any with nothing new."""
-    return [summary for text in list(earlier)[-limit:] if (summary := used_summary(text, reference))]
+def earlier_prompts(earlier, limit=EARLIER_PROMPTS):
+    """The most recent earlier variations in full, oldest first, as (number, prompt) pairs."""
+    return [(number, text.strip()) for number, text in sorted(earlier.items())[-limit:] if text.strip()]

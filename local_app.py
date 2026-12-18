@@ -43,7 +43,7 @@ from goated_prompter.presets import (
 from goated_prompter.options.references import REFERENCE_ATTRIBUTES
 from goated_prompter.workflow_runners import execute_workflow
 from goated_prompter.workflow_settings import WorkflowSettingsStore
-from goated_prompter.workspace_store import WorkspaceStore, WorkspaceConflict
+from goated_prompter.workspace_store import WorkspaceConflict
 
 COMPLETED_LIMIT = 32
 
@@ -62,10 +62,6 @@ class LocalState:
         if not self.settings_path.exists() and legacy.exists():
             self.migrate_settings(legacy)
         read_store(self.prompts_path, {"prompts": []}, validate_prompts)
-        workspace_path = self.settings_path.parent / "workspace.json"
-        if workspace_path in {self.settings_path, self.prompts_path}:
-            raise ValueError("Workspace, settings and prompts require separate JSON paths.")
-        self.workspace = WorkspaceStore(workspace_path, read_store, atomic_json)
         workflow_settings_path = self.settings_path.parent / "workflow_settings.json"
         if workflow_settings_path in {self.settings_path, self.prompts_path}:
             raise ValueError("Workflow settings require a separate JSON path.")
@@ -73,6 +69,7 @@ class LocalState:
         self.packs_path = self.settings_path.parent / "variation_packs.json"
         if self.packs_path in {self.settings_path, self.prompts_path}:
             raise ValueError("Variation packs require a separate JSON path.")
+        self.profiles_path = self.settings_path.parent / "variation_profiles.json"
         # One record per ComfyUI job this app queued; the Gallery shows only the images these name.
         self.renders_path = self.settings_path.parent / "comfyui_renders"
         self.jobs = OrderedDict()
