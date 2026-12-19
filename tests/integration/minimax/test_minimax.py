@@ -38,15 +38,13 @@ class MiniMaxEndpointTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(.01)
         self.fail("Job did not finish")
 
-    async def test_generate_is_text_only_isolated_from_builder_and_history(self):
-        history = await (await self.client.get("/api/workspace")).json()
+    async def test_generate_is_text_only_isolated_from_builder(self):
         response = await self.client.post("/api/workspace/minimax", json={"input": dance_input()})
         self.assertEqual(response.status, 202, await response.text())
         job = await self.terminal(await response.json())
         self.assertEqual(job["status"], "succeeded", job)
         self.assertEqual(job["result"]["prompt"], REF)
         self.assertEqual(job["kind"], "minimax")
-        self.assertEqual(await (await self.client.get("/api/workspace")).json(), history)
         self.assertNotIn("builder", self.app[local.STATE].saved_settings)
 
     async def test_invalid_contract_rejected_before_inference(self):

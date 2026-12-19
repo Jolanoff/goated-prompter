@@ -507,7 +507,7 @@ class OpenAICompatibleBackend(GoatedPrompterBackend):
                     first_repeat = re.search(phrase, output, flags=re.IGNORECASE)
                     prefix = output[:first_repeat.start()] if first_repeat else ""
                     # Offer only text preceding the repeated pattern, never the
-                    # looping tail. Dataset still validates this before use.
+                    # looping tail.
                     sentence_ends = list(re.finditer(r"[.!?](?=\s|$)", prefix))
                     prefix = prefix[:sentence_ends[-1].end()] if sentence_ends else ""
                     raise BackendRunawayError(

@@ -20,7 +20,6 @@ from .evidence import (
 from ...image_utils import EncodedImage
 from ...prompting.base import (
     CORE_SYSTEM_PROMPT,
-    DECIDED_SCENE_PROMPT,
     LINKED_PRIORITY_CONTRACT,
     PRIORITY_CONTRACT,
     TEXT_ONLY_PRIORITY_CONTRACT,
@@ -31,8 +30,7 @@ from ...prompting.details import LENGTH_ADAPTERS as _LENGTH_ADAPTERS, MAXIMUM_DE
 from .prompting import EVIDENCE_ANALYSIS_SYSTEM_PROMPT, evidence_analysis_user_message
 from ...prompting.modes import get_mode_adapter, get_vision_mode_adapter
 from ...prompting.output import OUTPUT_CONTRACT, output_contract, qwen_format_repair, minimax_format_repair
-from ...prompting.target_models import QWEN21_EDIT_ADAPTER, get_model_adapter, get_target_example, library_reference_section, resolve_target_length, get_target_capabilities
-from ...prompt_library import copied_reference, library_file_name, library_profile, pick_references, pick_scenarios, style_profile_text
+from ...prompting.target_models import QWEN21_EDIT_ADAPTER, get_model_adapter, get_target_example, resolve_target_length, get_target_capabilities
 from ...presets import get_director_preset
 from ...options.references import REFERENCE_IMAGE_SLOTS
 from ...reference_map import reference_images, resolve_reference_map
@@ -110,14 +108,6 @@ def _preservation_section(request, resolved_reference_map, has_image):
         else PRESERVATION_NONE
     )
 
-def remix_scenario(request, idea):
-    """The saved prompt a Remix recasts, chosen once per request."""
-    picks = pick_scenarios(request.target_model, idea, 1)
-    if not picks:
-        raise ValueError(f"Remix needs saved prompts in data/prompt_library/{library_file_name(request.target_model)} "
-                         f"for {request.target_model}.")
-    return picks[0]
-
 
 def assemble_instruction(
     request,
@@ -128,13 +118,7 @@ def assemble_instruction(
     prompt_scene_plan=None,
     compile_user_constraints=True,
     include_target_example=True,
-    references=None,
-    scenario=None,
-    keep_library_format=False,
 ):
-    """keep_library_format: the templates are withheld (a retry after copying them) but the library's format and
-    length still apply, so the retry changes the wording, not the writing contract. scenario: the Remix scenario
-    already chosen for this request, so a retry recasts the same one."""
     if text_only:
         resolved_scene = None
     idea = (prompt_scene_plan.compiled_request.writer_request(include_constraints=False) if prompt_scene_plan is not None else request.idea).strip()
@@ -170,61 +154,31 @@ def assemble_instruction(
     if preset.supported_targets and request.target_model not in preset.supported_targets:
         # A target-specific Director that does not apply contributes nothing.
         active_director_instructions = ""
-    decided = request.decided_scene  # the scene already decided what the free-form layers would decide again
-    if decided:
-        active_director_instructions = ""
     qwen_images = _qwen21_source_tokens(request, resolved_reference_map, text_only) if request.target_model == "Qwen Image 2.1" else ()
     # Reference priorities only apply when reference images or evidence are present.
-    sections = [DECIDED_SCENE_PROMPT] if decided else [
+    sections = [
         CORE_SYSTEM_PROMPT,
         TEXT_ONLY_PRIORITY_CONTRACT if text_only or not has_visual_context
         else LINKED_PRIORITY_CONTRACT if request.linked_references else PRIORITY_CONTRACT,
     ]
-    # Any saved library prompt replaces the built-in example; matching ones are picked first.
-    if references is None:
-        references = request.library_references
-    if references is None:
-        references = () if qwen_images else pick_references(request.target_model, idea)
-    if request.mode == "Remix":
-        scenario = scenario or remix_scenario(request, idea)
-        # The recast scenario is meant to be reused, so it is neither a style reference nor copy-checked.
-        references = tuple(reference for reference in references if reference != scenario)
-    else:
-        scenario = ""
-    uses_library = bool(references) or keep_library_format
-    # Library templates go last, right before the output rules, so the user's way of building a
-    # prompt is the freshest guidance. Only Qwen editing keeps a built-in worked example.
-    library_style = library_reference_section(references, continuation=not include_target_example) if references else ""
+    # Only Qwen editing keeps a built-in worked example.
     target_example = (get_target_example(request.target_model, qwen_task="edit" if qwen_images else "t2i")
                       if include_target_example else "")
     if has_visual_context:
         sections.append(f"VISUAL GROUNDING\n{get_vision_mode_adapter(request.mode)}")
     sections.extend([
-        *([] if decided else [
-            f"MODE ADAPTER\n{get_mode_adapter(request.mode)}"
-            + ("\n\nSCENARIO TO RECAST (from the user's prompt library)\n" + scenario
-               + "\nKeep its place, situation, activity, props, camera and mood. Cast the subjects from the user's "
-               "request into its roles, main role first; adapt gender, age and relationship wording; drop roles the "
-               "request does not fill; never reuse its character names." if scenario else "")]),
-        "TARGET MODEL ADAPTER\n" + (QWEN21_EDIT_ADAPTER if qwen_images
-                                      else get_model_adapter(request.target_model, templates=uses_library,
-                                                             describe_style=request.describe_style))
+        f"MODE ADAPTER\n{get_mode_adapter(request.mode)}",
+        "TARGET MODEL ADAPTER\n" + (QWEN21_EDIT_ADAPTER if qwen_images else get_model_adapter(request.target_model))
         + ("\n\n" + target_example if target_example else ""),
         "USER SETTINGS",
-        *([] if decided else [creativity_adapter(request.creativity)]),
-        # With a library, structure and length are measured against the user's own prompts.
-        style_profile_text(profile, request.prompt_length, get_target_capabilities(request.target_model).max_words,
-                           describe_structure=not references)
-        if uses_library and (profile := library_profile(request.target_model))
-        else resolve_target_length(request.target_model, request.prompt_length),
+        creativity_adapter(request.creativity),
+        resolve_target_length(request.target_model, request.prompt_length),
     ])
-    if not decided:
-        sections.append(_preservation_section(
-            replace(request, linked_references=False) if text_only else request,
-            resolved_reference_map, has_visual_context,
-        ))
+    sections.append(_preservation_section(
+        replace(request, linked_references=False) if text_only else request,
+        resolved_reference_map, has_visual_context,
+    ))
 
-    # Library templates show how to write; the Director still decides the look, the default one included.
     if active_director_instructions:
         sections.append(f"DIRECTOR BEHAVIOR — {preset.label}\n{active_director_instructions}")
     if prompt_scene_plan is not None:
@@ -252,7 +206,7 @@ def assemble_instruction(
         print("[Goated Prompter DIRECTOR CONSTRAINTS]", flush=True)
         print(resolved_reference_map.director_constraints(), flush=True)
 
-    if prompt_scene_plan is None and compile_user_constraints and request.compile_rules:
+    if prompt_scene_plan is None and compile_user_constraints:
         from ...planning.constraints import compile_prompt_request, COMPILED_CONTRACT
         compiled = compile_prompt_request(request, has_context=has_visual_context)
         if compiled.forbidden or compiled.variable:
@@ -273,14 +227,10 @@ def assemble_instruction(
                             "Do not reference unused or missing sources. Use natural language for a single image, "
                              "and individual source tags for multiple images.")
 
-    if library_style:
-        sections.append(library_style)
-    # The style comes after the templates, so their look never outweighs it.
     if style := style_section(request.style, request.target_model, request.capture, request.mode):
         sections.append(style)
     sections.append(OUTPUT_CONTRACT)
-    sections.append(output_contract(request.target_model, qwen_task="edit" if qwen_images else "t2i", qwen_images=qwen_images,
-                                    library_style=bool(references)))
+    sections.append(output_contract(request.target_model, qwen_task="edit" if qwen_images else "t2i", qwen_images=qwen_images))
 
     if has_visual_context:
         user_message = (
@@ -305,7 +255,6 @@ def assemble_instruction(
         director_preset=preset.label,
         max_tokens=None,
         unlimited_tokens=True,
-        reference_prompts=references,
         # How freely the prompt is written follows Creativity, not a fixed setting.
         temperature=creativity_temperature(request.creativity),
     )
@@ -387,7 +336,6 @@ class GoatedPrompterService:
         resolved_reference_map=None,
         text_only=False,
         prompt_scene_plan=None,
-        references=None,
         **pinned,
     ):
         return assemble_instruction(
@@ -397,7 +345,6 @@ class GoatedPrompterService:
             resolved_reference_map=resolved_reference_map,
             text_only=text_only,
             **({"prompt_scene_plan": prompt_scene_plan} if prompt_scene_plan is not None else {}),
-            **({"references": references} if references is not None else {}),
             **pinned,
         )
 
@@ -490,36 +437,28 @@ class GoatedPrompterService:
                     session_backend, request, resolved_scene=resolved_scene,
                     family=model_family, checkpoint=self._checkpoint, progress=planning_progress,
                     **({"semantic_validation": True} if validate_semantics else {}))
-            # Chosen once, so a retry recasts the same scenario.
-            scenario = remix_scenario(request, request.idea.strip()) if request.mode == "Remix" else None
-            def build(references=None, keep_library_format=False):
-                return replace(
-                    self.assemble(
-                        request,
-                        scenario=scenario,
-                        keep_library_format=keep_library_format,
-                        model_family=model_family,
-                        resolved_scene=resolved_scene,
-                        resolved_reference_map=resolved_reference_map,
-                        text_only=text_only,
-                        **({"prompt_scene_plan": prompt_scene_plan} if prompt_scene_plan is not None else {}),
-                        **({"references": references} if references is not None else {}),
-                    ),
-                    diagnostic_stage="final",
-                    seed=seed,
-                    diagnostic_context=_diagnostic_context(
-                        request,
-                        evidence_digest=resolved_scene_sha256(resolved_scene) if resolved_scene is not None else "NONE",
-                    ),
-                )
-            instruction = build()
+            instruction = replace(
+                self.assemble(
+                    request,
+                    model_family=model_family,
+                    resolved_scene=resolved_scene,
+                    resolved_reference_map=resolved_reference_map,
+                    text_only=text_only,
+                    **({"prompt_scene_plan": prompt_scene_plan} if prompt_scene_plan is not None else {}),
+                ),
+                diagnostic_stage="final",
+                seed=seed,
+                diagnostic_context=_diagnostic_context(
+                    request,
+                    evidence_digest=resolved_scene_sha256(resolved_scene) if resolved_scene is not None else "NONE",
+                ),
+            )
             qwen_images = _qwen21_source_tokens(request, resolved_reference_map, text_only) if request.target_model == "Qwen Image 2.1" else ()
             qwen_task = "edit" if qwen_images else "t2i"
             validate_format = request.target_model == "Qwen Image 2.1" or get_target_capabilities(request.target_model).supports_structured_output
-            from ...planning.constraints import CompiledRequest, compile_prompt_request
+            from ...planning.constraints import compile_prompt_request
             from ...planning.constraint_validation import output_constraint_issues
-            compiled_constraints = (compile_prompt_request(request, has_context=resolved_scene is not None or bool(reference_images(request)))
-                                    if request.compile_rules else CompiledRequest(request.idea, request.idea))
+            compiled_constraints = compile_prompt_request(request, has_context=resolved_scene is not None or bool(reference_images(request)))
             validate_constraints = bool(compiled_constraints.forbidden)
             audit_constraints = validate_constraints and constraints_enabled(effective_config)
             semantic_contract = invariant_contract(request.idea + "\n" + request.custom_instructions,
@@ -529,11 +468,7 @@ class GoatedPrompterService:
             if resolved_scene is not None:
                 semantic_contract["preserved_reference_facts"] = [{"attribute":item.key,"source":item.source,"evidence":item.evidence}
                     for item in resolved_scene.attributes if item.preserve and item.source not in {"Off","User Prompt"}]
-            validate_copy = bool(instruction.reference_prompts)
-            # Library prompts guide style only. They are checked against the first instruction's references; the
-            # request's own wording is never a copy, and a retry after copying is written without them.
-            copy_sources = tuple(instruction.reference_prompts)
-            for attempt in range(2 if validate_format or validate_constraints or validate_semantics or audit_constraints or validate_copy else 1):
+            for attempt in range(2 if validate_format or validate_constraints or validate_semantics or audit_constraints else 1):
                 format_valid = None
                 session_backend.validate_instruction(instruction)
                 if self._checkpoint is not None:
@@ -543,20 +478,14 @@ class GoatedPrompterService:
                 if self._checkpoint is not None:
                     self._checkpoint()
                 raw_candidate = prompt
-                if not validate_format and not validate_constraints and not validate_semantics and not audit_constraints and not validate_copy:
+                if not validate_format and not validate_constraints and not validate_semantics and not audit_constraints:
                     break
-                problems, copied = [], ""
+                problems = []
                 try:
                     if validate_format:
                         prompt = normalize_workflow_output(prompt, request.target_model,
                                                             expected_visible_text=requested_visible_text(request.idea), mode=request.mode)
                         format_valid = True
-                    copied = copied_reference(prompt, copy_sources, allowed=(request.idea, request.custom_instructions)) \
-                        if validate_copy else ""
-                    if copied:
-                        passage = f' ("{copied}")' if isinstance(copied, str) else ""
-                        raise WorkflowFormatError(f"The prompt copied wording from a library reference prompt{passage}. Write "
-                                                  "new wording for this request; use the references only for style and quality.")
                     problems = [issue for issue in output_constraint_issues(prompt, request.target_model,
                         compiled_constraints.workflow_data()) if issue["severity"] == "error"] if validate_constraints else []
                     if problems:
@@ -581,10 +510,6 @@ class GoatedPrompterService:
                             attempts=attempt + 1) from exc
                     accepted_facts = getattr(exc, "accepted_facts", ()) or accepted_facts
                     semantic_contract.update(previous_response=raw_candidate, listed_defect=str(exc))
-                    if copied:
-                        # The templates caused the copy: the one retry is written without them (same request, same
-                        # rules), so it cannot repeat their wording and the run does not lose the image to style.
-                        instruction = build(references=(), keep_library_format=True)
                     instruction = replace(instruction,
                         system_message=(instruction.system_message + "\n\nCONSTRAINT CORRECTION: " + str(exc)
                             + " Preserve the original scene/action and all supplied facts. Apply exclusions silently; change only invalid final wording."

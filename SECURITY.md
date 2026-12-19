@@ -27,7 +27,7 @@ Ordinary crashes, installation problems, and output-quality issues without a sec
 
 - The website is intended for local loopback use. Do not expose it directly to the internet or an untrusted LAN; it is not designed as a hardened, authenticated multi-user service.
 - Local llama.cpp inference stays on your machine. An OpenAI-compatible remote endpoint receives generation inputs, including selected reference images; review the provider's policies before sending private material.
-- Local configuration, saved prompts, autosaved drafts, history, presets, and Dataset checkpoints can contain sensitive content. Protect and back up `config/` and `data/`; do not attach them wholesale to reports.
+- Local configuration, saved prompts, autosaved drafts, history and presets can contain sensitive content. Protect and back up `config/` and `data/`; do not attach them wholesale to reports.
 - Keep `GOATED_PROMPTER_DEBUG_PROMPTS` disabled unless needed for troubleshooting. Debug logs, screenshots, exports, browser traces, and clipboard contents can reveal private inputs or outputs. Redact before sharing.
 - Cancellation or clearing runtime diagnostics does not erase saved content or guarantee secure memory erasure. Remote providers may retain data independently.
 - Download model files and llama.cpp binaries from trusted sources and keep Python, Node.js, dependencies, and inference runtimes updated. Review third-party licenses and security advisories separately.

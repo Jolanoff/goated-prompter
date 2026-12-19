@@ -1,4 +1,4 @@
-"""Single-pass supporting planning, independent of Dataset batch workflows."""
+"""Single-pass supporting planning."""
 
 from ..options.planning import PLANNING_MODES
 

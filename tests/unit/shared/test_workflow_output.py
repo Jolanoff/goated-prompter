@@ -9,7 +9,11 @@ from goated_prompter.backends.base import BackendGenerationError, GoatedPrompter
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.builder.service import GoatedPrompterService
 from goated_prompter.options.targets import TARGET_MODEL_NAMES
-from goated_prompter.features.refine.service import RefineService, refine_instruction
+from dataclasses import replace
+
+from goated_prompter.contracts import PromptInstruction
+from goated_prompter.features.refine.service import generate_validated_prompt, source_mode
+from goated_prompter.prompting.output import output_contract
 from goated_prompter.workflow_output import (WorkflowFormatError, ideogram_json, normalize_workflow_output, requested_visible_text,
                                             sanitize_prompt_text)
 from tests.support.backends import ScriptedBackend
@@ -211,7 +215,7 @@ class FormatRepairTests(unittest.TestCase):
         with patch("goated_prompter.features.builder.service.create_backend", return_value=backend):
             self.assertEqual(GoatedPrompterService(config={"backend": "mock"}).generate(request).prompt, text)
 
-    def test_refinement_preserves_punctuation_and_visible_lettering_without_retry(self):
+    def test_validated_prompt_preserves_punctuation_and_visible_lettering_without_retry(self):
         text = 'Mira (in profile) stands by a sign reading "OPEN (LATE);  A + B".'
         for target in ("Generic", "Anima", "Qwen2.1"):
             with self.subTest(target=target):
@@ -231,12 +235,20 @@ class FormatRepairTests(unittest.TestCase):
 
     def run_workflow(self, backend, target="Anima", checkpoint=lambda: None, progress=None,
                      base="Mira waits in a sunlit urban plaza. Anime illustration."):
+        """One validated prompt through the shared Variations path: the engine edits ``base`` for ``target``."""
         progress = progress if progress is not None else []
-        workflow = {"operation": "refine", "base": base,
-                    "changes": "Use stronger framing", "locks": ["identity"]}
-        with patch("goated_prompter.features.refine.service.create_backend", return_value=backend):
-            return RefineService({"backend": "mock"}, checkpoint).run(
-                GoatedPrompterRequest(idea=workflow["base"], target_model=target), workflow, progress.append)
+        target = GoatedPrompterRequest(idea=base, target_model=target).target_model
+        contract = output_contract(target)
+        instruction = PromptInstruction(system_message="Edit the source prompt.\n\n" + contract, user_message=base,
+                                        model_family="qwen", diagnostic_stage="test:edit", max_tokens=None,
+                                        unlimited_tokens=True)
+
+        def repair(current, error):
+            return replace(current, system_message=f"{current.system_message}\n\nFORMAT CORRECTION: {error}\n{contract}")
+
+        with backend.generation_session() as session:
+            return {"prompt": generate_validated_prompt(session, instruction, target, checkpoint, progress.append, repair,
+                                                        label="Edit", mode=source_mode(base))}
 
     def test_simple_wrapper_costs_no_extra_inference(self):
         backend = ScriptedBackend(['{"prompt":"Mira in the sunlit plaza."}'])
@@ -279,13 +291,13 @@ class FormatRepairTests(unittest.TestCase):
             self.run_workflow(backend, checkpoint=checkpoint, progress=Progress())
         self.assertEqual(len(backend.calls), 1)
 
-    def test_ideogram_schema_survives_refinement(self):
+    def test_ideogram_schema_survives_validation(self):
         raw = json.dumps(CAPTION)
         backend = ScriptedBackend([raw])
         result = self.run_workflow(backend, target="Ideogram4")
         self.assertEqual(json.loads(result["prompt"]), CAPTION)
 
-    def test_qwen21_refinement_returns_only_prompt_text(self):
+    def test_qwen21_returns_only_prompt_text(self):
         payload = {"rewritten_prompt": "An anime illustration of Mira in a sunlit plaza.", "wh_ratio": "3:2"}
         raw = json.dumps(payload)
         backend = ScriptedBackend([raw])
@@ -293,14 +305,6 @@ class FormatRepairTests(unittest.TestCase):
         self.assertEqual(result["prompt"], payload["rewritten_prompt"])
         self.assertIn('Return only the complete plain prompt text', backend.calls[0].system_message)
         self.assertTrue(backend.calls[0].unlimited_tokens)
-
-    def test_qwen21_refine_is_uncapped_for_every_length(self):
-        for length in ("Short", "Medium", "Detailed", "Maximum Detail"):
-            with self.subTest(length=length):
-                request = GoatedPrompterRequest(idea="A bicycle", target_model="Qwen2.1", prompt_length=length)
-                instruction = refine_instruction(request, "A bicycle", "Red paint", [])
-                self.assertTrue(instruction.unlimited_tokens)
-                self.assertIsNone(instruction.max_tokens)
 
 
 if __name__ == "__main__":

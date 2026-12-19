@@ -50,8 +50,7 @@ for (const theme of ["dark", "light"]) {
       await expect(preset).toBeFocused();
       await expect.poll(() => preset.evaluate((element) => element.matches(":open"))).toBe(false);
 
-      for (const [tab, label] of [["Refine", "Prompt target"], ["MiniMax H3", "Mode"],
-        ["Dataset", "Number of prompts"], ["Prompt Library", "Library target model"]]) {
+      for (const [tab, label] of [["MiniMax H3", "Mode"]]) {
         await page.getByRole("button", { name: tab, exact: true }).click();
         const select = page.getByLabel(label, { exact: true });
         await expect(select).toHaveCSS("appearance", "base-select");

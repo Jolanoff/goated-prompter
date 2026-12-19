@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const views = [
-  ["Prompt Builder", "builder"], ["Refine", "refine"], ["MiniMax H3", "minimax"],
-  ["Dataset", "dataset"], ["Saved Prompts", "saved"],
+  ["Prompt Builder", "builder"], ["Variations", "refine"], ["MiniMax H3", "minimax"],
+  ["Saved Prompts", "saved"],
   ["Instruction presets", "directors"], ["Settings", "settings"],
 ];
 
@@ -35,7 +35,7 @@ for (const [width, height] of [[1440, 900], [1024, 900], [390, 900], [1024, 480]
 
 test.beforeEach(async ({ request }) => {
   await request.put("/api/settings", { data: { builder: {} } });
-  for (const workflow of ["refine", "minimax", "dataset"]) {
+  for (const workflow of ["variations", "minimax"]) {
     const path = `/api/workspace/settings/${workflow}`;
     const record = await (await request.get(path)).json();
     expect((await request.put(path, { data: { revision: record.revision, draft: {} } })).ok()).toBe(true);
@@ -141,18 +141,13 @@ test("keyboard skip link and save dialog are accessible and usable on mobile", a
   await expect(dialog).not.toBeVisible();
 });
 
-test("Refine prompt, undo, instruction editor and activity log remain accessible", async ({ page, request }, testInfo) => {
-  let workspace = await (await request.get("/api/workspace")).json();
-  await request.post("/api/workspace", { data: { revision: workspace.revision, action: "add", prompt: "A traveler in a blue coat.", target: "Generic" } });
-  workspace = await (await request.get("/api/workspace")).json();
-  await request.post("/api/workspace", { data: { revision: workspace.revision, action: "add", prompt: "A traveler in a blue coat in a sunlit station.", target: "Generic", edit: true } });
+test("Variations, its advanced settings and the activity log remain accessible", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Refine", exact: true }).click();
-  await page.getByText("What changed", { exact: true }).click();
-  await page.getByText("Refine advanced settings", { exact: true }).click();
-  await expect(page.getByLabel("Refinement prompt", { exact: true })).toBeEditable();
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Variations", exact: true }).click();
+  await page.getByText("Advanced settings", { exact: true }).click();
+  await expect(page.getByLabel("Reference prompt", { exact: true })).toBeEditable();
+  await expect(page.getByLabel("Seed control", { exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Prompt Builder", exact: true }).click();
   await page.getByLabel("Describe your idea", { exact: true }).fill("A ceramic vase on a sunlit workbench.");

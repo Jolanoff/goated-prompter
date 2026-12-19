@@ -32,25 +32,6 @@ export function visibleRuns(gallery, view, held = new Set()) {
     ? !!image.rejected : !image.rejected || held.has(imageKey(run, image))) })).filter((run) => run.images.length);
 }
 
-/** The vocabulary entries rejected images were made from, most rejected first: each with how many of the images
- * made from it were rejected. Only entries with at least one rejection; at most limit rows. */
-export function rejectedEntries(gallery, limit = 8) {
-  const rows = new Map();
-  for (const image of (gallery?.runs || []).flatMap((run) => run.images)) {
-    for (const [category, entry] of Object.entries(image.details?.entries || {})) {
-      const key = `${category}\u0000${entry}`;
-      const row = rows.get(key) || { category, entry, rejected: 0, total: 0 };
-      row.total += 1;
-      if (image.rejected) row.rejected += 1;
-      rows.set(key, row);
-    }
-  }
-  return [...rows.values()].filter((row) => row.rejected)
-    .sort((a, b) => b.rejected - a.rejected || b.rejected / b.total - a.rejected / a.total
-      || a.entry.localeCompare(b.entry))
-    .slice(0, limit);
-}
-
 /** How often each reason was picked for rejected images, in the Gallery's reason order; unused reasons left out. */
 export function reasonCounts(gallery) {
   const picked = (gallery?.runs || []).flatMap((run) => run.images).flatMap((image) => image.rejected || []);

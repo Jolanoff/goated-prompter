@@ -30,16 +30,13 @@ CREATIVITY_ADAPTERS = {
             "open: the setting, the situation, props, clothing and atmosphere. " + CREATIVITY_FACTS + " " + _TEXT_OWN,
 }
 
-# Sampling follows the same setting: the final prompt writer and the Dataset scene writer (which writes several
-# scenes in one answer and needs more spread) each have their own scale.
+# Sampling follows the same setting.
 CREATIVITY_TEMPERATURE = {"Strict": .3, "Balanced": .55, "Creative": .8, "Dice": 1.0}
-SCENE_TEMPERATURE = {"Strict": .55, "Balanced": .8, "Creative": .95, "Dice": 1.05}
 
 
 def creativity_adapter(name):
     return CREATIVITY_ADAPTERS.get(name, CREATIVITY_ADAPTERS["Balanced"])
 
 
-def creativity_temperature(name, *, scene=False):
-    table = SCENE_TEMPERATURE if scene else CREATIVITY_TEMPERATURE
-    return table.get(name, table["Balanced"])
+def creativity_temperature(name):
+    return CREATIVITY_TEMPERATURE.get(name, CREATIVITY_TEMPERATURE["Balanced"])

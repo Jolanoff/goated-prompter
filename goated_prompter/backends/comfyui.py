@@ -17,7 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from ..options.dataset import aspect_value, image_size
+from ..options.aspect import aspect_value, image_size
 from .base import GoatedPrompterError
 from .comfyui_graph import with_aspect, with_fresh_seeds, with_size
 from .comfyui_renders import (OUTPUT_SUBFOLDER, image_details, keep_images, new_record, new_run_id, save_prefix,
@@ -25,7 +25,7 @@ from .comfyui_renders import (OUTPUT_SUBFOLDER, image_details, keep_images, new_
 from .llama_cpp_process import get_process_manager
 
 DEFAULT_COMFYUI_URL = "http://127.0.0.1:8188"
-# The owner's dataset workflows read the prompts one per line from this node's text.
+# Workflows that read the prompts one per line take them from this node's text.
 PROMPT_LIST_NODE = "CR Prompt List"
 PROMPT_LIST_INPUT = "multiline_text"
 MAX_PROMPTS = 1000

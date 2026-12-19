@@ -1,12 +1,27 @@
-// Refine quick actions and Advanced instruction section labels.
+// Prompt Variations choices, mirroring goated_prompter/options/variations.py, and Advanced instruction section labels.
 
-export const quickActions = [
-  ["More natural", "Make the language more natural and the scene more believable. Preserve all unrelated details."],
-  ["More cinematic", "Make the unlocked lighting and framing more cinematic. Keep all other details unchanged."],
-  ["Shorten", "Shorten the prompt, keeping all essential visual details and locked facts."],
-  ["Remove filler", "Remove redundant wording and generic quality buzzwords. Preserve the concrete visual details."],
-  ["Wider shot", "Pull the camera back for a wider shot. Preserve every unrelated detail."],
-  ["Simplify background", "Simplify the background while preserving the subject and all unrelated details."],
+export const referenceUsages = [
+  ["Recreate it", "Every detail stays. Only the look and what you ask change."],
+  ["New shots", "Same people, action and theme. Poses, place and camera change."],
+  ["New scenes", "Only the writing pattern. Fresh scenes from your request."],
 ];
-
-export const instructionLabels = { system: "System prompt", faithful: "Faithful direction", creative: "Creative direction", experimental: "Experimental direction" };
+export const [[changeRequested], [inheritConcept], [inheritStructure]] = referenceUsages;
+export const instructionLabels = { writer: "Writer", same_concept: inheritConcept, change_only: changeRequested,
+  format_only: inheritStructure, brainstorm: "Brainstorm" };
+// The details a batch keeps from the reference prompt; their names show on hover.
+export const keepDetails = ["identity", "outfit", "pose", "scene", "camera", "lighting", "colors"];
+export const keepDetailNames = { identity: "People and faces", outfit: "Outfit", pose: "Pose", scene: "Setting",
+  camera: "Camera angle", lighting: "Lighting", colors: "Colors" };
+export const conceptDefaultLocks = ["identity", "outfit", "colors"];
+export const colorModes = ["Natural", "As drawn"];
+// What a saved profile restores; mirrors PROFILE_SETTINGS in goated_prompter/features/refine/contract.py.
+export const profileSettings = ["instructions", "usage", "style", "capture", "colors", "locks", "count", "brainstorm",
+  "target", "length", "packs", "list_text", "list_distribution", "seed", "seed_mode"];
+export const packDistributions = ["Ordered", "Shuffle", "Random"];
+export const brainstormModes = ["Auto", "On", "Off"];
+export const seedModes = ["Randomize", "Fixed", "Increment"];
+export const maxSeed = 4294967295;
+export const matchReference = "Match reference";
+export const inheritLength = "Inherit";
+export const maxVariations = 50;
+export const maxListsPerBatch = 8;

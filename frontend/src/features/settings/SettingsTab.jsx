@@ -1,6 +1,7 @@
-import { ArrowLeft, Layers3, RefreshCw, Save, Send, Upload } from "lucide-react";
+import { ArrowLeft, ExternalLink, Layers3, RefreshCw, Save, Send, Upload } from "lucide-react";
 import { Panel, Toggle } from "../../components/StudioPrimitives.jsx";
 import { ui } from "../../ui.js";
+import { recommendedModel } from "./options.js";
 
 function ComfyUIPanel({ comfyui, draft, onChange, onSaveComfyUI }) {
   const chosen = comfyui.prompt_inputs.findIndex((row) =>
@@ -94,6 +95,13 @@ export default function SettingsTab({ backend, models, draft, onChange, profiles
               mmproj appear as text-only engines; reference images are
               disabled while one is selected.
             </p>
+            <div className={`${ui.subtleNote} flex flex-wrap items-center gap-x-3 gap-y-2`}>
+              <span><b>Recommended model: {recommendedModel.name}.</b> All prompt testing was done with this model;
+                others may run, but their results are not guaranteed. Download {recommendedModel.files}.</span>
+              <a className={ui.button} href={recommendedModel.url} target="_blank" rel="noopener noreferrer">
+                <ExternalLink size={14} />Open on Hugging Face
+              </a>
+            </div>
             <Toggle label="Keep model loaded"
               description="Retain the model between generations for faster reuse."
               checked={draft.keep_model_loaded}

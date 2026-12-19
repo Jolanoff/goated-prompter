@@ -6,11 +6,8 @@ import { activeJobStatuses as activeStatuses, useJobPolling } from "./useJobPoll
 import { readTheme, saveTheme } from "./theme.js";
 import CreativeWorkspace from "./features/refine/CreativeWorkspace.jsx";
 import MiniMaxTab from "./features/minimax/MiniMaxTab.jsx";
-import DatasetTab from "./features/dataset/DatasetTab.jsx";
 import GalleryTab from "./features/gallery/GalleryTab.jsx";
 import SavedPromptsTab from "./features/saved-prompts/SavedPromptsTab.jsx";
-import PromptLibraryTab from "./features/prompt-library/PromptLibraryTab.jsx";
-import VocabularyTab from "./features/vocabulary/VocabularyTab.jsx";
 import SettingsTab from "./features/settings/SettingsTab.jsx";
 import DirectorsTab from "./features/directors/DirectorsTab.jsx";
 import BuilderTab from "./features/builder/BuilderTab.jsx";
@@ -25,12 +22,9 @@ import JobLogModal from "./JobLogModal.jsx";
 import {
   Bookmark,
   Check,
-  Database,
   FileText,
   Film,
   Images,
-  Library,
-  Package,
   Moon,
   ScrollText,
   Settings2,
@@ -52,13 +46,10 @@ const titleCase = (text) =>
   text.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 const workspaceViews = [
   { id: "builder", label: "Prompt Builder", icon: SlidersHorizontal },
-  { id: "refine", label: "Refine", icon: WandSparkles },
+  { id: "refine", label: "Variations", icon: WandSparkles },
   { id: "minimax", label: "MiniMax H3", icon: Film },
-  { id: "dataset", label: "Dataset", icon: Database },
   { id: "gallery", label: "Gallery", icon: Images },
   { id: "saved", label: "Saved Prompts", icon: Bookmark },
-  { id: "library", label: "Prompt Library", icon: Library },
-  { id: "vocabulary", label: "Vocabulary", icon: Package },
   { id: "directors", label: "Instruction presets", icon: FileText },
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
@@ -208,10 +199,7 @@ function App() {
         if (!next.kind || next.kind === "builder") {
           setSettings((current) => ({ ...current, generated_prompt: next.result.prompt }));
         }
-        if (next.result.history_error) setError(next.result.history_error);
-        setNotice(next.kind === "refine" ? "Prompt refined."
-          : next.kind === "dataset_understanding" ? ""
-          : next.kind === "comfyui" ? next.status_reason
+        setNotice(next.kind === "comfyui" || next.kind === "variations" ? next.status_reason
           : "Your prompt is ready. Make it yours.");
       } else if (next.status === "cancelled") {
         setNotice(next.kind === "comfyui" ? "ComfyUI job cancelled." : "Generation ended.");
@@ -690,40 +678,26 @@ function App() {
           {bootstrap && (
             <CreativeWorkspace view={view} job={job} busy={busy || actionBusy || settingsBusy || !!uploading}
               active={active} noEngine={noEngine} builderIdea={settings.idea}
-              builderImport={refineInput} inputs={bootstrap.inputs}
+              builderImport={refineInput} inputs={bootstrap.inputs} savedPrompts={saved} imagesEnabled={imagesEnabled}
+              builderPrompt={{ prompt: settings.generated_prompt || "", target: settings.target_model }}
               onSavePrompt={requestPromptSave} canSavePrompt={storageReady && !promptsBusy && !dialogBusy && !saveKind}
               engineLabel={configuredBackend ? `Configured backend (${bootstrap.backend})` : selectedProfile?.label}
               onGenerate={startWorkflow} onCancel={endGeneration} onCopy={copy}
-              onNavigate={navigate} onReceiveJob={receiveJob}
-              onUsePrompt={(text, target) => {
-                setSettings((current) => ({ ...current, generated_prompt: text, target_model: target }));
-                navigate("builder");
-              }} />
+              onNavigate={navigate} />
           )}
           {bootstrap && <MiniMaxTab visible={view === "minimax"} job={job}
             busy={busy || actionBusy || settingsBusy || !!uploading} active={active} noEngine={noEngine}
             engineLabel={configuredBackend ? `Configured backend (${bootstrap.backend})` : selectedProfile?.label}
                presets={bootstrap.presets.presets} onGenerate={startWorkflow} onCancel={endGeneration} onCopy={copy} onReleaseJobs={releaseJobs} />}
-          {bootstrap && <DatasetTab visible={view === "dataset"} job={job}
-            busy={busy || actionBusy || settingsBusy || !!uploading} active={active} noEngine={noEngine}
-            engineLabel={configuredBackend ? `Configured backend (${bootstrap.backend})` : selectedProfile?.label}
-            presets={bootstrap.presets.presets} targets={bootstrap.inputs.target_model[0]}
-            lengths={bootstrap.inputs.prompt_length[0]} onGenerate={startWorkflow}
-             comfyui={bootstrap.settings.comfyui} onSendToComfyUI={sendToComfyUI}
-             onCancel={endGeneration} onCopy={copy} />}
           {bootstrap && <GalleryTab visible={view === "gallery"} job={job} onCopy={copy} />}
-          {active && view !== "builder" && view !== "refine" && view !== "minimax" && view !== "dataset" && (
+          {active && view !== "builder" && view !== "refine" && view !== "minimax" && (
             <div className={`${ui.panel} mb-5 flex flex-wrap items-center justify-between gap-3`} role="status">
               <span>{job.progress || "Generating prompt…"}</span>
               <button className={ui.button} onClick={endGeneration} disabled={actionBusy || job.status === "cancelling"}>End generation</button>
             </div>
           )}
 
-          {bootstrap && <PromptLibraryTab visible={view === "library"}
-            targets={bootstrap.inputs.target_model[0]} initialTarget={settings.target_model}
-            onNotice={setNotice} />}
-          {bootstrap && <VocabularyTab visible={view === "vocabulary"} />}
-          {view === "refine" || view === "minimax" || view === "dataset" || view === "library" || view === "vocabulary" || view === "gallery" ? null : view === "saved" ? (
+          {view === "refine" || view === "minimax" || view === "gallery" ? null : view === "saved" ? (
             <SavedPromptsTab records={saved} ready={storageReady} busy={busy}
               deletingDisabled={!storageReady || promptsBusy || dialogBusy}
               addingDisabled={!bootstrap || !storageReady || promptsBusy || dialogBusy || !!saveKind}

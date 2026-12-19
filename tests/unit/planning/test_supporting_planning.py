@@ -104,10 +104,12 @@ class SupportingPlanningTests(unittest.TestCase):
         # Updated for show-don't-tell: the request's abstract words become visible signs.
         # Updated for Krea 2's medium in the opening words, whole-body camera and outfit wording, and Anima's
         # characters named by their place in the frame.
+        # Updated for Krea 2 reading literally: the start wins conflicts, word count sets weight, landmarks in the scene,
+        # and no frame wording in its guide.
         golden = {
             "Generic": "c0f41f7974ce2fe702119a5f3561f4b860261aadfc8a5bdf2adf94c17f949ec1",
             "Anima": "f4795ada12157d601fc3fac8e5dd75a58242763f403ce380a3311f0bbe0c8ce3",
-            "Krea 2": "28fdcf22198b9bf1469a4b1b8dceca640e21c4d2ed5a05c284f26dc777b743ea",
+            "Krea 2": "a1d74bf0e1a5badd9a007034ba005d1ee1e3ab714419abce7e227ab571ee13b3",
             "FLUX.2 Klein": "9f123ffc43a15e1a1bd16e9cf6f9984c495ae1ef4cc54d769c463c77a9a915a1",
             "Z-Image": "42bd6f4d5675af625984ce6a8ad6adeb8547726d3f69955a6dd5075fc54ed5d0",
             "Qwen Image (original)": "f69308927732e35a8961cd4690ff21b745b7666c95a8b2bc5efa323152b39f71",

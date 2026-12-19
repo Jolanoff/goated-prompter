@@ -11,7 +11,6 @@ from pathlib import Path
 
 from aiohttp import web
 
-from goated_prompter.prompt_library import ensure_library_files
 from goated_prompter.api import comfyui_routes, workflow_settings_routes
 from goated_prompter.api.common import STATE
 from goated_prompter.backends.comfyui import merge_comfyui_settings, public_comfyui_settings
@@ -24,18 +23,14 @@ from goated_prompter.features.builder import routes as builder_routes
 from goated_prompter.features.builder.input_schema import builder_input_schema
 from goated_prompter.options.references import REFERENCE_SOURCES
 from goated_prompter.features.builder.service import GoatedPrompterService
-from goated_prompter.features.dataset import routes as dataset_routes
-from goated_prompter.features.dataset.v2.tickets import DatasetIntentTickets
 from goated_prompter.features.gallery import routes as gallery_routes
 from goated_prompter.features.minimax import routes as minimax_routes
 from goated_prompter.features.presets import routes as presets_routes
-from goated_prompter.features.prompt_library import routes as prompt_library_routes
 from goated_prompter.features.presets.routes import presets_payload
 from goated_prompter.features.refine import routes as refine_routes
 from goated_prompter.features.saved_prompts import routes as saved_prompts_routes
 from goated_prompter.features.saved_prompts.store import validate_prompts
 from goated_prompter.features.settings import routes as settings_routes
-from goated_prompter.features.vocabulary import routes as vocabulary_routes
 from goated_prompter.features.settings.routes import models_payload
 from goated_prompter.features.settings.validation import validate_local_paths, validate_settings
 from goated_prompter.job_lifecycle import release_completed_checkpoints, daemon_work
@@ -48,7 +43,7 @@ from goated_prompter.presets import (
 from goated_prompter.options.references import REFERENCE_ATTRIBUTES
 from goated_prompter.workflow_runners import execute_workflow
 from goated_prompter.workflow_settings import WorkflowSettingsStore
-from goated_prompter.workspace_store import WorkspaceStore, WorkspaceConflict
+from goated_prompter.workspace_store import WorkspaceConflict
 
 COMPLETED_LIMIT = 32
 
@@ -67,18 +62,17 @@ class LocalState:
         if not self.settings_path.exists() and legacy.exists():
             self.migrate_settings(legacy)
         read_store(self.prompts_path, {"prompts": []}, validate_prompts)
-        workspace_path = self.settings_path.parent / "workspace.json"
-        if workspace_path in {self.settings_path, self.prompts_path}:
-            raise ValueError("Workspace, settings and prompts require separate JSON paths.")
-        self.workspace = WorkspaceStore(workspace_path, read_store, atomic_json)
         workflow_settings_path = self.settings_path.parent / "workflow_settings.json"
         if workflow_settings_path in {self.settings_path, self.prompts_path}:
             raise ValueError("Workflow settings require a separate JSON path.")
         self.workflow_settings = WorkflowSettingsStore(workflow_settings_path, read_store, atomic_json)
+        self.packs_path = self.settings_path.parent / "variation_packs.json"
+        if self.packs_path in {self.settings_path, self.prompts_path}:
+            raise ValueError("Variation packs require a separate JSON path.")
+        self.profiles_path = self.settings_path.parent / "variation_profiles.json"
         # One record per ComfyUI job this app queued; the Gallery shows only the images these name.
         self.renders_path = self.settings_path.parent / "comfyui_renders"
         self.jobs = OrderedDict()
-        self.dataset_intents = DatasetIntentTickets()
         self.tasks = set()
         self.admission = asyncio.Lock()
         self.storage_lock = asyncio.Lock()
@@ -353,9 +347,8 @@ def create_app(*, port=8190, dist=None, config_loader=load_config, service_facto
     app.add_routes([web.get("/api/bootstrap", bootstrap), web.delete("/api/jobs", release_job_checkpoints),
                     web.get("/api/jobs/{id}", job_endpoint),
                     web.post("/api/jobs/{id}/{action:pause|resume|cancel}", job_endpoint)])
-    for routes in (builder_routes, settings_routes, presets_routes, saved_prompts_routes, prompt_library_routes,
-                   minimax_routes, dataset_routes, workflow_settings_routes, refine_routes, vocabulary_routes, comfyui_routes,
-                   gallery_routes):
+    for routes in (builder_routes, settings_routes, presets_routes, saved_prompts_routes, minimax_routes,
+                   workflow_settings_routes, refine_routes, comfyui_routes, gallery_routes):
         routes.register(app)
     root = Path(dist or Path(__file__).parent / "frontend" / "dist").resolve()
 
@@ -407,5 +400,4 @@ if __name__ == "__main__":
     parser.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8190)
     args = parser.parse_args()
-    ensure_library_files()  # First launch creates one empty, untracked prompt library per target.
     web.run_app(create_app(port=args.port), host=args.host, port=args.port)

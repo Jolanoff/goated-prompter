@@ -3,53 +3,39 @@
 from copy import deepcopy
 import threading
 
-from .features.refine.prompting import builtin_refine_instructions
-from .options.targets import TARGET_MODEL_NAMES, canonical_target
-from .workspace_store import WorkspaceConflict, locks, text
+from .features.refine.contract import default_variations_draft, validate_variations_draft
+from .features.refine.prompting import builtin_variation_instructions
+from .workspace_store import WorkspaceConflict, text
 from .features.minimax.contract import default_minimax_draft, validate_minimax_draft
-from .features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft, saved_dataset_draft
+
+OPERATIONS = ("minimax", "variations")
+# Workflows whose built-in instructions can be edited in Advanced settings.
+BUILTIN_INSTRUCTIONS = {"variations": builtin_variation_instructions}
+
+
+def builtin_instructions(operation):
+    builtin = BUILTIN_INSTRUCTIONS.get(operation)
+    return builtin() if builtin else {}
 
 
 def default_draft(operation):
     if operation == "minimax":
         return default_minimax_draft()
-    if operation == "dataset":
-        return default_dataset_draft()
-    if operation == "refine":
-        return {"target": "Generic", "locks": ["identity"], "changes": "", "source": "", "editing": None, "lock_version_id": None}
+    if operation == "variations":
+        return default_variations_draft()
     raise ValueError("Unknown workflow settings operation.")
 
 
 def validate_draft(operation, value):
     if operation == "minimax":
         return validate_minimax_draft(value)
-    if operation == "dataset":
-        return validate_dataset_draft(value)
-    defaults = default_draft(operation)
-    if not isinstance(value, dict) or value.keys() - defaults.keys():
-        raise ValueError(f"Invalid {operation} settings fields.")
-    result = {**defaults, **value}
-    result["target"] = canonical_target(result["target"])
-    if result["target"] not in TARGET_MODEL_NAMES:
-        raise ValueError("Invalid target model.")
-    result["locks"] = locks(result["locks"])
-    for key in ("changes", "source", "base", "selected_id"):
-        if key in result:
-            text(result[key], key, 10000 if key == "changes" else 128 if key == "selected_id" else 100000, optional=True)
-    if operation == "refine":
-        if result["lock_version_id"] is not None:
-            text(result["lock_version_id"], "Version id", 128)
-        edit = result["editing"]
-        if edit is not None:
-            if not isinstance(edit, dict) or set(edit) != {"id", "text"}:
-                raise ValueError("Invalid manual edit draft.")
-            text(edit["id"], "Edit version id", 128)
-            text(edit["text"], "Manual edit", optional=True)
-    return result
+    if operation == "variations":
+        return validate_variations_draft(value)
+    raise ValueError("Unknown workflow settings operation.")
 
 
 def validate_instructions(operation, value):
-    defaults = builtin_refine_instructions() if operation == "refine" else {}
+    defaults = builtin_instructions(operation)
     if not isinstance(value, dict) or value.keys() - defaults.keys():
         raise ValueError("Unknown workflow instruction section.")
     return {key: text(content, "System instructions", 20000) for key, content in value.items() if content != defaults[key]}
@@ -57,19 +43,19 @@ def validate_instructions(operation, value):
 
 def empty_settings():
     return {operation: {"revision": 0, "draft": default_draft(operation), "overrides": {}}
-            for operation in ("refine", "minimax", "dataset")}
+            for operation in OPERATIONS}
 
 
 def validate_settings_store(value):
-    supported = {"refine", "minimax", "dataset"}
-    if not isinstance(value, dict) or "refine" not in value:
+    supported = set(OPERATIONS)
+    if not isinstance(value, dict):
         raise ValueError("Invalid workflow settings store.")
+    # Records of removed workflows (the old Refine mode) are dropped, not validated.
     value = {key: record for key, record in value.items() if key in supported}
     for operation, record in value.items():
         if not isinstance(record, dict) or set(record) != {"revision", "draft", "overrides"} or type(record["revision"]) is not int or record["revision"] < 0:
             raise ValueError("Invalid workflow settings record.")
-        value[operation] = {**record, "draft": saved_dataset_draft(record["draft"]) if operation == "dataset"
-                            else validate_draft(operation, record["draft"])}
+        value[operation] = {**record, "draft": validate_draft(operation, record["draft"])}
         validate_instructions(operation, record["overrides"])
     # Older stores gain an independent workflow without altering their drafts/revisions.
     return {**empty_settings(), **value}
@@ -84,7 +70,7 @@ class WorkflowSettingsStore:
         return self.read(self.path, empty_settings(), validate_settings_store)
 
     def _public(self, operation, record):
-        defaults = builtin_refine_instructions() if operation == "refine" else {}
+        defaults = builtin_instructions(operation)
         draft = validate_draft(operation, record["draft"])
         return {**record, "draft": draft, "defaults": defaults, "instructions": {**defaults, **record["overrides"]}}
 

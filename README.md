@@ -28,32 +28,28 @@ Goated Prompter pairs a **React + Tailwind interface** with a **Python backend**
 ## See it in action
 
 <!--
-Demo: drag a short MP4 (15–25 s: trigger and concept → Understanding → ideas → final prompts)
+Demo: drag a short MP4 (15–25 s: an idea → the Builder's prompt)
 into this file in the GitHub editor and GitHub inserts a playable video link here.
-A GIF also works: save it as docs/media/dataset-demo.gif and use
-<p align="center"><img src="docs/media/dataset-demo.gif" alt="Dataset tab turning one concept into a batch of prompts" width="900"></p>
+A GIF also works: save it as docs/media/demo.gif and use
+<p align="center"><img src="docs/media/demo.gif" alt="Prompt Builder turning an idea into a prompt" width="900"></p>
 -->
 
 <!--
 Screenshots: save PNGs in docs/media/ with these names, then remove this comment's markers.
 
-| Prompt Builder | Dataset |
+| Prompt Builder | Variations |
 | --- | --- |
-| <img src="docs/media/builder.png" alt="Prompt Builder" width="440"> | <img src="docs/media/dataset.png" alt="Dataset" width="440"> |
-| **Refine** | **Prompt Library** |
-| <img src="docs/media/refine.png" alt="Refine" width="440"> | <img src="docs/media/prompt-library.png" alt="Prompt Library" width="440"> |
+| <img src="docs/media/builder.png" alt="Prompt Builder" width="440"> | <img src="docs/media/variations.png" alt="Variations" width="440"> |
 -->
 
 ## Features
 
 | Workflow | What you can do |
 | --- | --- |
-| **Prompt Builder** | Turn text and up to **four reference images** into target-aware prompts. Mix a face from one image, a pose from another, and lighting from a third. |
-| **Refine** | Paste a prompt or send one from Builder, request targeted edits, compare changes and undo a refinement. |
+| **Prompt Builder** | Turn text and up to **four reference images** (dropped, chosen or pasted with Ctrl+V) into target-aware prompts. Mix a face from one image, a pose from another, and lighting from a third. |
+| **Variations** | Turn one good reference prompt into many: keep its structure, its concept or everything but the change you ask for, with packs, seeds and one-prompt-per-line export. |
 | **MiniMax H3** | Write video prompts for **4–15-second clips**, with symbolic references, automatic role analysis, H3 schemas, and Director presets. |
-| **Dataset** | Create **1–25 varied prompts** from one request, for LoRA training sets. Built-in places, looks and cameras vary every image; optional vocabulary packs add your own material, and a seed repeats or varies a batch. TXT/JSON export, or send the prompts to ComfyUI. |
 | **Saved Prompts** | Add your own prompts directly, keep named outputs, and open saved text in Builder. |
-| **Prompt Library** | Add, edit and delete target-specific writing examples in a compact list. Stored in the same plain-text files. |
 
 - **Your creative direction:** photography, architecture, characters, products, image editing, style transfer, dataset captions, and video shots.
 - **Your inference setup:** managed local **llama.cpp** or an **OpenAI-compatible endpoint**, with shared generation controls and local job cancellation.
@@ -73,8 +69,8 @@ Three settings shape a prompt, and none overrides another:
 - **Target model:** how the prompt is written: format, syntax, order and length.
 - **Style:** the medium and rendering: Auto, Anime, Realistic, Cinematic, Semi-realistic, Illustration, Concept art, Comic, Manga, Pixel art, Sketch, 3D render, Product or Painting, most with sub-styles (for example **Illustration / Cut-paper mosaic**, **Spot colour ink**, **Woodblock print**, **Neon light art** and **3D render / Miniature diorama**, each a whole art direction: medium, marks, palette and light). Choosing **Realistic** shows **Capture**, how the photo was taken: **Auto** (one fitting capture per image), **Pro camera**, **Phone snapshot** or **Analog film**. Realistic asks for one camera, light described as physics, the imperfections a real scene has and no praise words. Anima draws anime, so Realistic is not offered there.
 - **Director:** what is emphasized inside that format and style. Built-in Directors: General, Polish a Rough Prompt, Technical Precision, Recreate a Reference Image, Describe Facial Features, Describe Face & Body, Combine Reference Images, Edit Only the Requested Details, Change the Visual Style, Front-Camera Selfie, Mirror Selfie, First-Person View, Fashion & Styling, Boudoir & Intimate, Character Focus, Architecture & Interiors, Product Focus, Dataset & LoRA Caption, Explicit Adult, Video Action & Camera Movement, MiniMax H3, and on Krea 2 only Krea 2 Precision, Krea 2 Match Reference Pose and Krea 2 Identity Edit v1.2 (Community) (a community workflow, not an official Krea.ai capability).
-- **Mode** sets the task, **Creativity** how much is invented and the **library templates** how a prompt is structured (one structure per prompt; a Dataset run uses the same templates for every image). The Photography and Product Modes set the Style to Realistic or Product while Style is on Auto, so the medium is still chosen in one place. The Style comes after the templates in the instructions, so a template's look never outweighs it. Output brackets that are never closed are removed.
-- One rule decides conflicts: your request and the workflow rules decide the facts (who and what is in the image, what happens, what must or must not appear); every setting only shapes how they are written. A target's own layout (FLUX's order, LTX's paragraph, Z-Image's and Qwen Image's structure) is only a default that your library's Template 1 (always the first prompt in your library) replaces; the target's word limit still caps the library's length. Saved prompts teach form only: no word of them (not even a shared opening tag) becomes an instruction. A retry after copying a template keeps the same format and the same Remix scenario. Qwen Image 2.1 writes an edit instruction only in the Image Edit and Style Transfer Modes; elsewhere references are evidence for a new image. Refine keeps the source's length and form and only applies the requested changes.
+- **Mode** sets the task and **Creativity** how much is invented. The Photography and Product Modes set the Style to Realistic or Product while Style is on Auto, so the medium is still chosen in one place. Output brackets that are never closed are removed.
+- One rule decides conflicts: your request and the workflow rules decide the facts (who and what is in the image, what happens, what must or must not appear); every setting only shapes how they are written. Qwen Image 2.1 writes an edit instruction only in the Image Edit and Style Transfer Modes; elsewhere references are evidence for a new image. Variations' **Change what's requested** keeps the source's length and form and only applies the requested changes.
 
 The Photography, Smartphone Realism, Krea 2 Smartphone Realism, Vintage / Analog and Anime Directors set a medium, so they became Style choices. A saved setting that used one becomes General with the matching Style and Capture (Realistic with Pro camera, Phone snapshot or Analog film; Anime), unless you had already picked a Style. Renamed Directors keep their IDs, so saved choices and your edits of them carry over; your own Directors are untouched.
 
@@ -90,7 +86,7 @@ Qwen Image 2.1 uses writing guidance from the official [text-to-image](https://g
 
 JSON metadata is not required. If a model still returns the upstream JSON envelope, the app extracts `rewritten_prompt` for editing, copying and saving.
 
-All Qwen Image 2.1 detail levels (Short, Medium, Detailed and Maximum Detail) use uncapped requests in Builder, Refine and format repairs. Length controls writing detail inside the observer adapter's useful envelope rather than cutting off output. Local llama.cpp receives `max_tokens: -1`; remote requests omit `max_tokens`. Model context capacity and server-side limits still apply.
+All Qwen Image 2.1 detail levels (Short, Medium, Detailed and Maximum Detail) use uncapped requests in Builder, Variations and format repairs. Length controls writing detail inside the observer adapter's useful envelope rather than cutting off output. Local llama.cpp receives `max_tokens: -1`; remote requests omit `max_tokens`. Model context capacity and server-side limits still apply.
 
 </details>
 
@@ -173,14 +169,14 @@ You do **not** need to start a separate llama.cpp server for this setup. Goated 
 
 ### 4. Download a vision model and its matching projector
 
-A concrete starting option is **Qwen3.5-9B, Q4_K_M**, from [Unsloth's Qwen3.5-9B GGUF repository](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/tree/main).
+**Recommended: Gemma 4 26B-A4B (HauhauCS Balanced), IQ4_XS**, from [HauhauCS's Gemma 4 GGUF repository](https://huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced). All of the app's prompt testing was done with this model, so it is the one known to work. Other models may load and run, but their prompt quality is untested and not guaranteed.
 
 Download these **two files from that same repository**:
 
 | File | Purpose |
 | --- | --- |
-| [Qwen3.5-9B-Q4_K_M.gguf](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/blob/main/Qwen3.5-9B-Q4_K_M.gguf) | Main language-model weights, approximately 5.68 GB. |
-| [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/blob/main/mmproj-BF16.gguf) | Matching vision projector, approximately 922 MB. This lets the model process images. |
+| [Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-IQ4_XS.gguf](https://huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced/blob/main/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-IQ4_XS.gguf) | Main language-model weights, approximately 13.9 GB. |
+| [mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf](https://huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced/blob/main/mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf) | Matching vision projector. This lets the model process images. |
 
 Use the download button on each file page; you do not need to download every quantization. Keep the model and its matching projector in the **same folder**, and keep `mmproj` in the projector filename. The projector is optional: a folder with only a model GGUF appears as a **text-only** engine, and reference images are disabled while it is selected.
 
@@ -188,9 +184,9 @@ Example model folder:
 
 ```text
 D:\AI\Models\
-└── Qwen3.5-9B\
-    ├── Qwen3.5-9B-Q4_K_M.gguf
-    └── mmproj-BF16.gguf
+└── Gemma4-26B-A4B\
+    ├── Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-IQ4_XS.gguf
+    └── mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf
 ```
 
 For additional models, give each model/projector pair its own subfolder. Use a model that your llama.cpp build actually supports for vision. The app detects filenames and pairs files within a folder; it cannot prove that weights and projectors from different downloads are compatible.
@@ -205,7 +201,7 @@ Copy **`config/config.example.json`** to **`config/config.json`**, then set `loc
 
 Leave `"backend": "local_llama_cpp"` selected. If `config.json` is absent, copy `config/config.example.json` to `config/config.json` first. The example uses `llama-server` on PATH; an absolute path is usually easier on Windows. You do not need to hand-edit `model_path` or `mmproj_path` for an engine selected through the website.
 
-The shipped local defaults use `context_size: 65536` and `max_tokens: 4096`. Dataset generation uses bounded output budgets based on the selected prompt length. An unfinished bounded writer stream is stopped once it exceeds 7,000 generated characters; that individual prompt gets at most one retry. A 64K context consumes more RAM/VRAM than 32K; lower `context_size` if your hardware cannot load it. Restart the app (and unload any retained model) after changing runtime settings so llama.cpp starts with the new context.
+The shipped local defaults use `context_size: 65536` and `max_tokens: 4096`. An unfinished bounded writer stream is stopped once it exceeds 7,000 generated characters; that individual prompt gets at most one retry. A 64K context consumes more RAM/VRAM than 32K; lower `context_size` if your hardware cannot load it. Restart the app (and unload any retained model) after changing runtime settings so llama.cpp starts with the new context.
 
 Start the app from the project folder:
 
@@ -288,76 +284,40 @@ Slots keep their numbers when an image is removed. Removing a required image res
 - One generation runs at a time. Settings and preset editing are locked while a job is active.
 - **Save Prompt** adds named output text to the saved-prompt library. Instruction presets are a separate library.
 - In **Saved Prompts**, click **Add prompt** to paste or write your own text, name it and choose its target model. No Builder generation is needed. Failed saves keep the form available for retry.
-- **Per-target prompt library**: on first launch the app creates one text file per target model in `data/prompt_library/` (for example `krea-2.txt`). Use **Prompt Library** to select a target and add, edit or delete prompts in a compact list, or paste prompts into the text file separated by a line containing only `---`. Library prompts are templates for how a good prompt is *written*, not for what the image shows. **The first prompt in the file is Template 1, the structure every prompt follows**, so keep your best one first; a second prompt that matches your idea or scene is added as a further reference. There are no built-in example prompts; an empty library means the writer follows only the target's rules (Qwen Image 2.1 editing keeps one worked edit example). **Remix** (Builder) recasts a saved prompt with your characters.
 
 The app writes prompts; the quality and faithfulness of the generated description depend on your chosen model and inputs. It does not generate images or videos itself.
 
 </details>
 
-### Refine
+### Variations
 
-Open **Refine** from the sidebar and paste into **Prompt**, or click **Refine prompt** under Builder output to fill that same editable box. Choose the prompt's target model. There is no separate import or starting-prompt step.
+Open **Variations** from the sidebar. Paste or import a reference prompt, or click **Make variations** under Builder output. Say what should change, pick how the prompt is used and how many prompts to write.
 
-1. Enter the change you want, or use a quick action such as **Wider shot**, **Shorten**, or **Remove filler**.
-2. Select **Keep these details** locks. These refer to facts in the source prompt; locked attributes take priority over conflicting edits. Unrelated details are preserved by the refinement instructions.
-3. Click **Refine prompt**. The result replaces the text in **Prompt**. You can refine it again or paste a different prompt into the same box.
-4. Expand **What changed** for added/removed text. **Undo** returns to the source of the refinement. The version list, Redo and history-management controls are not shown.
-5. **Copy prompt**, **Save prompt** and **Use in Builder** act on the text currently in the box, with its selected target.
+1. **Recreate it** keeps every detail and changes only the look (Style, Capture, Colors) and what you ask: a precise edit.
+2. **New shots** keeps who is there, what they do and the theme, and changes poses, viewpoint, place and light.
+3. **New scenes** borrows only the writing pattern of a reference prompt and writes new scenes from your request.
+4. **Keep from prompt** is a row of small toggles for people, outfit, pose, setting, camera angle, lighting and colors (hover one for its name). A ticked detail stays as the prompt has it; an unticked one may change.
+5. **Packs** give every prompt one entry from each selected pack (Ordered, Shuffle or Random).
+6. **Seed** and **Seed control** in Advanced settings repeat or vary a batch: the same seed and settings deal the same pack entries and usually write the same prompts.
+7. **Profiles** save how a batch is written (mode, toggles, look, packs, seed and instructions) under a name, so you can switch back to it. They do not save the reference prompt or results.
+8. Each card can be copied, saved, regenerated, deleted or used as the next reference. **Copy all** and **Download TXT** give one prompt per line, ready for a prompt-list node.
 
-The app records the exact source automatically before refining it, so Undo and What changed work for both Builder output and pasted text. The text diff uses bounded work and falls back to highlighting a larger changed region for very large prompts.
+A requested or kept detail is named only where the chosen pose and viewpoint would show it, so a detail on the back of an object is left out of front views instead of being moved.
 
 <details>
-<summary><strong>Undo storage, autosave, and advanced instructions</strong></summary>
-
-Undo still uses the existing versions in **`data/workspace.json`** internally. Writes are atomic and revision-checked so a stale browser tab cannot overwrite newer workspace edits. The existing storage limit is 1,000 versions and 16 MiB for the workspace file. Refine has no history browser or clear-history control. If saving a generated result fails, its recovered text is shown for copying in the current session.
+<summary><strong>Autosave and advanced instructions</strong></summary>
 
 The coding assistant must not inspect private **`data/`** contents. This is not a runtime restriction: the app still reads and writes its stores and sends the content selected for generation, including saved Director instructions, to your configured local LLM. Evaluation corpora live under **`tests/`** and generated evaluation artifacts under **`quality-artifacts/`**, separate from app storage.
 
 #### Saved creative settings and advanced instructions
 
-Refine, MiniMax H3, and Dataset settings autosave separately to **`data/workflow_settings.json`**. Refine retains requested changes, locks and editable prompt/target drafts; MiniMax retains its inputs and current result, and Dataset its settings (Dataset runs are saved separately, see below). Wait for the respective **Saved** indicator before closing or reloading. Failed writes keep the local draft and expose retry/reload actions; revision checks prevent a stale browser tab from replacing newer settings.
+Variations and MiniMax H3 settings autosave separately to **`data/workflow_settings.json`**. Variations retains the reference, instructions, settings and written cards; MiniMax retains its inputs and current result. Wait for the respective **Saved** indicator before closing or reloading. Failed writes keep the local draft and expose retry/reload actions; revision checks prevent a stale browser tab from replacing newer settings.
 
-Expand **Refine advanced settings** to edit its built-in behavior. **Save instructions** activates edits for subsequent generations; **Discard instruction edits** restores the saved editor text; **Use built-in instructions** resets the workflow to its shipped default. Unsaved instruction-editor changes require an explicit save before reload, unlike the ordinary autosaved controls.
+Expand Variations' **Advanced settings** to edit its built-in behavior. **Save instructions** activates edits for subsequent generations; **Discard instruction edits** restores the saved editor text; **Use built-in instructions** resets the workflow to its shipped default. Unsaved instruction-editor changes require an explicit save before reload, unlike the ordinary autosaved controls.
 
 Custom workflow instructions replace the corresponding built-in behavior. Target formatting and detail locks are still applied separately, including JSON validation for Ideogram4. Instruction changes are blocked during generation, and each job uses a snapshot of the saved instructions. Builder's instruction-preset library stays independent of these workflow-specific editors.
 
 </details>
-
-### Dataset prompt batches
-
-Write one request and get 1–25 varied prompts for a LoRA training set. The app reads your request, writes one scene per image (who is where, doing what, in which place, seen from which camera), then turns each scene into a final prompt for your target model. There is no review step: **Generate** reads the request and goes straight on.
-
-1. **Request.** Describe what every image shows. Choose **NSFW**, the **Dataset type** (what the set trains; it sets which parts stay the same by default) and the **Amount** (1–25).
-2. **Triggers (optional).** Add up to 20 LoRA tokens with **Add**. For each, choose its type (**Character**, **Style**, **Outfit**, **Object / concept** or **Other**) and how it is used:
-   - **Exact text**: your exact spelling goes in every prompt, and nothing it covers is described (a character's looks, an outfit, the style).
-   - **Meaning only**: the model writes what it means in its own words, without copying three or more words in a row, and keeps every number in it.
-   - **Exact text + meaning**: both.
-
-   Tick **Start** to put a trigger first (pinned triggers keep the list order); the others go where their type belongs (the Anima tag line, the person's first mention in prose, an Ideogram element's description). Each character and outfit trigger is linked to the person in your request it belongs to, adding that person when needed.
-3. **Consistency (optional).** For each part of the image (subject, clothing, action / pose, expression, place, objects, camera, light, mood / effects) choose **Locked** (identical in every image), **Themed** (every image follows your words for it, the rest varies) or **Free** (new in every image). **Auto** follows the Dataset type, and your request can still lock or free a part it mentions. **Advanced options** hold extra consistency rules (one per line) and the seed.
-4. **Output.** Choose the Director preset, target model, prompt length, aspect ratio (or an exact size that ComfyUI renders at), creativity and style (with **Capture** for Realistic). The Director and target model shape the final prompts. Directors that need reference images, edit an image or write video are not offered here.
-5. **Scene source.** **Invent scenes**, or **Use my scene ideas** with one idea per line (lines cycle to fill the batch). Your own scene ideas are used as written, without vocabulary.
-6. **Vocabulary (optional, Invent scenes only).** Built-in places, looks and cameras are always used, so every image gets its own. To steer further, pick packs in the **Vocabulary Library** (search, filter by category, preview, then **Apply**), or type `[` in the **Request** and pick a suggested pack (or write `[Pack name]`). Each image is dealt its own entry from every pack you choose. With an **Actions & Poses** pack, every scene is built on one of its entries, and no entry is used by more than two images (more only when the pack has fewer entries than images). Without one, a request with two or more people gets its own arrangements: one short model call plans six different moments of your request's act, each with the bodies placed for it (what holds each person's weight, the shape of their body, where they are in the frame, which way they face, what their hands do; people swap sides from image to image), and each image is built on one of them, so you do not need a pose pack. Your own **Subjects**, **Spaces** or **Camera & Composition** packs take the place of the built-in looks, places or cameras. The selection is saved with your Dataset settings.
-7. **Generate.** Click **Generate** or **Generate scenes only**. The **Scenes** page shows each scene as soon as it is written, and **Dataset** each final prompt. Copy them or download TXT or JSON; **Export generation log** saves the current state to a file. With **Send to ComfyUI after generating** on, the finished prompts render in your ComfyUI workflow and show in **Gallery**.
-
-A character with an exact-text character trigger, or one the image model already knows by name, keeps the looks its name or trigger carries: only its expression, clothing, pose and action are written.
-
-Two people render most reliably. With three or more people touching in one act, current image models often drop, merge or clone a body however the prompt is written, so expect fewer usable images from those sets; people standing side by side, or one person in focus with the others partly in frame, hold up better.
-
-Runs are private by design: nothing is saved to disk, so copy or download what you want to keep. Editing scenes, regenerating single images and continuing a scenes-only run are not available. **Seed** and **Seed control** work like ComfyUI: Fixed repeats a batch as closely as the engine allows, and Increment and Randomize give different scenes. The seed decides which vocabulary, places, looks and cameras each image gets, and each image's final prompt samples with its own seed worked out from it.
-
-#### Adult content (Dataset only)
-
-Adult (NSFW) requests are supported in the Dataset tab only, and everyone must be an adult: a request that makes someone a child or teen is refused before generation, and an adult batch can never involve an animal. The repository ships only general vocabulary; keep adult packs in your own `data/vocabulary/` by importing them.
-
-Freaky stuff are ignored. Generating freaky stuff is at your own risk. I'm not responsible of any prompt you generate.
-
-#### Vocabulary packs
-
-Each category is a folder under `vocabulary/` (Subjects, Actions & Poses, Spaces, Objects & Props (folder `Objects`), Expressions, Clothing, Mood & Tone, Lighting, Camera & Composition, Effects & Atmosphere), and each JSON file in it is one pack, for example
-`{"name": "Rooftops", "category": "Spaces", "entries": ["rooftop bar", "water tower"]}`. A pack may also carry an optional `"description"` (up to 300 characters): a short note on what the pack is for and how its entries are written, for example "creative props for painterly scenes; entries name the colour". The scene writer reads it with that pack's entries; it never overrides your request or settings. Click **Import packs** on the **Vocabulary** tab and choose one or more pack files: each is checked and saved in `data/vocabulary/<its category's folder>/`, and importing the same file again replaces it. A pack that cannot be read is listed there with the reason, and every other pack keeps working. The categories are defined in `vocabulary/core/` (`scene_category_registry.json`, `category_definitions.json`, `prompt_instructions.json`); a new category is one entry in each plus its folder.
-
-See the [Dataset architecture](docs/dataset-architecture.md) for how a run is understood, composed and written.
 
 ## Project and data layout
 
@@ -379,13 +339,12 @@ goated-prompter/
 ├── goated_prompter/
 │   ├── features/               # Backend code per app tab, mirroring frontend/src/features/
 │   │   ├── builder/            # Prompt assembly, reference evidence, generation, /api/generate
-│   │   ├── refine/             # Refine service, prompt text and version-history routes
+│   │   ├── refine/             # Variations: contract, prompt text, writer, packs and routes
 │   │   ├── minimax/            # MiniMax H3 contract, prompt text, knowledge files and routes
-│   │   ├── dataset/            # Dataset routes and runner; v2/ holds Understanding, scenes, prompts and runs
 │   │   ├── saved_prompts/      # Saved prompt collection store and routes
 │   │   ├── presets/            # Instruction preset library routes
 │   │   └── settings/           # Settings validation, model discovery and unload routes
-│   ├── options/                # Option catalogs: targets, modes, lengths, references, MiniMax, Dataset, locks
+│   ├── options/                # Option catalogs: targets, modes, lengths, references, MiniMax, aspect ratios, locks
 │   ├── api/                    # Request plumbing shared by routes, and workflow-settings routes
 │   ├── prompting/              # Prompt content shared by several tabs (base, output, targets, modes, directors)
 │   ├── planning/               # Shared constraints and optional single-pass scene/video staging
@@ -393,7 +352,7 @@ goated-prompter/
 │   ├── contracts.py            # Engine request, prompt instruction and generation result
 │   ├── workflow_runners.py     # Dispatches each job to its tab's runner
 │   ├── workflow_settings.py    # Per-workflow drafts and instruction overrides
-│   ├── workspace_store.py      # Atomic versions and branching undo/redo
+│   ├── workspace_store.py      # Shared draft validation helpers and the revision conflict
 │   ├── presets.py              # Instruction-preset storage and library management
 │   └── reference_map.py        # Attribute-to-image source mapping
 ├── frontend/
@@ -404,9 +363,7 @@ goated-prompter/
 ├── data/                       # Created as you save; not committed
 │   ├── settings.json           # Settings and autosaved builder draft
 │   ├── prompts.json            # Saved prompt collection
-│   ├── workspace.json          # Versions and undo/redo history
 │   ├── workflow_settings.json  # Workflow drafts and custom instructions
-│   ├── vocabulary/             # Your imported vocabulary packs, one folder per category
 │   └── directors/              # Custom instruction presets
 │       └── .overrides/         # Edits to built-in instruction presets
 └── tests/                      # Python, frontend, and browser workflow tests
@@ -469,9 +426,9 @@ collisions in seconds without a model. Your requests live in `quality.json` and 
 
 ### Checkpoint privacy and recovery
 
-Dataset runs are not saved to disk. Runtime checkpoints, live request/response logs and interrupted partial-text diagnostics remain RAM-only. Active jobs are never deleted by cleanup. Shutdown uses bounded cancellation, marks unfinished work interrupted and releases RAM diagnostics. Files left by retired Dataset features (`dataset_checkpoints.json`, `idea_fingerprints.json`, the `dataset_v2_runs/` folder and the old private vocabulary file) are no longer read and can be deleted.
+Runtime checkpoints, live request/response logs and interrupted partial-text diagnostics remain RAM-only. Active jobs are never deleted by cleanup. Shutdown uses bounded cancellation, marks unfinished work interrupted and releases RAM diagnostics. Files left by retired Dataset features (`dataset_checkpoints.json`, `idea_fingerprints.json`, the `dataset_v2_runs/` folder and the old private vocabulary file) are no longer read and can be deleted.
 
-This cleanup does **not** remove your existing autosaved drafts (`settings.json` / `workflow_settings.json`), named saved prompts, version history, downloaded exports or clipboard content. Those still contain private content locally. Keep `GOATED_PROMPTER_DEBUG_PROMPTS` disabled to avoid content in console logs. Remote inference providers have their own retention policies; releasing Python references is not guaranteed secure memory erasure.
+This cleanup does **not** remove your existing autosaved drafts (`settings.json` / `workflow_settings.json`), named saved prompts, saved packs, downloaded exports or clipboard content. Those still contain private content locally. Keep `GOATED_PROMPTER_DEBUG_PROMPTS` disabled to avoid content in console logs. Remote inference providers have their own retention policies; releasing Python references is not guaranteed secure memory erasure.
 
 Model streams require an explicit completion reason (`stop`); EOF or `[DONE]` without a reason is not assumed successful. Diagnostics distinguish interrupted, token-limit, cancelled, provider-error and malformed-stream outcomes and retain partial text without presenting it as a finished prompt. Local HTTP requests can be interrupted during headers and streaming, and their configured timeout is also a total deadline. DNS/connect operations remain subject to operating-system/network timeouts. Structured-output budgets are checked against the configured context estimate before sending; uncapped Builder/video contracts remain unchanged.
 

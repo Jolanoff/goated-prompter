@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { readImageFile } from "../../shared/images.js";
 
 /** Builder reference image slots read in the browser before generation. */
 export function useReferenceImages({ busy, setError }) {
@@ -7,26 +8,10 @@ export function useReferenceImages({ busy, setError }) {
 
   async function upload(file, slot) {
     if (!file || busy) return;
-    if (
-      !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-      file.size > 20 * 1024 * 1024
-    ) {
-      setError("Choose a PNG, JPG, or WEBP image no larger than 20 MiB.");
-      return;
-    }
     setUploading((count) => count + 1);
     try {
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error("Could not read this image."));
-        reader.readAsDataURL(file);
-      });
-      setImages((previous) =>
-        previous.map((image, index) =>
-          index === slot ? { data, name: file.name } : image,
-        ),
-      );
+      const image = await readImageFile(file);
+      setImages((previous) => previous.map((item, index) => index === slot ? image : item));
     } catch (err) {
       setError(err.message);
     } finally {

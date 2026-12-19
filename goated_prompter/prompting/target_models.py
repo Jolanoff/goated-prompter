@@ -56,18 +56,6 @@ def get_target_capabilities(name):
     return TARGET_CAPABILITIES.get(canonical_target(name), TARGET_CAPABILITIES["Generic"])
 
 
-# Scene requirements a target model adds to Dataset composition, as a Director-style vocabulary block
-# (features/vocabulary/preferences.py); its "require" entries (actions, items, places or visual directions such as a
-# camera angle) are mandatory in every image, in the same joint search as the user's. Data only; the target's own
-# adapter still decides the final prompt's format. No built-in target needs one yet.
-TARGET_VOCABULARY = {}
-
-
-def target_vocabulary(name):
-    """The target's vocabulary block for Dataset composition ({} when it adds none)."""
-    return dict(TARGET_VOCABULARY.get(canonical_target(name), {}))
-
-
 def resolve_target_length(name, length):
     return get_target_capabilities(name).resolve_length(length)
 
@@ -108,7 +96,7 @@ _STYLE_GUIDANCE = {
 MODEL_ADAPTERS = {
     "Generic": """Generic target: write clean, coherent natural-language visual description without model-specific syntax or tag chains.""",
     "Anima": """Anima target: use a hybrid of Danbooru/Gelbooru-style tags and concise natural-language scene prose. Start with one comma-separated sequence of relevant lowercase tags in this order: quality and score tags; one safety tag matching the content (safe, sensitive, nsfw or explicit); the correct subject-count tags, and use solo only when exactly one character appears, never with several; each named character's tag followed by its series tag; an artist tag only when the request supplies one, written with @ in front; then appearance, clothing, pose, action, object, environment{style_guidance} tags. The tags include what the subjects are doing to each other, and only tags that fit the subjects present. Write ordinary tags with spaces instead of underscores. After a blank line, follow the tags with at least two sentences of fluent prose describing the composition, actions, expressions, spatial relationships and interactions, giving each character its own sentence with its place in the frame. With two or more characters, write those sentences in reading order (left to right, then front to back), name each character by their place in the frame (the person on the left, the person on the right) and keep that same place word every time they are mentioned, give every character the same kinds of detail (hair, eyes, build, outfit) so nothing one is given leaks to another, and write how they interact after all of them are described. Preserve each character's supplied identity and attributes, keeping them correctly assigned in multi-character scenes. A named character is identified by its name and series tags: do not add tags or prose describing its face, hair, eyes or body unless the request changes them. Avoid redundant tags, excessive tag counts, negative prompt terms, long in-image text and repeating the tag inventory in prose. Preserve supplied tag wording, order, weights, repetitions and locked trigger prefixes when required, including escaped parentheses. Keep the result visually specific, coherent and focused on the requested image.""",
-    "Krea 2": """Krea 2 target: its large language-model text encoder rewards concrete natural-language description, so describe what is visible rather than summarizing. For each subject cover what applies: apparent age, look, hair styling, makeup and exact expression (a character named without a description keeps the look the model already knows); clothing dressed from top to bottom in one clause, the lower garment, legwear and footwear named together with the top and every garment's colour named, with fabric, fit and how it falls or moves, or which parts are bare (a garment left unnamed is not drawn); each person's pose as one coherent body, described once from head to feet; background elements with their positions; light with its source, direction and what it falls on (face, shoulders, fabric) and where shadows land; composition shown through what is visible rather than a shot size: one whole-body camera angle that sees every person (side profile, three-quarter, from behind at an angle, from above), where each subject sits in the frame, how much of each subject is in view (from the head down to what holds their weight), what lies in the foreground and background, and what the eye goes to first. With two or more people, say plainly that their full bodies are visible or how far down each shows, and that each person's face is visible when it is: without it a body or a face drops out of the frame. Keep tables, desks, counters and benches out of the space between a person and the camera: a person behind one is drawn fused with it. {style_guidance}Keep any supplied trigger or LoRA token first. Put words to render in the image in double quotes. Avoid keyword piles and empty quality slogans.""",
+    "Krea 2": """Krea 2 target: its large language-model text encoder rewards concrete natural-language description, so describe what is visible rather than summarizing, as someone looking at the finished image describes what they see, never as a request for an image. It reads the prompt literally and weights its start most: when a later detail conflicts with an earlier one, the earlier wins, so put the main subject and action first and never contradict an earlier fact later. The more words something gets, the more it dominates: spend the most words on the main subjects and keep minor elements short. Anchor the scene with a few placed landmarks (the floor, the ceiling, an object at the far left or the far right of the scene); Krea 2 positions them well. For each subject cover what applies: apparent age, look, hair styling, makeup and exact expression (a character named without a description keeps the look the model already knows); clothing dressed from top to bottom in one clause, the lower garment, legwear and footwear named together with the top and every garment's colour named, with fabric, fit and how it falls or moves, or which parts are bare (a garment left unnamed is not drawn); each person's pose as one coherent body, described once from head to feet; background elements with their positions; light with its source, direction and what it falls on (face, shoulders, fabric) and where shadows land; composition shown through what is visible rather than a shot size: one whole-body camera angle that sees every person (side profile, three-quarter, from behind at an angle, from above), where each subject sits in the scene, how much of each subject is in view (from the head down to what holds their weight), what lies in the foreground and background, and what the eye goes to first. With two or more people, say plainly that their full bodies are visible or how far down each shows, and that each person's face is visible when it is: without it a body or a face goes missing. Keep tables, desks, counters and benches out of the space between a person and the camera: a person behind one is drawn fused with it. {style_guidance}Keep any supplied trigger or LoRA token first. Put words to render in the image in double quotes. Avoid keyword piles and empty quality slogans.""",
     "FLUX.2 Klein": """FLUX.2 Klein target: the model weighs what comes first most, so lead with the main subject and action. Lighting is the most influential detail: name its source, direction and quality. The model has no negative prompt: describe what should be visible, never what to avoid. Put words to render in double quotes with their placement and style. For editing distinguish requested changes from protected content.""",
     "Z-Image": """Z-Image target: write concrete, objective description, like camera direction. Spell out specific attributes and the exact place; vague wording collapses to the same image every time. {style_guidance}Keep to a few key visual ideas instead of piling up details. There is no reliable negative prompt. No metaphors, emotional adjectives or quality slogans. Put text to render in double quotes with its font, layout and material. Keep generator settings out of the prompt.""",
     "Qwen Image (original)": """Qwen Image (original) target: the original Qwen/Qwen-Image checkpoint, not Qwen Image 2.1. Cover subject attributes, relationships, spatial layout with explicit positions and counts, shot composition, pose/action, anatomical plausibility and lighting. {style_guidance}Put requested visible text in double quotes with its placement, unaltered and untranslated.""",
@@ -166,6 +154,8 @@ _PEOPLE_RULE = ("When the image has two or more people, place each one in the fr
                 "use the pronoun. The anchor says its detail: never say that detail about them again. For every body part that is shown or touches someone, say whose it is, its state and "
                 "how many there are, and say where the bodies touch and where they stay apart.")
 _PEOPLE_RULES = {
+    # Krea 2 prompts describe the scene as seen and never mention the frame.
+    "Krea 2": _PEOPLE_RULE.replace("place each one in the frame", "place each one in the scene"),
     "Ideogram4": _PEOPLE_RULE.replace("place each one in the frame (left, right, centre, front or back) and describe "
                                       "them one after another", "give each person their own element with a bbox"),
     "Anima": "",
@@ -173,22 +163,20 @@ _PEOPLE_RULES = {
 }
 
 
-def get_model_adapter(name, *, templates=False, describe_style=True):
-    """Return the target's writing rules; omit medium-description demands when a trigger carries the style."""
+def get_model_adapter(name):
+    """Return the target's writing rules."""
     target = canonical_target(name)
     adapter = MODEL_ADAPTERS.get(target, MODEL_ADAPTERS["Generic"])
-    adapter = adapter.format(style_guidance=_STYLE_GUIDANCE.get(target, "") if describe_style else "",
-                             composition_number=3 if describe_style else 2)
+    adapter = adapter.format(style_guidance=_STYLE_GUIDANCE.get(target, ""), composition_number=3)
     if people := _PEOPLE_RULES.get(target, _PEOPLE_RULE):
         adapter = f"{adapter} {people}"
     layout = ADAPTER_LAYOUTS.get(target)
-    if templates or not layout:
+    if not layout:
         return adapter
-    layout = layout.format(style_guidance=_STYLE_LAYOUT_GUIDANCE.get(target, "") if describe_style else "")
+    layout = layout.format(style_guidance=_STYLE_LAYOUT_GUIDANCE.get(target, ""))
     return f"{adapter} {layout}"
 
 
-# Edit instructions are not covered by the prompt library (it holds generation prompts), so
 # Qwen Image 2.1 editing keeps one worked example.
 QWEN21_EDIT_EXAMPLE = (
     "make the sky a sunset",
@@ -198,29 +186,8 @@ QWEN21_EDIT_EXAMPLE = (
 )
 
 
-def library_reference_section(references, *, continuation=False):
-    """Present user library prompts as templates for how a good prompt is built, not for its look."""
-    if not references:
-        return ""
-    numbered = "\n\n".join(f"Template {index}:\n{prompt}" for index, prompt in enumerate(references, 1))
-    return ("TEMPLATES FROM THE USER'S PROMPT LIBRARY\n"
-            "The user saved these prompts as examples of how a good prompt for this model is written. Use them as "
-            "templates for the craft: the structure, the order of information, how concretely each subject, pose, "
-            "outfit, camera and light is described, and how dense the detail is. Do not take the look of the image "
-            "from them: the medium, visual style, aesthetic, palette, mood, subjects, names, setting and sentences "
-            "come from this request, the selected Style and the Director. Where the templates differ in structure, "
-            "follow Template 1. The selected length still sets roughly how long, and the target's required format "
-            "still applies."
-            "\n\n" + numbered
-            + ("\n\nYour output is only the continuation after the app-inserted character tags; do not repeat character tags."
-               if continuation else ""))
-
-
 def get_target_example(name, *, qwen_task="t2i"):
-    """Return the worked example for Qwen Image 2.1 editing, or an empty string.
-
-    Generation prompts learn their form from the user's library templates instead.
-    """
+    """Return the worked example for Qwen Image 2.1 editing, or an empty string."""
     if canonical_target(name) != "Qwen Image 2.1" or qwen_task != "edit":
         return ""
     request, output = QWEN21_EDIT_EXAMPLE

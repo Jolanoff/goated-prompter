@@ -7,7 +7,7 @@ Run commands from the repository root with the project's Python environment
 
 | Location | Responsibility |
 | --- | --- |
-| `unit/` | Builder, Dataset, MiniMax, refinement, planning, backend and shared contracts with controlled dependencies. |
+| `unit/` | Builder, MiniMax, refinement, planning, backend and shared contracts with controlled dependencies. |
 | `integration/` | HTTP, jobs, persistence, loopback transport and evaluation-to-production wiring using synthetic storage and responses. |
 | `eval/` | Maintained corpus, synthetic replay examples, annotation rubric, metrics, workflow execution and JSON/Markdown reports. |
 | `evaluation/` | Specialized Direct/Auto supporting-planning probe; shares capture and run metadata with `eval/runner.py`. |
@@ -26,9 +26,8 @@ do not replace them with a configurable universal backend.
 python tests/run_synthetic_suite.py --task-key <task-key>
 python tests/run_synthetic_suite.py --task-key <task-key> --suite unit
 python tests/run_synthetic_suite.py --task-key <task-key> --suite integration
-python tests/run_synthetic_suite.py --task-key <task-key> --workflow dataset
 python tests/run_synthetic_suite.py --task-key <task-key> --suite unit --workflow minimax
-python tests/run_synthetic_suite.py --task-key <task-key> tests.unit.dataset.test_dataset_vocabulary
+python tests/run_synthetic_suite.py --task-key <task-key> tests.unit.builder.test_style
 ```
 
 Use the task's issue key or one stable task slug. Without `--task-key`, the
@@ -93,8 +92,7 @@ case used by several workflows has one definition. `--random N --seed S` instead
 composes N cases from `gpu/fixtures/<workflow>.json`; results record the seed,
 fixture digest and generated inputs. Each workflow module in `gpu/workflows/`
 calls the production service (`GoatedPrompterService`, `MiniMaxService`);
-`tests.eval.runner` uses the same modules. Dataset has no workflow here and no
-real-model harness yet; its CPU tests use scripted models.
+`tests.eval.runner` uses the same modules.
 
 Live execution requires explicit owner approval and an owner-managed existing
 OpenAI-compatible endpoint. Confirm it is the intended GPU-backed engine; the
