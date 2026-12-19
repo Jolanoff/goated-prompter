@@ -30,7 +30,7 @@ export function SourceImage({ image, panels, onImage, onPanels, onRemove, enable
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => { event.preventDefault(); if (enabled && !disabled) pick(event.dataTransfer.files?.[0]); }}>
         {input}<ImagePlus size={22} aria-hidden="true" />
-        <span>{enabled ? "Drop an image or click to choose" : "The active prompt engine reads text only"}</span>
+        <span>{enabled ? "Drop, paste (Ctrl+V) or click to choose" : "The active prompt engine reads text only"}</span>
         <small>{enabled ? "Kept on this page only, not saved." : "Choose an engine with a vision projector in Settings."}</small>
       </label>}
     <label className={`${ui.field} text-xs`}><span className="font-normal text-muted">Panels</span>

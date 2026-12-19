@@ -3,6 +3,7 @@ import { Layers } from "lucide-react";
 import { ui } from "../../ui.js";
 import { activeJobStatuses } from "../../useJobPolling.js";
 import { readImageFile } from "../../shared/images.js";
+import { usePastedImage } from "../../shared/usePastedImage.js";
 import WorkflowSettingsStatus from "../../shared/workflow/WorkflowSettingsStatus.jsx";
 import { captureApplies, styleChoices, styleFamily, subStyleChoices, unsupportedStyles } from "../../shared/workflow/options.js";
 import AdvancedInstructions from "./AdvancedInstructions.jsx";
@@ -38,7 +39,7 @@ const keepNotes = {
 /** Variations: an image, a reference prompt or both in, many prompts out. */
 export default function VariationsTab({ preferences, job, disabled, canGenerate, targets, lengths, inputs, onGenerate,
   onCopy, onSavePrompt, canSavePrompt, builderPrompt, savedPrompts, imagesEnabled, noEngine, engineLabel, active,
-  onCancel }) {
+  onCancel, view }) {
   const draft = preferences.draft;
   const update = preferences.update;
   const library = usePacks();
@@ -103,6 +104,9 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
       setNotice("");
     } catch (err) { setNotice(err.message); }
   }
+
+  // A pasted screenshot becomes the source image while this page is open.
+  usePastedImage(view === "refine" && imagesEnabled && !disabled, chooseImage);
 
   function removeImage() {
     setImage(null);
@@ -237,6 +241,15 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
               onToggle={(detail, source) => update(toggleKeep(draft, detail, source))} />
             <p className="text-xs leading-relaxed text-muted">{keepNotes[draft.usage]} Hover an icon for its name.</p>
           </>}
+          <label className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-4 text-[13px] font-semibold">
+            {byPanel ? "Prompts per panel" : "Number of prompts"}
+            <input className={`${ui.input} w-24`} type="number" min={1} max={maxVariations} value={draft.count}
+              disabled={disabled} onChange={(event) => {
+                const count = Math.round(Number(event.target.value));
+                if (count >= 1 && count <= maxVariations) update({ count });
+              }} />
+            {byPanel && <span className="text-xs font-normal text-muted">Each panel of the image is written this many times.</span>}
+          </label>
         </section>
 
         <PackPicker library={library} selected={draft.packs} onSelected={(packs) => update({ packs })}
@@ -298,19 +311,10 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
           </div>
         </details>
 
-        <section className={`${ui.panel} flex flex-wrap items-center gap-x-5 gap-y-3`} aria-label="Batch">
-          {byPanel ? <span className="text-[13px] text-muted">One prompt per panel</span>
-            : <label className="flex items-center gap-2 text-[13px] text-muted">Variations
-              <input className={`${ui.input} w-24`} type="number" min={1} max={maxVariations} value={draft.count} disabled={disabled}
-                onChange={(event) => {
-                  const count = Math.round(Number(event.target.value));
-                  if (count >= 1 && count <= maxVariations) update({ count });
-                }} />
-            </label>}
-          <button className={`${ui.primaryButton} ml-auto`} disabled={!ready} onClick={generate}>
-            <Layers size={16} />{byPanel ? "Write prompts" : `Generate ${draft.count} variation${draft.count === 1 ? "" : "s"}`}
-          </button>
-        </section>
+        <button className={`${ui.primaryButton} w-full`} disabled={!ready} onClick={generate}>
+          <Layers size={16} />{byPanel ? `Write ${draft.count} prompt${draft.count === 1 ? "" : "s"} per panel`
+            : `Generate ${draft.count} variation${draft.count === 1 ? "" : "s"}`}
+        </button>
       </div>
 
       <div className={ui.column}>

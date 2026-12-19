@@ -342,16 +342,29 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
             "reference": REFERENCE, "instructions": "", "count": 2})
         self.assertEqual(response.status, 400)
 
-    async def test_an_image_page_is_written_as_one_prompt_per_panel_with_the_image_attached(self):
+    async def page(self, count):
         buffer = BytesIO()
         Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
         image = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
-        job = await self.terminal(await self.start(reference="", instructions="", usage=CHANGE_REQUESTED, count=1,
-                                                   image=image, image_locks=["identity", "outfit"], locks=[],
-                                                   panels="Each panel, right to left"))
+        return await self.terminal(await self.start(reference="", instructions="", usage=CHANGE_REQUESTED, count=count,
+                                                    image=image, image_locks=["identity", "outfit"], locks=[],
+                                                    panels="Each panel, right to left"))
+
+    async def test_each_panel_gets_the_asked_number_of_prompts_and_sees_only_its_own(self):
+        job = await self.page(2)
         self.assertEqual(job["status"], "succeeded", job)
         self.assertEqual([item["idea"] for item in job["result"]["items"]],
-                         ["A reader opens a door.", "A reader looks out of a window."])
+                         ["Panel 1: A reader opens a door."] * 2 + ["Panel 2: A reader looks out of a window."] * 2)
+        writes = self.backend.writes()
+        self.assertNotIn("ALREADY WRITTEN", writes[0].user_message)
+        self.assertIn(f"Prompt 1:\n{variation(0)}", writes[1].user_message)
+        self.assertNotIn("ALREADY WRITTEN", writes[2].user_message)
+
+    async def test_an_image_page_is_written_as_one_prompt_per_panel_with_the_image_attached(self):
+        job = await self.page(1)
+        self.assertEqual(job["status"], "succeeded", job)
+        self.assertEqual([item["idea"] for item in job["result"]["items"]],
+                         ["Panel 1: A reader opens a door.", "Panel 2: A reader looks out of a window."])
         panels = [call for call in self.backend.calls if call.diagnostic_stage == "variations:panels"]
         self.assertEqual(len(panels), 1)
         self.assertIn("right to left", panels[0].system_message)
@@ -359,7 +372,7 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(writes), 2)
         self.assertTrue(all(call.image is not None and call.image_label == "Reference image"
                             for call in panels + writes))
-        self.assertIn("recreates only panel 2 of the reference image", writes[1].user_message)
+        self.assertIn("recreates only one panel of the reference image. Panel 2:", writes[1].user_message)
         self.assertNotIn("REFERENCE PROMPT", writes[0].user_message)
         self.assertIn("Recreate the reference image", writes[0].system_message)
 

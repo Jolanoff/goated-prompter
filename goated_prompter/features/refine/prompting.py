@@ -196,7 +196,7 @@ def variation_item_text(number, total, *, idea=None, entries=(), earlier=(), not
                      "their sentences.\n<earlier>\n"
                      + "\n\n".join(f"Prompt {other}:\n{text}" for other, text in earlier) + "\n</earlier>")
     if idea and panel:
-        lines.append(f"This prompt recreates only panel {number} of the reference image: {idea}\n"
+        lines.append(f"This prompt recreates only one panel of the reference image. {idea}\n"
                      "Describe only what this panel shows.")
     elif idea:
         lines.append("Idea for this prompt: " + idea)

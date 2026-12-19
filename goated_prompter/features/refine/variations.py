@@ -24,7 +24,9 @@ from .prompting import (
 )
 from .contract import MAX_ERROR_CHARS
 from .service import generate_validated_prompt, source_mode
-from .variety import distribute, earlier_prompts, find_duplicate, parse_ideas, used_summary, variation_seed
+from .variety import (
+    MAX_IDEA_CHARS, distribute, earlier_prompts, find_duplicate, parse_ideas, used_summary, variation_seed,
+)
 
 # A batch stops after this many variations fail in a row: the engine is not answering usefully.
 MAX_FAILURES_IN_A_ROW = 2
@@ -35,8 +37,18 @@ IMAGE_LABEL = "Reference image"
 
 
 def is_panel_batch(workflow):
-    """One prompt per panel of the reference image."""
+    """Prompts per panel of the reference image."""
     return workflow.get("has_image", False) and workflow.get("panels", PANELS_WHOLE) != PANELS_WHOLE
+
+
+def panel_ideas(panels, per_panel):
+    """The idea of every prompt of a panel batch, in reading order: each panel ``per_panel`` times, named by its
+    number so a regenerated card still knows its panel."""
+    ideas = []
+    for number, panel in enumerate(panels, 1):
+        prefix = f"Panel {number}: "
+        ideas += [prefix + panel[:MAX_IDEA_CHARS - len(prefix)].rstrip()] * per_panel
+    return ideas
 
 
 def resolve_target(workflow):
@@ -68,7 +80,7 @@ class VariationService:
         result and the completion message."""
         target, convert = resolve_target(workflow)
         regenerate = workflow["regenerate"]
-        # One prompt per panel: the panels are read from the image first, so the batch size comes from the image.
+        # Prompts per panel: the panels are read from the image first, so the batch size comes from the image.
         by_panel = is_panel_batch(workflow) and regenerate is None
         seed = workflow.get("seed")
         rng = self.rng if seed is None else random.Random(seed)
@@ -103,9 +115,13 @@ class VariationService:
             result["backend"] = backend.name
             with backend.generation_session() as session:
                 if by_panel:
-                    panels = self._panels(session, request.image, workflow, family, progress)
-                    assignments = distribute(workflow["lists"], len(panels), rng)
-                    items.extend(make_items(range(1, len(panels) + 1), assignments, panels))
+                    ideas = panel_ideas(self._panels(session, request.image, workflow, family, progress),
+                                        workflow["count"])
+                    if len(ideas) > MAX_VARIATIONS:
+                        progress(f"Writing the first {MAX_VARIATIONS} prompts; fewer per panel fits more panels.")
+                        ideas = ideas[:MAX_VARIATIONS]
+                    assignments = distribute(workflow["lists"], len(ideas), rng)
+                    items.extend(make_items(range(1, len(ideas) + 1), assignments, ideas))
                     result["total"] = total = len(items)
                     share()
                 elif should_brainstorm(workflow, assignments):
@@ -208,8 +224,14 @@ class VariationService:
         def instruction(item, earlier, note=""):
             # Only the last user part differs between variations, so the engine can reuse the processed start.
             # A planned scene stands on its own. Showing other scenes here can pull their subjects into it.
-            # A panel is recreated on its own; other panels' prompts would only pull their content into it.
-            shown = [] if (structure_only and item["idea"]) or by_panel else earlier_prompts(earlier)
+            # A panel is recreated on its own: only earlier prompts of the same panel are shown, so its prompts differ
+            # from each other without pulling in other panels.
+            if by_panel:
+                ideas = {other["number"]: other["idea"] for other in items}
+                shown = earlier_prompts({number: prompt for number, prompt in earlier.items()
+                                         if ideas.get(number) == item["idea"]})
+            else:
+                shown = [] if structure_only and item["idea"] else earlier_prompts(earlier)
             item_text = variation_item_text(item["number"], total, idea=item["idea"], entries=item["entries"],
                                             earlier=shown, note=note, panel=by_panel)
             system, user = build_variation_messages(

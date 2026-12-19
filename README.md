@@ -46,7 +46,7 @@ Screenshots: save PNGs in docs/media/ with these names, then remove this comment
 
 | Workflow | What you can do |
 | --- | --- |
-| **Prompt Builder** | Turn text and up to **four reference images** into target-aware prompts. Mix a face from one image, a pose from another, and lighting from a third. |
+| **Prompt Builder** | Turn text and up to **four reference images** (dropped, chosen or pasted with Ctrl+V) into target-aware prompts. Mix a face from one image, a pose from another, and lighting from a third. |
 | **Variations** | Turn one good reference prompt into many: keep its structure, its concept or everything but the change you ask for, with packs, seeds and one-prompt-per-line export. |
 | **MiniMax H3** | Write video prompts for **4–15-second clips**, with symbolic references, automatic role analysis, H3 schemas, and Director presets. |
 | **Saved Prompts** | Add your own prompts directly, keep named outputs, and open saved text in Builder. |
@@ -291,13 +291,13 @@ The app writes prompts; the quality and faithfulness of the generated descriptio
 
 ### Variations
 
-Open **Variations** from the sidebar. Start from an image, a reference prompt, or both: drop an image into **Reference image**, paste or import a prompt, or click **Make variations** under Builder output. Say what should change (or nothing, to recreate an image as it is), pick how the sources are used and how many prompts to write.
+Open **Variations** from the sidebar. Start from an image, a reference prompt, or both: drop an image into **Reference image** or paste a screenshot with Ctrl+V, paste or import a prompt, or click **Make variations** under Builder output. Say what should change (or nothing, to recreate an image as it is), pick how the sources are used and how many prompts to write.
 
 1. **Recreate it** keeps every detail and changes only the look (Style, Capture, Colors) and what you ask. From an image it describes the whole picture; from a prompt it is a precise edit.
 2. **New shots** keeps who is there, what they do and the theme, and changes poses, viewpoint, place and light.
 3. **New scenes** borrows only the writing pattern of a reference prompt and writes new scenes from your request.
 4. **Keep from image** and **Keep from prompt** are small toggles for people, outfit, pose, setting, camera angle, lighting and colors (hover one for its name). A ticked detail stays as its source has it; an unticked one may change. Each detail comes from one source.
-5. **Panels** reads a comic or manga page as one prompt per panel, right to left or left to right, or the whole image as one picture. Speech balloons, sound effects and panel borders are left out, and drawing marks become what they show. **Colors: Natural** gives black-and-white pages believable colors.
+5. **Panels** reads a comic or manga page panel by panel, right to left or left to right, or the whole image as one picture. With panels, **Prompts per panel** sets how many prompts each panel gets; otherwise **Number of prompts** sets the batch size. Speech balloons, sound effects and panel borders are left out, and drawing marks become what they show. **Colors: Natural** gives black-and-white pages believable colors.
 6. **Packs** give every prompt one entry from each selected pack (Ordered, Shuffle or Random).
 7. **Seed** and **Seed control** in Advanced settings repeat or vary a batch: the same seed and settings deal the same pack entries and usually write the same prompts.
 8. **Profiles** save how a batch is written (mode, toggles, look, panels, packs, seed and instructions) under a name, so you can switch back to it. They do not save the image, the reference prompt or results.

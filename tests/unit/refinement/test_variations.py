@@ -11,7 +11,7 @@ from goated_prompter.features.refine.prompting import (
     build_brainstorm_messages, build_panel_messages, build_variation_messages, builtin_variation_instructions,
     variation_item_text,
 )
-from goated_prompter.features.refine.variations import resolve_target, should_brainstorm
+from goated_prompter.features.refine.variations import panel_ideas, resolve_target, should_brainstorm
 from goated_prompter.features.refine.variety import (
     distribute, earlier_prompts, find_duplicate, parse_ideas, used_summary, variation_seed,
 )
@@ -264,9 +264,14 @@ class MessageTests(unittest.TestCase):
         self.assertNotIn("drawing depicts", system)
 
     def test_a_panel_prompt_recreates_only_its_panel(self):
-        text = variation_item_text(2, 4, idea="A reader turns a page by the window.", panel=True)
-        self.assertIn("recreates only panel 2 of the reference image: A reader turns a page by the window.", text)
+        text = variation_item_text(2, 4, idea="Panel 2: A reader turns a page by the window.", panel=True)
+        self.assertIn("recreates only one panel of the reference image. Panel 2: A reader turns a page", text)
         self.assertNotIn("Idea for this prompt", text)
+
+    def test_each_panel_is_written_as_often_as_asked_and_keeps_its_number(self):
+        self.assertEqual(panel_ideas(["A door.", "A window."], 2),
+                         ["Panel 1: A door.", "Panel 1: A door.", "Panel 2: A window.", "Panel 2: A window."])
+        self.assertTrue(all(len(idea) <= 300 for idea in panel_ideas(["x" * 300] * 12, 1)))
 
     def test_panels_are_listed_in_the_chosen_reading_order(self):
         system, user = build_panel_messages("Each panel, right to left", builtin_variation_instructions())
