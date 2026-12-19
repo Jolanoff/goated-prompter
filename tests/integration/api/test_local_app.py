@@ -20,6 +20,7 @@ from PIL import Image
 import local_app as local
 from tests.helpers import enter_context
 from goated_prompter import json_store, uploaded_images
+from goated_prompter.backends.comfyui import public_comfyui_settings
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.presets import resolve_user_director_directory
 from goated_prompter.features.builder import routes as builder_routes
@@ -126,22 +127,17 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(models["backend"], expected)
 
     async def test_configured_aliases_do_not_require_profiles_at_workflow_admission(self):
-        from goated_prompter.features.dataset.v2.draft import default_dataset_draft
         from goated_prompter.features.minimax.contract import default_minimax_draft
 
         state = self.app[local.STATE]
-        state.workspace.add_version("A cup on a table.", "Generic", "Starting prompt")
-        data = {**default_dataset_draft(), "subject": "A craftsperson working.", "trigger": "craft_token", "amount": 1}
         minimax = {**default_minimax_draft(), "user_request": "A car driving down a street."}
         # A deliberately invalid local selection must be ignored by configured backends.
         settings = {"director_profile": 123}
         for name, _expected in CONFIGURED_BACKENDS:
             state.config_loader = lambda: backend_config(name)
-            revision = state.workspace.snapshot()["revision"]
             for path, payload in (
-                ("dataset/understand", {"input": data}),
                 ("minimax", {"input": minimax}),
-                ("refine", {"revision": revision, "changes": "Soften the light."}),
+                ("variations", {"reference": "A cup on a table.", "instructions": "Soften the light.", "count": 1}),
             ):
                 with self.subTest(name=name, workflow=path), patch.object(state, "start_job", return_value={"id": "admitted"}) as start:
                     response = await self.client.post(f"/api/workspace/{path}", json={**payload, "settings": settings})
@@ -352,7 +348,8 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
         state.config_loader = lambda: config
         response = await self.client.get("/api/settings")
         self.assertEqual(await response.json(), {"models_directory": str(Path(self.temp.name) / "LLM"),
-                                                 "keep_model_loaded": True, "selected_profile": "", "builder": {"director_preset": "general_director"}})
+                                                 "keep_model_loaded": True, "selected_profile": "", "builder": {"director_preset": "general_director"},
+                                                 "comfyui": public_comfyui_settings(None)})
         self.assertEqual(state.config(), config)
         self.assertIsNot(state.config()["local_llama_cpp"], config["local_llama_cpp"])
         self.assertFalse(self.settings_path.parent.exists())
@@ -370,6 +367,7 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
         expected = {"models_directory": str(root), "keep_model_loaded": True, "selected_profile": "nested/engine", "builder": {"director_preset": "general_director"}}
         response = await self.client.put("/api/settings", json=expected)
         self.assertEqual(response.status, 200, await response.text())
+        expected = {**expected, "comfyui": public_comfyui_settings(None)}
         self.assertEqual(await response.json(), expected)
         app = local.create_app(settings_path=self.settings_path, config_loader=lambda: {})
         self.assertEqual(app[local.STATE].settings(), expected)
@@ -716,18 +714,18 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_checkpoint_cleanup_is_scoped_memory_only_and_preserves_saved_content(self):
         state = self.app[local.STATE]
         completed = local.Job()
-        completed.kind = "dataset_v2_scenes"
-        completed.deliver({"prompts": ["private checkpoint"]})
+        completed.kind = "variations"
+        completed.deliver({"prompt": "private checkpoint"})
         completed.record_llm_activity({"type": "request", "messages": [{"content": "private request"}]})
         active = local.Job()
-        active.kind = "dataset_understanding"
+        active.kind = "variations"
         other = local.Job()
         other.kind = "minimax"
         other.deliver({"prompt": "other workflow"})
         for job in (completed, active, other):
             state.jobs[job.id] = job
         before = {path: path.read_bytes() for path in Path(self.temp.name).rglob("*.json")}
-        response = await self.client.delete("/api/jobs?kind=dataset")
+        response = await self.client.delete("/api/jobs?kind=refine")
         self.assertEqual(await response.json(), {"ok": True, "released": [completed.id]})
         self.assertIsNone(completed.result)
         self.assertIsNone(completed.llm_trace)
@@ -738,15 +736,15 @@ class LocalEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before, {path: path.read_bytes() for path in Path(self.temp.name).rglob("*.json")})
         self.assertEqual((await self.client.delete("/api/jobs?kind=unknown")).status, 400)
         self.assertEqual((await self.client.delete("/api/jobs")).status, 400)
-        self.assertEqual((await self.client.delete("/api/jobs?kind=dataset", headers={"Origin": "https://evil.example"})).status, 403)
-        active.deliver({"brief": {}})
+        self.assertEqual((await self.client.delete("/api/jobs?kind=refine", headers={"Origin": "https://evil.example"})).status, 403)
+        active.deliver({"prompt": "done"})
 
     async def test_retired_dataset_routes_do_not_start_jobs(self):
         state = self.app[local.STATE]
         with patch.object(state, "start_job") as start:
             # The legacy pipeline's generation, scene planning and per-scene routes, and older retired ones.
-            for path in ("/api/workspace/dataset", "/api/workspace/dataset/scenes", "/api/workspace/dataset/scene",
-                         "/api/workspace/dataset/quality", "/api/workspace/dataset/review"):
+            for path in ("/api/workspace/dataset", "/api/workspace/dataset/understand", "/api/workspace/dataset/scenes",
+                         "/api/workspace/dataset/scene", "/api/workspace/dataset/quality", "/api/workspace/dataset/review"):
                 with self.subTest(path=path):
                     response = await self.client.post(path, json={"input": {}})
                     self.assertIn(response.status, (404, 405))

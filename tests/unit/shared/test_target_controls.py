@@ -4,7 +4,6 @@ import unittest
 
 from goated_prompter.contracts import GoatedPrompterRequest
 from goated_prompter.features.builder.service import assemble_instruction
-from goated_prompter.features.dataset.v2.draft import default_dataset_draft, validate_dataset_draft
 from goated_prompter.presets import get_director_preset
 from goated_prompter.prompting.target_models import TARGET_CAPABILITIES, get_model_adapter, get_target_capabilities, resolve_target_length
 from goated_prompter.options.targets import TARGET_MODEL_NAMES
@@ -33,8 +32,7 @@ class TargetControlTests(unittest.TestCase):
             with self.subTest(legacy=legacy):
                 self.assertNotIn(legacy, TARGET_MODEL_NAMES)
                 self.assertEqual(GoatedPrompterRequest(idea="A book", target_model=legacy).target_model, current)
-                self.assertEqual(validate_dataset_draft({**default_dataset_draft(), "target": legacy})["target"], current)
-                self.assertEqual(validate_draft("refine", {"target": legacy})["target"], current)
+                self.assertEqual(validate_draft("variations", {"target": legacy})["target"], current)
                 self.assertEqual(get_model_adapter(legacy), get_model_adapter(current))
         self.assertIn("Qwen/Qwen-Image checkpoint", get_model_adapter("Qwen Image (original)"))
 
@@ -46,6 +44,19 @@ class TargetControlTests(unittest.TestCase):
         self.assertIn("one flowing paragraph", adapter)
         for owned_elsewhere in ("anime", "photographic", "aesthetic freedom"):
             self.assertNotIn(owned_elsewhere, adapter)
+
+    def test_krea_follows_the_rules_krea_renders_measured(self):
+        # Same-seed Krea 2 runs (krea2-prompting skill): a medium named only at the end was ignored; a companion's face
+        # dropped out of a busy frame until a clause said it was visible; a top named without the lower half drew
+        # nothing below the waist; a figure behind a bench fused with it.
+        adapter = " ".join(get_model_adapter("Krea 2").split())
+        self.assertIn("State the medium in words, in the prompt's opening words", adapter)
+        self.assertIn("in this order: the medium and style; each person with their pose", adapter)
+        self.assertIn("say plainly that their full bodies are visible or how far down each shows", adapter)
+        self.assertIn("each person's face is visible when it is", adapter)
+        self.assertIn("one whole-body camera angle that sees every person", adapter)
+        self.assertIn("clothing dressed from top to bottom in one clause", adapter)
+        self.assertIn("Keep tables, desks, counters and benches out of the space between a person and the camera", adapter)
 
     def test_flux_maximum_detail_stays_moderate(self):
         message = self.instruction("FLUX.2 Klein", prompt_length="Maximum Detail")

@@ -2,5 +2,5 @@
 
 MODE_NAMES = (
     "Enhance", "Archviz", "Photography", "Character", "Product", "Image Edit",
-    "Style Transfer", "Dataset Caption", "Video", "Custom", "Remix",
+    "Style Transfer", "Dataset Caption", "Video", "Custom",
 )

@@ -5,7 +5,7 @@ syntax, order, length), the Style owns the medium and rendering (and, for Realis
 the Director owns what is emphasized inside them.
 """
 
-from ..options.styles import MODE_STYLES, OFF_STYLE, STYLE_NAMES, SUB_STYLE_SEPARATOR, UNSUPPORTED_STYLES, style_family
+from ..options.styles import MODE_STYLES, STYLE_NAMES, SUB_STYLE_SEPARATOR, UNSUPPORTED_STYLES, style_family
 from ..options.targets import canonical_target
 
 STYLE_ADAPTERS = {
@@ -77,6 +77,10 @@ SUB_STYLE_ADAPTERS = {
         "Ink and wash": "Ink and wash: expressive pen lines with loose watercolor washes laid over them.",
         "Fashion illustration": "Fashion illustration: elongated elegant figures, quick confident marker and ink strokes, garments in focus, minimal background.",
         "Retro poster": "Mid-century poster illustration: bold simplified shapes, limited flat palette, printed grain and strong graphic composition.",
+        "Cut-paper mosaic": "Cut-paper mosaic: every shape built from torn and cut pieces of coloured paper fitted together, visible paper edges and fibres, small gaps between the pieces, a muted earthy palette with one bright accent and no gradients.",
+        "Spot colour ink": "Spot-colour ink: black brush ink on off-white paper with confident strokes and large solid blacks, and one single bright accent colour kept for what matters most in the image.",
+        "Woodblock print": "Woodblock print in the ukiyo-e tradition: flat colour inside carved outlines, wood grain visible in the colour fields, a limited palette of indigo, vermilion and ochre, and stylized water, cloud and wind.",
+        "Neon light art": "Neon light art: subjects drawn as glowing neon tubes and bent wire outlines against near-black, saturated colours casting a soft glow onto a dark wet surface, and no solid fills.",
     },
     "Concept art": {
         "Environment": "Environment concept: the place is the subject, with clear scale, depth, atmosphere and a readable path through the image.",
@@ -109,6 +113,7 @@ SUB_STYLE_ADAPTERS = {
         "Realistic CGI": "Realistic CGI: physically accurate materials, subsurface skin, ray-traced light and detailed surfaces.",
         "Low poly": "Low poly 3D: visible flat-shaded facets, simple geometry and a clean limited palette.",
         "Clay": "Clay or stop-motion look: soft handmade clay forms, fingerprints and tool marks, slightly imperfect shapes and miniature-set lighting.",
+        "Miniature diorama": "Miniature diorama: the whole scene built as a handmade tabletop model with tiny figures, painted resin, flocked grass and card details, warm practical lights inside the model, seen through a tilt-shift lens that keeps one thin band sharp.",
     },
     "Product": {
         "Studio white": "Seamless white studio background, soft even light and a clean shadow under the product.",
@@ -171,8 +176,6 @@ def resolve_style(style, target=None, mode=None):
     (MODE_STYLES) sets it and Anima is anime-native; a style the target cannot render (Realistic on Anima) falls back
     the same way."""
     target = canonical_target(target)
-    if style == OFF_STYLE:
-        return OFF_STYLE  # something else carries the style; not even Anima's default applies
     known = lambda name: name in STYLE_NAMES and name != "Auto"
     if not known(style):
         style = MODE_STYLES.get(mode, style)
@@ -181,15 +184,22 @@ def resolve_style(style, target=None, mode=None):
     return "Anime" if target == "Anima" else "Auto"
 
 
-def style_section(style, target=None, capture="Auto", mode=None):
-    """Return the prompt section for the effective style, or an empty string for Auto."""
-    resolved = resolve_style(style, target, mode)
-    if resolved in ("Auto", OFF_STYLE):
+def style_guidance(style, capture="Auto"):
+    """The look of one chosen style (and, for Realistic, its capture) as a titled block, or "" for Auto."""
+    if style not in STYLE_NAMES or style == "Auto":
         return ""
-    family, _, sub = resolved.partition(SUB_STYLE_SEPARATOR)
+    family, _, sub = style.partition(SUB_STYLE_SEPARATOR)
     text = STYLE_ADAPTERS[family] + (" " + SUB_STYLE_ADAPTERS[family][sub] if sub else "")
-    if resolved == "Realistic":
+    if style == "Realistic":
         text += " " + CAPTURE_ADAPTERS.get(capture, CAPTURE_ADAPTERS["Auto"])
-    return ("VISUAL STYLE — " + resolved + "\n" + text
-            + " Use this style unless the user's text explicitly asks for a different one. The style decides the medium "
-              "and rendering; the target model decides how the prompt is written and the Director what it emphasizes.")
+    return "VISUAL STYLE — " + style + "\n" + text
+
+
+def style_section(style, target=None, capture="Auto", mode=None):
+    """Return the Builder's prompt section for the effective style, or an empty string for Auto."""
+    guidance = style_guidance(resolve_style(style, target, mode), capture)
+    if not guidance:
+        return ""
+    return (guidance + " Use this style unless the user's text explicitly asks for a different one. The style decides "
+            "the medium and rendering; the target model decides how the prompt is written and the Director what it "
+            "emphasizes.")

@@ -4,7 +4,8 @@ import json
 import re
 import unittest
 
-from goated_prompter.options import dataset, detail_locks, minimax, styles
+from goated_prompter.features.refine.contract import PROFILE_SETTINGS
+from goated_prompter.options import detail_locks, minimax, styles, variations
 from tests.support.paths import ROOT
 
 FRONTEND = ROOT / "frontend" / "src"
@@ -28,40 +29,31 @@ class OptionParityTests(unittest.TestCase):
         self.assertEqual(tuple(exported("features/minimax/options.js", "ratios")), minimax.RATIOS)
         self.assertEqual(exported("features/minimax/options.js", "referenceLimits"), minimax.LIMITS)
 
-    def test_dataset_types_match_backend(self):
-        self.assertEqual(tuple(exported("features/dataset/options.js", "triggerTypes")), dataset.DATASET_TYPES)
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "consistencyParts")),
-                         dataset.CONSISTENCY_PARTS)
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "consistencyLevels")),
-                         dataset.CONSISTENCY_LEVELS)
-        self.assertEqual(exported("features/dataset/options.js", "typeConsistency"), dataset.TYPE_CONSISTENCY)
-
-    def test_dataset_seed_options_match_backend(self):
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "seedModes")),
-                         dataset.SEED_MODES)
-        self.assertEqual(exported("features/dataset/options.js", "maxSeed"), dataset.MAX_SEED)
-
-    def test_dataset_trigger_options_match_backend(self):
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "triggerKinds")),
-                         dataset.TRIGGER_KINDS)
-        self.assertEqual(tuple(value for value, _label in exported("features/dataset/options.js", "triggerExpansions")),
-                         dataset.TRIGGER_EXPANSIONS)
-        self.assertEqual(exported("features/dataset/options.js", "maxTriggers"), dataset.MAX_TRIGGERS)
-
-    def test_dataset_director_exclusions_match_backend(self):
-        self.assertEqual(tuple(exported("features/dataset/options.js", "excludedDirectors")),
-                         dataset.DATASET_EXCLUDED_DIRECTORS)
-
     def test_styles_match_backend(self):
         self.assertEqual(tuple(exported("shared/workflow/options.js", "styles")), styles.STYLE_NAMES)
-        self.assertEqual(tuple(exported("shared/workflow/options.js", "captures")), styles.CAPTURE_NAMES)
-        self.assertEqual(tuple(exported("shared/workflow/options.js", "aspectRatios")), dataset.ASPECT_RATIO_NAMES)
         self.assertEqual({key: tuple(value) for key, value in exported("shared/workflow/options.js", "unsupportedStyles").items()},
                          styles.UNSUPPORTED_STYLES)
 
     def test_detail_locks_match_backend(self):
         self.assertEqual(tuple(value for value, _label in exported("shared/workflow/options.js", "lockOptions")),
                          detail_locks.LOCKS)
+
+
+    def test_variation_options_match_backend(self):
+        path = "features/refine/options.js"
+        self.assertEqual(tuple(value for value, _hint in exported(path, "referenceUsages")), variations.REFERENCE_USAGES)
+        self.assertEqual(tuple(exported(path, "packDistributions")), variations.PACK_DISTRIBUTIONS)
+        self.assertEqual(tuple(exported(path, "conceptDefaultLocks")), variations.CONCEPT_DEFAULT_LOCKS)
+        self.assertEqual(tuple(exported(path, "keepDetails")), variations.KEEP_DETAILS)
+        self.assertEqual(tuple(exported(path, "colorModes")), variations.COLOR_MODES)
+        self.assertEqual(tuple(exported(path, "profileSettings")), PROFILE_SETTINGS)
+        self.assertEqual(tuple(exported(path, "brainstormModes")), variations.BRAINSTORM_MODES)
+        self.assertEqual(tuple(exported(path, "seedModes")), variations.SEED_MODES)
+        self.assertEqual(exported(path, "maxSeed"), variations.MAX_SEED)
+        self.assertEqual(exported(path, "matchReference"), variations.MATCH_REFERENCE)
+        self.assertEqual(exported(path, "inheritLength"), variations.INHERIT_LENGTH)
+        self.assertEqual(exported(path, "maxVariations"), variations.MAX_VARIATIONS)
+        self.assertEqual(exported(path, "maxListsPerBatch"), variations.MAX_LISTS_PER_BATCH)
 
 
 if __name__ == "__main__":

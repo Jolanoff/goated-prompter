@@ -251,7 +251,6 @@ MODE_DIRECTOR_RECOMMENDATIONS = {
     "Style Transfer": "Change the Visual Style",
     "Dataset Caption": "Dataset & LoRA Caption",
     "Custom": "General",
-    "Remix": "General",
 }
 # Directors that set a medium became Style choices: the Style owns medium and rendering, a Director only what is
 # emphasized. A saved choice of one of them reads as General plus this style and capture.

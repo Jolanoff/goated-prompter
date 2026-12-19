@@ -4,8 +4,8 @@ import { orderDisplayPresets, presetDisplayLabel } from "../../presetPresentatio
 import { ui } from "../../ui.js";
 import { taskLabels } from "./options.js";
 import { engineOptionLabel } from "./engineImages.js";
-import { styleChoices, styleFamily, subStyleChoices } from "../../shared/workflow/options.js";
-import LibraryStatus from "../../shared/workflow/LibraryStatus.jsx";
+import { captureApplies, styleChoices, styleFamily, subStyleChoices } from "../../shared/workflow/options.js";
+import SendToComfyUI from "../../shared/workflow/SendToComfyUI.jsx";
 
 function BuilderField({ name, label, short, schema, value, choices: override, onChange }) {
   const [type, options = {}] = schema;
@@ -34,7 +34,7 @@ function BuilderField({ name, label, short, schema, value, choices: override, on
 export default function BuilderTab({ settings, inputs, presets, preset, engine, job,
   busy, active, status, actionBusy, settingsBusy, uploading, canSave, hasImages,
   hasMissingReferences, onChange, onManagePresets, onSelectEngine, onNavigate,
-  onCopy, onSave, onGenerate, onCancel, children }) {
+  onCopy, onSave, onGenerate, onCancel, onSendToComfyUI, children }) {
   const prompt = settings.generated_prompt || "";
   const { backend, configuredBackend, selectedProfile, profiles, noEngine } = engine;
   const generationDisabled = busy || !!uploading || actionBusy || settingsBusy || noEngine;
@@ -74,7 +74,7 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                     choices={styleChoices(inputs.style[0], settings.target_model, settings.style)} onChange={onChange} />
                   {subStyleChoices(inputs.style[0], settings.style).length > 0 && <BuilderField name="style" label="Sub-style"
                     schema={inputs.style} value={settings.style} choices={subStyleChoices(inputs.style[0], settings.style)} onChange={onChange} />}
-                  {settings.style === "Realistic" && settings.target_model !== "Anima" && field("capture", "Capture")}
+                  {captureApplies(settings.style, settings.target_model) && field("capture", "Capture")}
                   {field("prompt_length", "Prompt length", "Length", ["Short", "Medium", "Detailed", "Maximum Detail"].map(
                     (value) => ({ value, label: value })))}
                   <label className={ui.pillField}>
@@ -93,7 +93,6 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                   {preset?.description === "User Director" ? "User instruction preset." : preset?.description}
                   <button type="button" className={ui.textButton} onClick={onManagePresets}>Manage instruction presets</button>
                 </p>
-                <p className={ui.composerNote}><LibraryStatus target={settings.target_model} /></p>
                 {settings.prompt_length === "Maximum Detail" && <p className={ui.composerNote}>
                   Maximum Detail uses the largest output budget, not a guaranteed word count.
                 </p>}
@@ -156,7 +155,7 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                   <Bookmark size={15} />Save Prompt
                 </button>
                 <button className={ui.button} disabled={!prompt.trim()} onClick={() => onNavigate("refine", { prompt, target: settings.target_model })}>
-                  <WandSparkles size={15} />Refine prompt
+                  <WandSparkles size={15} />Make variations
                 </button>
                 <button className={ui.iconButton} disabled={!prompt} aria-label="Clear" title="Clear"
                   onClick={() => onChange("generated_prompt", "")}>
@@ -164,6 +163,8 @@ export default function BuilderTab({ settings, inputs, presets, preset, engine, 
                 </button>
               </div>
             </fieldset>
+            <SendToComfyUI prompts={[prompt]} job={job} disabled={busy || actionBusy || settingsBusy}
+              actionBusy={actionBusy} onSend={onSendToComfyUI} onCancel={onCancel} />
           </section>
           <fieldset disabled={busy} className={ui.referenceStack}>{children}</fieldset>
         </div>

@@ -3,8 +3,6 @@
   "allowed": [
     {"owner": "priority", "decision": "invention", "phrase": "Creativity alone sets how much is invented",
      "reason": "Names Creativity as the owner; it decides nothing itself."},
-    {"owner": "mode", "name": "Remix", "decision": "invention", "phrase": "recast the saved scenario",
-     "reason": "Recasting a saved scenario is the Remix task itself."},
     {"owner": "mode", "name": "Dataset Caption", "decision": "invention", "phrase": "invented context",
      "reason": "A literal caption is the Dataset Caption task."},
     {"owner": "vision", "decision": "invention", "phrase": "requests a redesign",
@@ -26,8 +24,6 @@
     {"owner": "planner", "decision": "invention", "phrase": "invent a",
      "reason": "Protects the request's facts (its concept and central activity), not how much is invented."},
     {"owner": "planner", "decision": "invention", "phrase": "inventing a conven",
-     "reason": "Protects the requested pose and action (facts)."},
-    {"owner": "dataset_scenes", "name": "VOCABULARY_RULES", "decision": "invention", "phrase": "may be invented naturally",
-     "reason": "Says unselected vocabulary categories do not limit the writer; Creativity still decides how far."}
+     "reason": "Protects the requested pose and action (facts)."}
   ]
 }

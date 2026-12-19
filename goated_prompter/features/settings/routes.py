@@ -10,7 +10,6 @@ from ...backends.factory import canonical_backend_name
 from ...backends.llama_cpp_process import get_process_manager
 from ...backends.openai_compatible import openai_compatible_vision
 from ...director_profiles import discover_director_profiles
-from ...prompt_library import library_status
 
 
 def _backend_vision(config):
@@ -61,11 +60,6 @@ async def unload(request):
 
 
 
-async def library(request):
-    target = request.query.get("target", "Generic")
-    return web.json_response({"ok": True, **await asyncio.to_thread(library_status, target)})
-
-
 def register(app):
-    app.add_routes([web.get("/api/library", library), web.get("/api/models", models), web.get("/api/settings", settings_endpoint),
+    app.add_routes([web.get("/api/models", models), web.get("/api/settings", settings_endpoint),
                     web.put("/api/settings", settings_endpoint), web.post("/api/unload", unload)])

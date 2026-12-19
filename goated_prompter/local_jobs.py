@@ -66,6 +66,14 @@ class Job:
             if revise:
                 self.revision += 1
 
+    def publish(self, result):
+        """Show a partial result while the job runs; it stays after cancellation or failure."""
+        with self.lock:
+            if self.released:
+                return
+            self.result = copy.deepcopy(result)
+            self.revision += 1
+
     def set_progress(self, message):
         with self.lock:
             self.progress = message

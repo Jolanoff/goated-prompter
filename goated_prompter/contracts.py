@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from .director_profiles import canonical_prompt_model, infer_prompt_model_family
 from .image_utils import EncodedImage
+from .options.prompt_models import DEFAULT_CONTEXT_SIZE
 from .planning import planning_mode
 from .presets import DEFAULT_DIRECTOR_PRESET, legacy_preset_for_mode
 from .options.references import REFERENCE_ROLE_NAMES
@@ -41,7 +42,7 @@ class GoatedPrompterRequest:
     director_model_path: str = ""
     director_mmproj_path: str = ""
     director_llama_server: str = ""
-    director_context_size: int = 32768
+    director_context_size: int = DEFAULT_CONTEXT_SIZE
     director_image_min_tokens: int = 1024
     director_max_tokens: int = 4096
     director_gpu_layers: str = "auto"
@@ -65,18 +66,6 @@ class GoatedPrompterRequest:
     image_4: object = None
     linked_references: bool = False
     planning_mode: str = "Auto"
-    # Read the idea and workflow rules as user rules ("no X" exclusions, quoted literals). Dataset turns this off: its
-    # idea is a generated scene and its rules are already approved requirements, not text to parse. Never from the API.
-    compile_rules: bool = True
-    # Library templates chosen by the caller (a Dataset run uses the same ones for every image, so every prompt has
-    # one structure); None picks them per prompt. Never from the API.
-    library_references: tuple = None
-    # Exact-only style triggers already encode the medium/rendering. Internal; never from the API.
-    describe_style: bool = True
-    # The idea is a scene another step already decided (a Dataset scene): the prompt writes it in the target's format
-    # without the free-form layers (analysis, priority, frame default, mode, creativity, preservation, Director), which
-    # would redesign it. Internal; never from the API.
-    decided_scene: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "target_model", canonical_target(self.target_model))
@@ -106,7 +95,7 @@ class GoatedPrompterRequest:
             director_model_path=str(values.get("director_model_path") or ""),
             director_mmproj_path=str(values.get("director_mmproj_path") or ""),
             director_llama_server=str(values.get("director_llama_server") or ""),
-            director_context_size=int(values.get("director_context_size", 32768)),
+            director_context_size=int(values.get("director_context_size", DEFAULT_CONTEXT_SIZE)),
             director_image_min_tokens=int(values.get("director_image_min_tokens", 1024)),
             director_max_tokens=int(values.get("director_max_tokens", 4096)),
             director_gpu_layers=str(values.get("director_gpu_layers") or "auto"),
@@ -166,8 +155,6 @@ class PromptInstruction:
     # Structured stages can request llama.cpp JSON decoding without changing writers.
     json_output: bool = False
     json_schema: dict = None
-    # Prompts from the user's library shown as references; outputs must not copy them.
-    reference_prompts: tuple = ()
     # Request-local sampling seed, so a seeded batch can be repeated.
     seed: int = None
 

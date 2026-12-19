@@ -24,7 +24,6 @@ body:
         - Prompt Builder or references
         - Refine and history
         - MiniMax H3
-        - Dataset
         - Saved Prompts or instruction presets
         - Settings or model loading
         - Other

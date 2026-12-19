@@ -1,14 +1,21 @@
 import { ChevronDown, ImagePlus, Settings2, X } from "lucide-react";
 import { Panel } from "../../components/StudioPrimitives.jsx";
+import { usePastedImage } from "../../shared/usePastedImage.js";
 import { ui } from "../../ui.js";
 
 export default function ReferenceImages({ images, settings, attributes, sources, disabled = false,
   missingReferences, sourceAvailable, onChange, onUpload, onRemove, onError }) {
   const hasImages = images.some(Boolean);
+  // A pasted screenshot fills the first empty slot.
+  usePastedImage(!disabled, (file) => {
+    const slot = images.findIndex((image) => !image);
+    if (slot < 0) onError("All four reference slots are full. Remove one to paste another image.");
+    else onUpload(file, slot);
+  });
   return (
     <>
       <Panel icon={ImagePlus} title="Reference images"
-        subtitle={disabled ? "The selected prompt engine is text-only." : "Add up to four images to guide your prompt."}
+        subtitle={disabled ? "The selected prompt engine is text-only." : "Add up to four images to guide your prompt. Paste a screenshot with Ctrl+V."}
         className={ui.referencePanel}
         action={<span className={ui.countChip}>{images.filter(Boolean).length} / 4</span>}>
         <div className={ui.filmstrip} data-disabled={disabled}>
@@ -43,7 +50,7 @@ export default function ReferenceImages({ images, settings, attributes, sources,
                     <ImagePlus size={20} />
                   </span>
                   <strong>Add image {index + 1}</strong>
-                  <small>Drop or browse</small>
+                  <small>Drop, paste or browse</small>
                 </label>
               )}
             </div>

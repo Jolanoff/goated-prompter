@@ -1,0 +1,299 @@
+{
+  "cases": [
+    {
+      "id": "structure-open",
+      "covers": "Open request with a known target, a writing pattern to follow and no scene details to inherit",
+      "absent": ["violin", "orchestra", "balcony", "maroon", "concerto"],
+      "request": {
+        "reference": "A violinist tunes her instrument on an empty concert stage. A maroon velvet curtain hangs to her left, with rows of polished chairs for the orchestra behind her. High above, a single balcony light catches the edge of her bow. Painted in thin washes of rust and gold, with dry brush marks picking out the strings.",
+        "reference_target": "Krea 2",
+        "instructions": "A busy coastal town at work. Give each scene its own story.",
+        "usage": "Inherit prompt structure",
+        "count": 2
+      }
+    },
+    {
+      "id": "concept-interaction",
+      "covers": "New poses and interactions within the original theme, retaining its palette, costumes and rendering",
+      "request": {
+        "reference": "Two masked dancers in a moonlit courtyard at a winter masquerade stand back to back with arms folded. One wears a midnight blue velvet coat and a silver fox mask, the other a silver silk gown and a blue owl mask. Snow settles on the stone arches. A detailed gouache painting in deep blue and silver, with fine gold lines on the masks.",
+        "reference_target": "Krea 2",
+        "instructions": "Give them a different pose and a different way of interacting in each version.",
+        "usage": "Inherit concept",
+        "count": 2
+      }
+    },
+    {
+      "id": "change-style-and-caption",
+      "covers": "Style and Capture together with a caption edit, keeping the other lettering and scene",
+      "absent": ["Closed", "watercolour"],
+      "keep": ["\"East Pier\"", "\"Open today\""],
+      "request": {
+        "reference": "Watercolour illustration of a red ticket booth by a ferry dock at sunrise. The white lettering on the roof reads \"East Pier\". A small blue sign in the window reads \"Closed\". A green bicycle leans against the booth.",
+        "reference_target": "Krea 2",
+        "instructions": "Change the sign in the window to read \"Open today\".",
+        "style": "Realistic",
+        "capture": "Analog film",
+        "usage": "Change what's requested",
+        "count": 2
+      }
+    },
+    {
+      "id": "prose-same-concept",
+      "covers": "natural-language reference, open request, brainstorm, meaningful variety, structure kept",
+      "request": {
+        "reference": "A quiet reading nook at dusk: an older man in a grey wool cardigan sits in a worn leather armchair beside a tall window, an open hardback resting on his knee. Soft blue window light falls across his face from the left; a brass floor lamp glows warm behind him. Shelves of faded books fill the background. Shot on 35mm film, 50mm lens at f/2, shallow depth of field, gentle grain, muted teal and amber palette.",
+        "reference_target": "Krea 2",
+        "instructions": "Different people and reading spots each time, like a cafe, a night train, a garden or a library. Keep the film look, the window light and the calm mood.",
+        "usage": "Inherit concept",
+        "count": 10
+      }
+    },
+    {
+      "id": "tags-same-concept",
+      "covers": "tag-based reference, tag syntax and weights kept, variety",
+      "request": {
+        "reference": "masterpiece, best quality, highres, 1boy, old man, grey beard, knit cap, canvas apron, holding basket, fish, market stall, harbor, fishing boats, morning, mist, (soft lighting:1.2), depth of field\nAn old fisherman stands behind his market stall at the harbor in the early morning mist, holding up a basket of fresh fish while fishing boats rest at the pier behind him.",
+        "reference_target": "Anima",
+        "instructions": "Different market sellers and goods each time, at different times of day. Keep the tag style and the quality tags.",
+        "usage": "Inherit concept",
+        "count": 10
+      }
+    },
+    {
+      "id": "change-only-season",
+      "covers": "targeted edit with a list in the instructions, unrelated details preserved, brainstorm skipped",
+      "request": {
+        "reference": "Eye-level medium shot inside a glass greenhouse: a woman in her thirties with short dark hair and a green linen apron kneels beside a wooden potting bench, repotting a small fern with both hands. Diffused daylight comes through the glass roof, leaving soft shadows on the brick floor. Outside the glass, a lawn and a row of birch trees. Natural colors, crisp detail, 35mm lens.",
+        "reference_target": "Z-Image",
+        "instructions": "Change only the season outside the glass, one per prompt: spring blossom, high summer, golden autumn, deep winter snow, a spring rain shower. Keep the woman, her pose, her clothing, the bench, the camera and the light setup.",
+        "usage": "Change what's requested",
+        "count": 5
+      }
+    },
+    {
+      "id": "change-only-replacements",
+      "covers": "specific replacements from a list, everything else kept, dependent details adapt",
+      "request": {
+        "reference": "A quiet reading nook at dusk: an older man in a grey wool cardigan sits in a worn leather armchair beside a tall window, an open hardback resting on his knee. Soft blue window light falls across his face from the left; a brass floor lamp glows warm behind him. Shelves of faded books fill the background. Shot on 35mm film, 50mm lens at f/2, shallow depth of field, gentle grain, muted teal and amber palette.",
+        "reference_target": "Krea 2",
+        "instructions": "Replace the reader with a different person each time: a teenage boy in a hoodie, an elderly woman in a knitted shawl, a man in a paint-stained work jacket, a young woman in a yellow raincoat, a monk in brown robes. Keep everything else.",
+        "usage": "Change what's requested",
+        "count": 5
+      }
+    },
+    {
+      "id": "format-only-subjects",
+      "covers": "Writing structure from the reference, content from the request list",
+      "request": {
+        "reference": "A quiet reading nook at dusk: an older man in a grey wool cardigan sits in a worn leather armchair beside a tall window, an open hardback resting on his knee. Soft blue window light falls across his face from the left; a brass floor lamp glows warm behind him. Shelves of faded books fill the background. Shot on 35mm film, 50mm lens at f/2, shallow depth of field, gentle grain, muted teal and amber palette.",
+        "reference_target": "Krea 2",
+        "instructions": "Write prompts for these scenes, one each: a lighthouse keeper repainting a red door, a child flying a kite on a sand dune, a baker sliding bread into a stone oven, a violinist tuning on a city rooftop, a gardener pushing a wheelbarrow of pumpkins.",
+        "usage": "Inherit prompt structure",
+        "count": 5
+      }
+    },
+    {
+      "id": "packs-ordered-random",
+      "covers": "pack distribution (ordered and random), entries used as material, brainstorm skipped",
+      "request": {
+        "reference": "A quiet reading nook at dusk: an older man in a grey wool cardigan sits in a worn leather armchair beside a tall window, an open hardback resting on his knee. Soft blue window light falls across his face from the left; a brass floor lamp glows warm behind him. Shelves of faded books fill the background. Shot on 35mm film, 50mm lens at f/2, shallow depth of field, gentle grain, muted teal and amber palette.",
+        "reference_target": "Krea 2",
+        "instructions": "Use the listed pose and place for each prompt. Choose a fitting reader and clothing. Keep the film look.",
+        "usage": "Inherit concept",
+        "count": 10,
+        "lists": [
+          {
+            "name": "Poses",
+            "description": "How the reader holds their body",
+            "distribution": "Ordered",
+            "entries": [
+              "sitting cross-legged, book in the lap",
+              "lying on the stomach, chin on folded arms",
+              "standing, leaning a shoulder on a wall",
+              "sitting on steps, knees pulled up",
+              "half reclining, one arm behind the head"
+            ]
+          },
+          {
+            "name": "Places",
+            "description": "Where the scene happens",
+            "distribution": "Random",
+            "entries": [
+              "a sunlit attic",
+              "a train platform bench",
+              "a rooftop terrace",
+              "a laundromat",
+              "a boathouse",
+              "a greenhouse"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "comic-concept-swap",
+      "covers": "style change to realistic on a stylized reference, subjects replaced, dependent body details rewritten, new scenes",
+      "absent": [
+        "ink",
+        "hatching",
+        "cel colour",
+        "halftone",
+        "comic",
+        "whisker",
+        "paw",
+        "fur",
+        "fluffy",
+        "cat",
+        "panel"
+      ],
+      "request": {
+        "reference": "Realistic comic-book illustration with bold ink outlines, dense hatching, flat cel colour and halftone dot shading, a wide horizontal panel layout. A cosy library at night with a green velvet armchair, brass reading lamps, a tall arched window and tall shelves, rendered in cream, deep black and gold with one teal accent. In the armchair sits a proud grey cat with long whiskers and a fluffy tail curled around its paws, wearing a tiny gold monocle, chin lifted, looking down at the other cat with an amused, superior expression. A speech bubble above it reads \"you know that 15k readers are watching?\". On the rug before it sits a small ginger cat, soaked from the rain and dripping onto the rug, whiskers twitching, front paws pressed together, gazing up with an eager grin. A speech bubble above it reads \"this is my big moment!\". At the top of the panel, bold headline text: \"Thanks for 15k followers!\". Dramatic light from the window, deep warm shadows, crisp lettering, high-contrast graphic composition.",
+        "reference_target": "Krea 2",
+        "instructions": "make it realistic, and make both of them owls instead of cats",
+        "usage": "Inherit concept",
+        "count": 5
+      },
+      "keep": [
+        "\"you know that 15k readers are watching?\"",
+        "\"this is my big moment!\"",
+        "\"Thanks for 15k followers!\""
+      ],
+      "present": [
+        "owl",
+        "dripping"
+      ]
+    },
+    {
+      "id": "comic-change-swap",
+      "covers": "style change and subject replacement in a precise edit, old medium and old body details gone, the rest kept",
+      "absent": [
+        "ink",
+        "hatching",
+        "cel colour",
+        "halftone",
+        "comic",
+        "whisker",
+        "paw",
+        "fur",
+        "fluffy",
+        "cat",
+        "panel"
+      ],
+      "request": {
+        "reference": "Realistic comic-book illustration with bold ink outlines, dense hatching, flat cel colour and halftone dot shading, a wide horizontal panel layout. A cosy library at night with a green velvet armchair, brass reading lamps, a tall arched window and tall shelves, rendered in cream, deep black and gold with one teal accent. In the armchair sits a proud grey cat with long whiskers and a fluffy tail curled around its paws, wearing a tiny gold monocle, chin lifted, looking down at the other cat with an amused, superior expression. A speech bubble above it reads \"you know that 15k readers are watching?\". On the rug before it sits a small ginger cat, soaked from the rain and dripping onto the rug, whiskers twitching, front paws pressed together, gazing up with an eager grin. A speech bubble above it reads \"this is my big moment!\". At the top of the panel, bold headline text: \"Thanks for 15k followers!\". Dramatic light from the window, deep warm shadows, crisp lettering, high-contrast graphic composition.",
+        "reference_target": "Krea 2",
+        "instructions": "make it realistic, and make both of them owls instead of cats",
+        "usage": "Change what's requested",
+        "count": 5
+      },
+      "keep": [
+        "\"you know that 15k readers are watching?\"",
+        "\"this is my big moment!\"",
+        "\"Thanks for 15k followers!\""
+      ],
+      "present": [
+        "owl",
+        "dripping"
+      ]
+    },
+    {
+      "id": "style-anime-from-photo",
+      "covers": "Style select alone (no instructions): a film photo reference becomes anime, scene kept",
+      "absent": [
+        "35mm",
+        "film grain",
+        "lens",
+        "f/2",
+        "photograph"
+      ],
+      "present": [
+        "armchair"
+      ],
+      "request": {
+        "reference": "A quiet reading nook at dusk: an older man in a grey wool cardigan sits in a worn leather armchair beside a tall window, an open hardback resting on his knee. Soft blue window light falls across his face from the left; a brass floor lamp glows warm behind him. Shelves of faded books fill the background. Shot on 35mm film, 50mm lens at f/2, shallow depth of field, gentle grain, muted teal and amber palette.",
+        "reference_target": "Krea 2",
+        "instructions": "",
+        "style": "Anime",
+        "usage": "Change what's requested",
+        "count": 5
+      }
+    },
+    {
+      "id": "style-realistic-from-comic",
+      "covers": "Style Realistic with Pro camera capture, no instructions: comic becomes a photograph, subjects and text kept",
+      "absent": [
+        "ink",
+        "hatching",
+        "cel colour",
+        "halftone",
+        "comic",
+        "panel"
+      ],
+      "present": [
+        "cat"
+      ],
+      "keep": [
+        "\"you know that 15k readers are watching?\"",
+        "\"this is my big moment!\"",
+        "\"Thanks for 15k followers!\""
+      ],
+      "request": {
+        "reference": "Realistic comic-book illustration with bold ink outlines, dense hatching, flat cel colour and halftone dot shading, a wide horizontal panel layout. A cosy library at night with a green velvet armchair, brass reading lamps, a tall arched window and tall shelves, rendered in cream, deep black and gold with one teal accent. In the armchair sits a proud grey cat with long whiskers and a fluffy tail curled around its paws, wearing a tiny gold monocle, chin lifted, looking down at the other cat with an amused, superior expression. A speech bubble above it reads \"you know that 15k readers are watching?\". On the rug before it sits a small ginger cat, soaked from the rain and dripping onto the rug, whiskers twitching, front paws pressed together, gazing up with an eager grin. A speech bubble above it reads \"this is my big moment!\". At the top of the panel, bold headline text: \"Thanks for 15k followers!\". Dramatic light from the window, deep warm shadows, crisp lettering, high-contrast graphic composition.",
+        "reference_target": "Krea 2",
+        "instructions": "",
+        "style": "Realistic",
+        "capture": "Pro camera",
+        "usage": "Change what's requested",
+        "count": 5
+      }
+    },
+    {
+      "id": "visibility-back-views",
+      "covers": "Kept details with text are named only where the pose and viewpoint show them: a pendant's word from the front, a jacket's back print from behind",
+      "request": {
+        "reference": "A young woman with short copper hair stands on a windy harbour wall at dusk, facing the viewer with her hands in her pockets. She wears a silver pendant engraved with the word \"HOPE\" and a dark green bomber jacket with \"NORTH CREW\" printed in large white letters across its back. Fishing boats bob in the water behind her. Realistic photograph, soft warm light.",
+        "reference_target": "Krea 2",
+        "instructions": "A different pose and camera angle in each prompt: from behind, from the side, from above, close-up from the front, walking away.",
+        "usage": "New shots",
+        "locks": ["identity", "outfit"],
+        "count": 5,
+        "seed": 1
+      }
+    },
+    {
+      "id": "comic-concept-swap-style",
+      "covers": "The same comic reference with the Style select on Realistic: the look comes from the chosen style, not only from the typed instruction",
+      "absent": [
+        "ink",
+        "hatching",
+        "cel colour",
+        "halftone",
+        "comic",
+        "whisker",
+        "paw",
+        "fur",
+        "fluffy",
+        "cat",
+        "panel"
+      ],
+      "keep": [
+        "\"you know that 15k readers are watching?\"",
+        "\"this is my big moment!\"",
+        "\"Thanks for 15k followers!\""
+      ],
+      "present": [
+        "owl",
+        "dripping"
+      ],
+      "request": {
+        "reference": "Realistic comic-book illustration with bold ink outlines, dense hatching, flat cel colour and halftone dot shading, a wide horizontal panel layout. A cosy library at night with a green velvet armchair, brass reading lamps, a tall arched window and tall shelves, rendered in cream, deep black and gold with one teal accent. In the armchair sits a proud grey cat with long whiskers and a fluffy tail curled around its paws, wearing a tiny gold monocle, chin lifted, looking down at the other cat with an amused, superior expression. A speech bubble above it reads \"you know that 15k readers are watching?\". On the rug before it sits a small ginger cat, soaked from the rain and dripping onto the rug, whiskers twitching, front paws pressed together, gazing up with an eager grin. A speech bubble above it reads \"this is my big moment!\". At the top of the panel, bold headline text: \"Thanks for 15k followers!\". Dramatic light from the window, deep warm shadows, crisp lettering, high-contrast graphic composition.",
+        "reference_target": "Krea 2",
+        "instructions": "make it realistic, and make both of them owls instead of cats",
+        "usage": "Inherit concept",
+        "count": 5,
+        "style": "Realistic"
+      }
+    }
+  ]
+}

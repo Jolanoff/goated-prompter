@@ -22,8 +22,7 @@ import webbrowser
 
 from . import audit as audit_module
 from .checks import compare, per_request, side_checks, stage_calls
-from .judge import (attach_scene_review, build_packet, build_scene_packet, packet_markdown, review_template, save,
-                    unblind)
+from .judge import build_packet, packet_markdown, review_template, save, unblind
 from .report import render, verdict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +31,7 @@ RUNS = ROOT / "quality-artifacts" / "quality"
 WORKTREES = ROOT / "quality-artifacts" / "worktrees"
 SETTINGS = ROOT / "quality.json"
 EXAMPLE = HERE / "quality.example.json"
-CASE_KINDS = ("builder", "dataset")
+CASE_KINDS = ("builder",)
 
 
 def say(message):
@@ -54,9 +53,9 @@ def load_settings(path):
         raise SystemExit("Every case in quality.json needs its own id.")
     for case in settings.get("cases", []):
         if case.get("kind") not in CASE_KINDS:
-            raise SystemExit(f"Case {case.get('id')}: kind must be builder or dataset.")
-        if not str(case.get("idea" if case["kind"] == "builder" else "subject") or "").strip():
-            raise SystemExit(f"Case {case['id']}: write its {'idea' if case['kind'] == 'builder' else 'subject'}.")
+            raise SystemExit(f"Case {case.get('id')}: kind must be builder.")
+        if not str(case.get("idea") or "").strip():
+            raise SystemExit(f"Case {case['id']}: write its idea.")
     return settings
 
 
@@ -160,14 +159,6 @@ def full_run(settings, settings_path, audit_only=False, open_page=True):
         for side, root in roots.items():
             say(f"2. Live run, {side} ({len(settings['cases'])} case(s) x {len(settings['seeds'])} seed(s))...")
             sides[side] = worker("live", root, run_dir / f"live-{side}.json", settings=run_dir / "settings.json", side=side)
-        if (settings.get("judge") or {}).get("scenes"):
-            # Opt-in: one model call per image of both sides; its answers are hints, never the verdict.
-            say("2b. Scene review...")
-            scene_packet = build_scene_packet(sides, seed=run_dir.name)
-            save(run_dir / "scene_packet.json", scene_packet)
-            answers = worker("scenes", candidate, run_dir / "scene_review.json", settings=run_dir / "settings.json",
-                             packet=run_dir / "scene_packet.json")
-            attach_scene_review(sides, scene_packet, answers)
         say("3. Checks...")
         try:
             from goated_prompter.workflow_output import normalize_workflow_output as normalize
