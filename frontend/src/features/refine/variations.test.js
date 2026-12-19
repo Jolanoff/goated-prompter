@@ -4,45 +4,32 @@ import {
   changeRequested, conceptDefaultLocks, inheritConcept, inheritStructure, instructionLabels, keepDetails,
 } from "./options.js";
 import {
-  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, defaultKeep, mergeBatch, moveKept, outputTarget,
+  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, defaultKeep, mergeBatch, outputTarget,
   parseList, nextBatchSeed, regenerateRequest, toggleKeep, variationsText,
 } from "./variations.js";
 
 const draft = (patch = {}) => ({
   reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: inheritConcept,
   style: "Auto", capture: "Auto",
-  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"], image_locks: [],
-  panels: "Each panel, right to left", colors: "Natural",
+  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"], colors: "Natural",
   packs: [], list_text: "", list_distribution: "Ordered", job_id: null, merged: 0, results: [], ...patch,
 });
-const picture = { data: "data:image/png;base64,AAAA", name: "page.png" };
-
-test("an image goes with the batch and its kept details; without it the image settings fall away", () => {
-  const withImage = batchRequest(draft({ locks: [], image_locks: ["identity"] }), [], 1, picture);
-  assert.deepEqual([withImage.image, withImage.image_locks, withImage.panels], [picture.data, ["identity"], "Each panel, right to left"]);
-  assert.equal("has_image" in withImage, false);
-  const plain = batchRequest(draft({ image_locks: ["identity"] }), [], 1);
-  assert.deepEqual([plain.image, plain.image_locks, plain.panels], [undefined, [], "Whole image"]);
+test("a batch request carries the kept details and no image settings", () => {
+  const request = batchRequest(draft(), [], 1);
+  assert.deepEqual(request.locks, ["lighting"]);
+  for (const field of ["image", "image_locks", "panels", "has_image"]) assert.equal(field in request, false);
 });
 
-test("a batch written from an image regenerates only with the image", () => {
-  const later = draft({ batch: batchSnapshot(draft(), true), results: [item(1, "done")] });
-  assert.equal(regenerateRequest(later, 1), null);
-  assert.equal(regenerateRequest(later, 1, picture).image, picture.data);
+test("each mode keeps its default details", () => {
+  assert.deepEqual(defaultKeep(changeRequested), { locks: keepDetails });
+  assert.deepEqual(defaultKeep(inheritConcept), { locks: conceptDefaultLocks });
+  assert.deepEqual(defaultKeep(inheritStructure), { locks: [] });
 });
 
-test("each mode keeps its default details from the image when there is one", () => {
-  assert.deepEqual(defaultKeep(changeRequested, true), { locks: [], image_locks: keepDetails });
-  assert.deepEqual(defaultKeep(inheritConcept, false), { locks: conceptDefaultLocks, image_locks: [] });
-  assert.deepEqual(defaultKeep(inheritStructure, true), { locks: [], image_locks: [] });
-});
-
-test("a detail is kept from one source, and kept details follow the image in and out", () => {
-  const current = draft({ locks: ["pose"], image_locks: ["identity"] });
-  assert.deepEqual(toggleKeep(current, "pose", "image"), { image_locks: ["identity", "pose"], locks: [] });
-  assert.deepEqual(toggleKeep(current, "identity", "image"), { image_locks: [], locks: ["pose"] });
-  assert.deepEqual(moveKept(current, false), { locks: ["pose", "identity"], image_locks: [] });
-  assert.deepEqual(moveKept(current, true), { locks: [], image_locks: ["pose", "identity"] });
+test("a detail is kept or freed", () => {
+  const current = draft({ locks: ["pose"] });
+  assert.deepEqual(toggleKeep(current, "pose"), { locks: [] });
+  assert.deepEqual(toggleKeep(current, "identity"), { locks: ["pose", "identity"] });
 });
 const item = (number, status, prompt = `prompt ${number}`) => ({ number, status, prompt, idea: null, entries: [],
   similar_to: null, error: null });

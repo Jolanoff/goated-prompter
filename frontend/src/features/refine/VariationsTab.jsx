@@ -2,53 +2,38 @@ import { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
 import { ui } from "../../ui.js";
 import { activeJobStatuses } from "../../useJobPolling.js";
-import { readImageFile } from "../../shared/images.js";
-import { usePastedImage } from "../../shared/usePastedImage.js";
+import { downloadText } from "../../shared/download.js";
 import WorkflowSettingsStatus from "../../shared/workflow/WorkflowSettingsStatus.jsx";
 import { captureApplies, styleChoices, styleFamily, subStyleChoices, unsupportedStyles } from "../../shared/workflow/options.js";
 import AdvancedInstructions from "./AdvancedInstructions.jsx";
 import PackPicker from "./PackPicker.jsx";
 import ProfileBar from "./ProfileBar.jsx";
 import SavedPromptPicker from "./SavedPromptPicker.jsx";
-import { KeepToggles, SourceImage } from "./Sources.jsx";
+import { KeepToggles } from "./Sources.jsx";
 import VariationResults from "./VariationResults.jsx";
 import { usePacks, useProfiles } from "./useLibrary.js";
 import {
   brainstormModes, changeRequested, colorModes, inheritConcept, inheritLength, inheritStructure, matchReference,
-  maxListsPerBatch, maxSeed, maxVariations, panelsWhole, referenceUsages, seedModes,
+  maxListsPerBatch, maxSeed, maxVariations, referenceUsages, seedModes,
 } from "./options.js";
 import {
-  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, defaultKeep, mergeBatch, moveKept,
-  nextBatchSeed, outputTarget, regenerateRequest, toggleKeep, variationsText,
+  applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, defaultKeep, mergeBatch, nextBatchSeed,
+  outputTarget, regenerateRequest, toggleKeep, variationsText,
 } from "./variations.js";
 
-function downloadText(text, name) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 const keepNotes = {
-  [changeRequested]: "Ticked details stay exactly as drawn or written; unticked ones may change. Each detail comes from the image or the prompt.",
+  [changeRequested]: "Ticked details stay exactly as written; unticked ones may change.",
   [inheritConcept]: "Who is there and what they do always stay. Ticked details stay too; the rest of the staging changes.",
 };
 
-/** Variations: an image, a reference prompt or both in, many prompts out. */
+/** Variations: one reference prompt in, many prompts out. */
 export default function VariationsTab({ preferences, job, disabled, canGenerate, targets, lengths, inputs, onGenerate,
-  onCopy, onSavePrompt, canSavePrompt, builderPrompt, savedPrompts, imagesEnabled, noEngine, engineLabel, active,
-  onCancel, view }) {
+  onCopy, onSavePrompt, canSavePrompt, builderPrompt, savedPrompts, noEngine, engineLabel, active, onCancel }) {
   const draft = preferences.draft;
   const update = preferences.update;
   const library = usePacks();
   const profiles = useProfiles();
   const [importing, setImporting] = useState(false);
-  // The source image stays on this page only; it is never written to the saved settings.
-  const [image, setImage] = useState(null);
-  const [notice, setNotice] = useState("");
-  const hasImage = !!image && imagesEnabled;
   const own = job?.kind === "variations" ? job : null;
   const running = !!own && activeJobStatuses.includes(own.status);
   const batchRunning = running && own.id === draft.job_id && !own.result?.regenerate;
@@ -79,71 +64,40 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
   const subStyles = subStyleChoices(inputs.style[0], draft.style);
   const realistic = captureApplies(draft.style, lookTarget);
   const structureOnly = draft.usage === inheritStructure;
-  const byPanel = hasImage && draft.panels !== panelsWhole;
-  // A chosen style is a request of its own, and an image can be recreated as it is, so instructions may stay empty.
-  const asked = draft.instructions.trim() || draft.style !== "Auto" || hasImage;
-  const sourced = structureOnly ? draft.reference.trim() : draft.reference.trim() || hasImage;
-  const ready = canGenerate && sourced && asked && !disabled && packsReady && listCount <= maxListsPerBatch;
+  // A chosen style is a request of its own, so the instructions may stay empty.
+  const asked = draft.instructions.trim() || draft.style !== "Auto";
+  const ready = canGenerate && draft.reference.trim() && asked && !disabled && packsReady && listCount <= maxListsPerBatch;
   const setResults = (results) => update({ results });
-
-  // Details kept from an image that is gone (a reload, a text-only engine) are kept from the prompt instead.
-  useEffect(() => {
-    if (!hasImage && draft.image_locks.length) update(moveKept(draft, false));
-  }, [hasImage, draft, update]);
 
   // A style the target cannot render goes back to Auto.
   useEffect(() => {
     if ((unsupportedStyles[lookTarget] || []).includes(styleFamily(draft.style))) update({ style: "Auto" });
   }, [lookTarget, draft.style, update]);
 
-  async function chooseImage(file) {
-    try {
-      const read = await readImageFile(file);
-      if (!image) update(moveKept(draft, true));
-      setImage(read);
-      setNotice("");
-    } catch (err) { setNotice(err.message); }
-  }
-
-  // A pasted screenshot becomes the source image while this page is open.
-  usePastedImage(view === "refine" && imagesEnabled && !disabled, chooseImage);
-
-  function removeImage() {
-    setImage(null);
-    update(moveKept(draft, false));
-  }
-
   async function generate() {
     const done = draft.results.filter((result) => result.status === "done").length;
     if (done && !window.confirm(`Start a new batch? The ${done} current variations are replaced. Save any you want to keep first.`)) return;
     const seed = nextBatchSeed(draft);
-    const started = await onGenerate("variations", batchRequest(draft, library.packs, seed, hasImage ? image : null));
-    if (started?.id) update({ job_id: started.id, merged: 0, results: [], batch: batchSnapshot(draft, hasImage), seed });
+    const started = await onGenerate("variations", batchRequest(draft, library.packs, seed));
+    if (started?.id) update({ job_id: started.id, merged: 0, results: [], batch: batchSnapshot(draft), seed });
   }
 
   async function regenerate(number) {
     const card = draft.results.find((result) => result.number === number);
-    const request = card && regenerateRequest(draft, number, hasImage ? image : null);
-    if (!request) {
-      if (card) setNotice("This batch was written from an image. Add the image again to regenerate a card.");
-      return;
-    }
+    if (!card) return;
+    const request = regenerateRequest(draft, number);
     // Lock the card before the request, so no edit made while it starts can be overwritten.
     update({ regenerating: { job_id: null, card_id: card.id, number } });
     const started = await onGenerate("variations", request);
     update({ regenerating: started?.id ? { job_id: started.id, card_id: card.id, number } : null });
   }
 
-  const keepRows = [
-    ...(hasImage ? [{ source: "image", label: "Keep from image", kept: draft.image_locks }] : []),
-    { source: "prompt", label: "Keep from prompt", kept: draft.locks },
-  ];
+  const keepRows = [{ source: "prompt", label: "Keep from prompt", kept: draft.locks }];
 
   return <>
     <div className={`${ui.pageHeading} flex-wrap`}>
-      <div className="min-w-0 flex-[1_1_360px]"><h2>Prompt variations</h2><p>Start from an image, a prompt or both. Say what stays and what changes.</p></div>
-      <ProfileBar library={profiles} draft={draft} disabled={disabled}
-        onLoad={(settings) => update({ ...settings, ...moveKept(settings, hasImage) })} />
+      <div className="min-w-0 flex-[1_1_360px]"><h2>Prompt variations</h2><p>Start from a prompt. Say what stays and what changes.</p></div>
+      <ProfileBar library={profiles} draft={draft} disabled={disabled} onLoad={update} />
     </div>
     <WorkflowSettingsStatus settings={preferences} label="Variations" />
     <div className={ui.workflowStatus}>
@@ -151,22 +105,18 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
       <span role="status">{active ? job.status === "cancelling" ? "Ending generation…" : job.progress || "Generating prompt…" : "Ready"}</span>
       {active && <button className={ui.button} onClick={onCancel} disabled={job.status === "cancelling"}>Stop generation</button>}
     </div>
-    {notice && <p className={ui.warningNote} role="alert">{notice}</p>}
     <div className={ui.workspaceGrid}>
       <div className={ui.column}>
         <section className={`${ui.panel} flex flex-col gap-4`} aria-labelledby="variation-sources">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="variation-sources" className="font-display text-base font-bold">Start from</h2>
-            <span className="text-xs text-muted">Image, prompt, or both.</span>
+            <span className="text-xs text-muted">A picture to turn into a prompt? Use Anime ⇄ Realism.</span>
           </div>
           <div className="flex flex-wrap gap-4">
-            <SourceImage image={hasImage ? image : null} panels={draft.panels} enabled={imagesEnabled} disabled={disabled}
-              onImage={chooseImage} onRemove={removeImage} onPanels={(panels) => update({ panels })} />
             <div className="flex min-w-0 flex-[999_1_320px] flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2"><span className="source-tag">Prompt</span>
-                  <label htmlFor="variation-reference" className="text-[13px] text-muted">
-                    Reference prompt{hasImage && !structureOnly ? " (optional with an image)" : ""}</label></div>
+                  <label htmlFor="variation-reference" className="text-[13px] text-muted">Reference prompt</label></div>
                 <div className="flex flex-wrap gap-2">
                   <button className={ui.textButton} disabled={disabled || !builderPrompt?.prompt?.trim()}
                     onClick={() => update({ reference: builderPrompt.prompt, reference_target: builderPrompt.target || null })}>Import from Builder</button>
@@ -175,8 +125,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
               </div>
               <textarea id="variation-reference" className={`${ui.notesInput} min-h-56 flex-1`} value={draft.reference}
                 disabled={disabled} maxLength={100000}
-                placeholder={hasImage ? "Leave empty to work from the image alone, or add a prompt to borrow its people, outfits or wording."
-                  : "Paste one genuinely good prompt: from Civitai, Builder, Saved Prompts or your own."}
+                placeholder="Paste one genuinely good prompt: from Civitai, Builder, Saved Prompts or your own."
                 onChange={(event) => update({ reference: event.target.value })} />
               <label className="flex items-center gap-2 text-xs text-muted">Written for
                 <select className={`${ui.select} h-9 w-auto`} aria-label="Reference target" value={draft.reference_target || ""}
@@ -193,8 +142,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
           <h2 id="variation-change" className="font-display text-base font-bold">What should change?</h2>
           <label className={ui.field}><span className="sr-only">Instructions</span>
             <textarea className={ui.notesInput} value={draft.instructions} disabled={disabled} maxLength={10000}
-              placeholder={hasImage ? "Optional. For example: make it night, or give her a red scarf."
-                : "Different people and places each time, keep the film look. Or: change only the season, one per prompt: spring, summer, autumn."}
+              placeholder="Different people and places each time, keep the film look. Or: change only the season, one per prompt: spring, summer, autumn."
               onChange={(event) => update({ instructions: event.target.value })} />
           </label>
           <div className="flex flex-wrap items-end gap-3">
@@ -223,7 +171,6 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
               </select>
             </label>
           </div>
-          <p className="-mt-1 text-xs leading-relaxed text-muted">Speech bubbles, sound effects and drawing marks are left out or turned into what they show. Ask above to keep any of them.</p>
         </section>
 
         <section className={`${ui.panel} flex flex-col gap-4`} aria-labelledby="variation-usage">
@@ -232,23 +179,22 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
             <legend className="sr-only">Reference usage</legend>
             {referenceUsages.map(([value, hint]) => <label key={value} className={ui.choiceCard}>
               <input type="radio" name="variation-usage" checked={draft.usage === value}
-                onChange={() => update({ usage: value, ...defaultKeep(value, hasImage) })} />
+                onChange={() => update({ usage: value, ...defaultKeep(value) })} />
               <span><b>{value}</b><small>{hint}</small></span>
             </label>)}
           </fieldset>
           {!structureOnly && <>
             <KeepToggles rows={keepRows} disabled={disabled}
-              onToggle={(detail, source) => update(toggleKeep(draft, detail, source))} />
+              onToggle={(detail) => update(toggleKeep(draft, detail))} />
             <p className="text-xs leading-relaxed text-muted">{keepNotes[draft.usage]} Hover an icon for its name.</p>
           </>}
           <label className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-4 text-[13px] font-semibold">
-            {byPanel ? "Prompts per panel" : "Number of prompts"}
+            Number of prompts
             <input className={`${ui.input} w-24`} type="number" min={1} max={maxVariations} value={draft.count}
               disabled={disabled} onChange={(event) => {
                 const count = Math.round(Number(event.target.value));
                 if (count >= 1 && count <= maxVariations) update({ count });
               }} />
-            {byPanel && <span className="text-xs font-normal text-muted">Each panel of the image is written this many times.</span>}
           </label>
         </section>
 
@@ -271,7 +217,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
                     onChange={() => update({ brainstorm: mode })} />{mode}
                 </label>)}
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-muted">Auto skips brainstorming for a single variation, when packs cover every variation, for one prompt per panel, or with “{changeRequested}”.</p>
+              <p className="mt-2 text-xs leading-relaxed text-muted">Auto skips brainstorming for a single variation, when packs cover every variation, or with “{changeRequested}”.</p>
             </fieldset>
             <div className="flex flex-wrap gap-4">
               <label className={`${ui.field} flex-1 basis-52`}><span>Target model</span>
@@ -312,8 +258,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
         </details>
 
         <button className={`${ui.primaryButton} w-full`} disabled={!ready} onClick={generate}>
-          <Layers size={16} />{byPanel ? `Write ${draft.count} prompt${draft.count === 1 ? "" : "s"} per panel`
-            : `Generate ${draft.count} variation${draft.count === 1 ? "" : "s"}`}
+          <Layers size={16} />{`Generate ${draft.count} variation${draft.count === 1 ? "" : "s"}`}
         </button>
       </div>
 

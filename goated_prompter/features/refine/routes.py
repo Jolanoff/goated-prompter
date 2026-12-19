@@ -1,14 +1,12 @@
 """Variations admission, variation packs and saved profiles."""
 
 import asyncio
-from dataclasses import replace
 import uuid
 from aiohttp import web
 
 from ...options.lengths import PROMPT_LENGTH_NAMES
 from ...json_store import atomic_json, read_store
 from ...api.common import STATE, active_job_conflict, engine_request, json_object
-from ...uploaded_images import decode_image
 from .contract import validate_pack, validate_packs, validate_profile, validate_profiles, validate_variation_request
 from .variations import resolve_target
 
@@ -17,14 +15,10 @@ async def variations_endpoint(request):
     state = request.app[STATE]
     payload = await json_object(request)
     settings = payload.pop("settings", {})
-    image = payload.pop("image", None)
     if not isinstance(settings, dict):
         raise ValueError("settings must be an object.")
-    workflow = validate_variation_request(payload, has_image=image is not None)
+    workflow = validate_variation_request(payload)
     config = state.config()
-    vision = config.get("vision", {})
-    dimension = vision.get("max_image_dimension", 1344) if isinstance(vision, dict) else 1344
-    encoded = await asyncio.to_thread(decode_image, image, dimension)
     async with state.admission:
         if (conflict := active_job_conflict(state, "Wait for the active generation before writing variations.")) is not None:
             return conflict
@@ -34,7 +28,6 @@ async def variations_endpoint(request):
         director_request = engine_request(
             state, config, settings, idea=workflow["reference"], target_model=target,
             prompt_length=workflow["length"] if workflow["length"] in PROMPT_LENGTH_NAMES else "Medium")
-        director_request = replace(director_request, image=encoded)
         return web.json_response(state.start_job("variations", director_request, config, True, workflow), status=202)
 
 

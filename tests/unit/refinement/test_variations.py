@@ -8,10 +8,9 @@ from goated_prompter.features.refine.contract import (
     default_variations_draft, validate_packs, validate_profiles, validate_variation_request, validate_variations_draft,
 )
 from goated_prompter.features.refine.prompting import (
-    build_brainstorm_messages, build_panel_messages, build_variation_messages, builtin_variation_instructions,
-    variation_item_text,
+    build_brainstorm_messages, build_variation_messages, builtin_variation_instructions, variation_item_text,
 )
-from goated_prompter.features.refine.variations import panel_ideas, resolve_target, should_brainstorm
+from goated_prompter.features.refine.variations import resolve_target, should_brainstorm
 from goated_prompter.features.refine.variety import (
     distribute, earlier_prompts, find_duplicate, parse_ideas, used_summary, variation_seed,
 )
@@ -213,7 +212,8 @@ class MessageTests(unittest.TestCase):
 
     def test_no_target_guide_length_or_image_rules_by_default(self):
         system, _user = self.messages(variation_item_text(1, 1))
-        for absent in ("TARGET MODEL", "LENGTH", "Keep exactly as", "drawing depicts", "Recreate the reference image"):
+        for absent in ("TARGET MODEL", "LENGTH", "Keep exactly as", "drawing depicts", "Recreate the reference image",
+                       "natural, believable colours"):
             self.assertNotIn(absent, system)
         self.assertIn("Free to change between prompts: who each person is", system)
 
@@ -225,27 +225,16 @@ class MessageTests(unittest.TestCase):
         self.assertIn("TARGET MODEL\nguide text", system)
         self.assertIn("LENGTH\nlength text", system)
 
-    def test_kept_details_name_their_source_and_structure_keeps_none(self):
-        system, _user = build_variation_messages("", "", CHANGE_REQUESTED, variation_item_text(1, 1),
-                                                 builtin_variation_instructions(), locks=["outfit"],
-                                                 image_locks=["identity", "pose"], image=True)
-        self.assertIn("Keep exactly as the reference image shows them: who each person is (face, hair, build), "
-                      "poses and body placement.", system)
+    def test_kept_details_come_from_the_prompt_and_structure_keeps_none(self):
+        system, _user = build_variation_messages(REFERENCE, "", CHANGE_REQUESTED, variation_item_text(1, 1),
+                                                 builtin_variation_instructions(), locks=["outfit"])
         self.assertIn("Keep exactly as the reference prompt has them: clothing and accessories.", system)
-        self.assertIn("Recreate the reference image as one finished prompt", system)
-        self.assertNotIn("Copy the reference sentence by sentence", system)
-        self.assertIn("describe what the drawing depicts", system)
-        self.assertIn("natural, believable colours", system)
+        self.assertIn("Copy the reference sentence by sentence", system)
         structure, _user = build_variation_messages("outline", "New rooms.", INHERIT_STRUCTURE,
                                                     variation_item_text(1, 1), builtin_variation_instructions())
         self.assertNotIn("KEPT DETAILS", structure)
 
-    def test_an_image_alone_sends_no_empty_reference_prompt_and_no_caption_keeping(self):
-        system, user = build_variation_messages("", "", CHANGE_REQUESTED, variation_item_text(1, 1),
-                                                builtin_variation_instructions(), image=True)
-        self.assertNotIn("REFERENCE PROMPT", user)
-        self.assertNotIn("Keep them as typographic overlays", user)
-        self.assertIn("together with the words written in them", system)
+    def test_recreating_keeps_overlaid_captions_as_overlays(self):
         _system, written = build_variation_messages(REFERENCE, "Add a sign.", CHANGE_REQUESTED, variation_item_text(1, 1),
                                                     builtin_variation_instructions())
         self.assertIn("Keep them as typographic overlays", written)
@@ -262,24 +251,6 @@ class MessageTests(unittest.TestCase):
         system, _user = self.messages(variation_item_text(1, 1), colors="As drawn")
         self.assertIn("Keep the source's own colours", system)
         self.assertNotIn("drawing depicts", system)
-
-    def test_a_panel_prompt_recreates_only_its_panel(self):
-        text = variation_item_text(2, 4, idea="Panel 2: A reader turns a page by the window.", panel=True)
-        self.assertIn("recreates only one panel of the reference image. Panel 2: A reader turns a page", text)
-        self.assertNotIn("Idea for this prompt", text)
-
-    def test_each_panel_is_written_as_often_as_asked_and_keeps_its_number(self):
-        self.assertEqual(panel_ideas(["A door.", "A window."], 2),
-                         ["Panel 1: A door.", "Panel 1: A door.", "Panel 2: A window.", "Panel 2: A window."])
-        self.assertTrue(all(len(idea) <= 300 for idea in panel_ideas(["x" * 300] * 12, 1)))
-
-    def test_panels_are_listed_in_the_chosen_reading_order(self):
-        system, user = build_panel_messages("Each panel, right to left", builtin_variation_instructions())
-        self.assertIn("start with the panel in the top right corner", system)
-        other, _user = build_panel_messages("Each panel, left to right", builtin_variation_instructions())
-        self.assertIn("start with the panel in the top left corner", other)
-        self.assertNotIn("{order}", system)
-        self.assertIn("attached reference image", user)
 
     def test_a_chosen_style_is_sent_as_a_requested_change(self):
         system, user = build_variation_messages(REFERENCE, "", CHANGE_REQUESTED, variation_item_text(1, 1),
@@ -304,28 +275,30 @@ class MessageTests(unittest.TestCase):
 
 
 class ContractTests(unittest.TestCase):
-    def test_an_image_makes_the_reference_prompt_and_instructions_optional(self):
-        workflow = validate_variation_request({"reference": "", "instructions": "", "usage": CHANGE_REQUESTED,
-                                               "count": 1, "image_locks": ["identity"], "panels": "Whole image"},
-                                              has_image=True)
-        self.assertEqual((workflow["reference"], workflow["image_locks"], workflow["has_image"]), ("", ["identity"], True))
+    def test_the_reference_prompt_is_required(self):
         with self.assertRaises(ValueError):
             request(reference="", instructions="")
         with self.assertRaises(ValueError):
-            validate_variation_request({"reference": "", "usage": INHERIT_STRUCTURE, "count": 1}, has_image=True)
+            validate_variation_request({"reference": "", "usage": INHERIT_STRUCTURE, "count": 1})
 
-    def test_a_detail_is_kept_from_one_source_and_image_settings_need_an_image(self):
-        with self.assertRaises(ValueError):
-            validate_variation_request({"reference": REFERENCE, "usage": CHANGE_REQUESTED, "count": 1,
-                                        "locks": ["pose"], "image_locks": ["pose"]}, has_image=True)
-        workflow = request(image_locks=["pose"], panels="Each panel, left to right")
-        self.assertEqual((workflow["image_locks"], workflow["panels"]), ([], "Whole image"))
+    def test_image_settings_saved_before_pictures_moved_out_still_load(self):
+        draft = validate_variations_draft({"locks": ["pose"], "image_locks": ["identity"],
+                                           "panels": "Each panel, right to left"})
+        self.assertEqual(draft["locks"], ["pose", "identity"])
+        self.assertNotIn("panels", draft)
+        self.assertNotIn("image_locks", draft)
+        batch = {"reference": "", "reference_target": None, "instructions": "", "usage": CHANGE_REQUESTED,
+                 "target": "Match reference", "length": "Inherit", "locks": [], "total": 2, "has_image": True,
+                 "image_locks": ["identity"], "panels": "Whole image"}
+        self.assertIsNone(validate_variations_draft({"batch": batch})["batch"])
 
     def test_profiles_keep_settings_only_with_unique_names(self):
-        settings = {"usage": "Change only", "locks": ["outfit"], "image_locks": ["identity"], "seed": 7}
+        settings = {"usage": "Change only", "locks": ["outfit"], "image_locks": ["identity"], "panels": "Whole image",
+                    "seed": 7}
         saved = validate_profiles({"profiles": [{"id": "p1", "name": " Panels ", "settings": settings}]})["profiles"][0]
-        self.assertEqual((saved["name"], saved["settings"]["usage"], saved["settings"]["seed"]),
-                         ("Panels", CHANGE_REQUESTED, 7))
+        self.assertEqual((saved["name"], saved["settings"]["usage"], saved["settings"]["seed"],
+                          saved["settings"]["locks"]), ("Panels", CHANGE_REQUESTED, 7, ["outfit", "identity"]))
+        self.assertNotIn("image_locks", saved["settings"])
         self.assertNotIn("reference", saved["settings"])
         for bad in ({"reference": "A room."}, {"results": []}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -421,10 +394,9 @@ class ContractTests(unittest.TestCase):
             validate_variations_draft({"results": [result, {**result, "number": 2}]})
         batch = {"reference": "A room.", "reference_target": None, "instructions": "Other rooms.",
                  "usage": "Same concept", "target": "Match reference", "length": "Inherit", "locks": [], "total": 3}
-        # Batches saved before Style, Capture and the image settings existed load with their defaults.
+        # Batches saved before Style, Capture and Colors existed load with their defaults.
         self.assertEqual(validate_variations_draft({"batch": batch})["batch"],
-                         {**batch, "usage": INHERIT_CONCEPT, "style": "Auto", "capture": "Auto", "image_locks": [],
-                          "has_image": False, "panels": "Whole image", "colors": "Natural"})
+                         {**batch, "usage": INHERIT_CONCEPT, "style": "Auto", "capture": "Auto", "colors": "Natural"})
         with self.assertRaises(ValueError):
             validate_variations_draft({"batch": {**batch, "total": 0}})
 

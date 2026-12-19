@@ -19,7 +19,7 @@ function Reasons({ reasons, picked, disabled, onChange }) {
 }
 
 /** Reject or restore, and delete for good. Delete asks for a second click (or a second Delete key in the viewer). */
-function ImageActions({ run, image, view, gallery, busy, armed, onArm, onChange }) {
+function ImageActions({ run, image, gallery, busy, armed, onArm, onChange }) {
   const key = imageKey(run, image);
   const rejected = !!image.rejected;
   return <>
@@ -39,7 +39,7 @@ function ImageActions({ run, image, view, gallery, busy, armed, onArm, onChange 
 }
 
 /** One image at a time, large, with arrows (or the arrow keys) to move through the images the view shows. */
-function ImageViewer({ items, position, view, gallery, working, armed, onArm, onMove, onClose, onCopy, onChange }) {
+function ImageViewer({ items, position, gallery, working, armed, onArm, onMove, onClose, onCopy, onChange }) {
   const dialog = useRef(null);
   const item = position === null ? null : items[position];
   useEffect(() => {
@@ -89,7 +89,7 @@ function ImageViewer({ items, position, view, gallery, working, armed, onArm, on
           {image.prompt || "No prompt could be matched to this image."}</p>
         {image.prompt && <button className={`${ui.button} justify-self-start`} onClick={() => onCopy(image.prompt)}>
           <Copy size={14} aria-hidden="true" />Copy prompt</button>}
-        <ImageActions run={run} image={image} view={view} gallery={gallery} busy={working === key} armed={armed}
+        <ImageActions run={run} image={image} gallery={gallery} busy={working === key} armed={armed}
           onArm={onArm} onChange={onChange} />
         <p className="text-[11px] text-muted">← → move between images · Delete twice deletes · Esc closes</p>
       </aside>
@@ -225,7 +225,7 @@ export default function GalleryTab({ visible, job, onCopy }) {
         })}
       </div>
     </section>)}
-    <ImageViewer items={items} position={shown} view={view} gallery={gallery} working={working} armed={armed}
+    <ImageViewer items={items} position={shown} gallery={gallery} working={working} armed={armed}
       onArm={setArmed} onMove={(step) => setPosition(stepPosition(shown, step, items.length))}
       onClose={() => setPosition(null)} onCopy={onCopy} onChange={change} />
   </div>;

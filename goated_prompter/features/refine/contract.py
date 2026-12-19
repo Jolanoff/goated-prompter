@@ -6,8 +6,8 @@ from ...options.targets import TARGET_MODEL_NAMES, canonical_target
 from ...options.variations import (
     BRAINSTORM_MODES, CHANGE_REQUESTED, COLOR_MODES, INHERIT_LENGTH, INHERIT_STRUCTURE, KEEP_DETAILS,
     MATCH_REFERENCE, MAX_ENTRY_CHARS, MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS, MAX_PACK_ENTRIES,
-    MAX_PACK_NAME_CHARS, MAX_PACKS, MAX_PROFILES, MAX_SEED, MAX_VARIATIONS, PACK_DISTRIBUTIONS, PANEL_MODES,
-    PANELS_WHOLE, REFERENCE_USAGE_ALIASES, REFERENCE_USAGES, SEED_MODES,
+    MAX_PACK_NAME_CHARS, MAX_PACKS, MAX_PROFILES, MAX_SEED, MAX_VARIATIONS, PACK_DISTRIBUTIONS,
+    REFERENCE_USAGE_ALIASES, REFERENCE_USAGES, SEED_MODES,
 )
 from ...workspace_store import locks, text
 from .variety import MAX_IDEA_CHARS
@@ -16,6 +16,9 @@ MAX_PROMPT_CHARS = 100000
 MAX_INSTRUCTION_CHARS = 10000
 MAX_ERROR_CHARS = 2000
 RESULT_STATUSES = ("done", "failed", "stopped")
+# Image settings of drafts, batches and profiles saved while Variations still took a reference image. Pictures are now
+# the Anime ⇄ Realism tab's; these fields are dropped on load, and details kept from the image are kept from the prompt.
+RETIRED_IMAGE_FIELDS = ("image_locks", "panels", "has_image")
 
 
 def _choice(value, options, name):
@@ -51,9 +54,9 @@ def _target(value, *, allow_match):
     return value
 
 
-def _instructions(value, style, has_image=False):
-    # A chosen style is itself a request, and an image can be recreated as it is, so the instructions may stay empty.
-    return text(value, "Instructions", MAX_INSTRUCTION_CHARS, optional=style != "Auto" or has_image).strip()
+def _instructions(value, style):
+    # A chosen style is itself a request, so the instructions may stay empty.
+    return text(value, "Instructions", MAX_INSTRUCTION_CHARS, optional=style != "Auto").strip()
 
 
 def _look(style, capture, target, reference_target):
@@ -106,18 +109,21 @@ def _idea(value):
     return None if value in (None, "") else text(value, "Idea", MAX_IDEA_CHARS)
 
 
-def _kept(prompt_locks, image_locks):
-    """Details kept from the reference prompt and from the reference image; a detail has one source at most."""
-    prompt_locks, image_locks = locks(prompt_locks), locks(image_locks)
-    if set(prompt_locks) & set(image_locks):
-        raise ValueError("Keep each detail from the image or from the prompt, not both.")
-    return prompt_locks, image_locks
+def _without_image(value):
+    """A saved record without its retired image settings; details it kept from the image are kept from the prompt."""
+    if not isinstance(value, dict) or not value.keys() & set(RETIRED_IMAGE_FIELDS):
+        return value
+    kept = value.get("locks", [])
+    from_image = value.get("image_locks", [])
+    if isinstance(kept, list) and isinstance(from_image, list):
+        kept = kept + [detail for detail in from_image if detail not in kept]
+    record = {key: item for key, item in value.items() if key not in RETIRED_IMAGE_FIELDS}
+    return {**record, "locks": kept} if "locks" in value or from_image else record
 
 
-def validate_variation_request(payload, *, has_image=False):
+def validate_variation_request(payload):
     """The admitted Variations workflow. A request with ``regenerate`` rewrites one card and keeps its idea and
-    list entries; the cards it must differ from come in ``regenerate.others``. With a reference image the reference
-    prompt and the instructions are optional."""
+    list entries; the cards it must differ from come in ``regenerate.others``."""
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object.")
     usage = _usage(payload.get("usage", CHANGE_REQUESTED))
@@ -128,23 +134,18 @@ def validate_variation_request(payload, *, has_image=False):
     target = _target(payload.get("target", MATCH_REFERENCE), allow_match=True)
     style, capture = _look(payload.get("style", "Auto"), payload.get("capture", "Auto"), target, reference_target)
     structure = usage == INHERIT_STRUCTURE
-    kept, from_image = _kept([] if structure else payload.get("locks", []),
-                             [] if structure or not has_image else payload.get("image_locks", []))
     workflow = {
         "operation": "variations",
-        "reference": text(payload.get("reference", ""), "Reference prompt", MAX_PROMPT_CHARS, optional=has_image),
+        "reference": text(payload.get("reference", ""), "Reference prompt", MAX_PROMPT_CHARS),
         "reference_target": reference_target,
-        "instructions": _instructions(payload.get("instructions", ""), style, has_image),
+        "instructions": _instructions(payload.get("instructions", ""), style),
         "usage": usage,
         "style": style,
         "capture": capture,
         "brainstorm": _choice(payload.get("brainstorm", BRAINSTORM_MODES[0]), BRAINSTORM_MODES, "brainstorm setting"),
         "target": target,
         "length": _choice(payload.get("length", INHERIT_LENGTH), (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-        "locks": kept,
-        "image_locks": from_image,
-        "has_image": has_image,
-        "panels": _choice(payload.get("panels", PANELS_WHOLE), PANEL_MODES, "panel setting") if has_image else PANELS_WHOLE,
+        "locks": [] if structure else locks(payload.get("locks", [])),
         "colors": _choice(payload.get("colors", COLOR_MODES[0]), COLOR_MODES, "colour setting"),
         "lists": [_list(item) for item in lists],
         # The batch seed deals the packs and seeds each variation's sampling; None lets the engine choose.
@@ -183,9 +184,8 @@ def default_variations_draft():
     # "active" was the old Refine/Variations mode switch; saved drafts may still carry it.
     return {"active": False, "reference": "", "reference_target": None, "instructions": "",
             "usage": CHANGE_REQUESTED, "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
-            "length": INHERIT_LENGTH, "locks": list(KEEP_DETAILS), "image_locks": [], "packs": [], "list_text": "",
-            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto",
-            "panels": PANEL_MODES[1], "colors": COLOR_MODES[0],
+            "length": INHERIT_LENGTH, "locks": list(KEEP_DETAILS), "packs": [], "list_text": "",
+            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto", "colors": COLOR_MODES[0],
             "seed": 0, "seed_mode": SEED_MODES[0], "job_id": None,
             "merged": 0, "batch": None, "regenerating": None, "results": []}
 
@@ -195,25 +195,24 @@ def _batch(value):
     if value is None:
         return None
     fields = {"reference", "reference_target", "instructions", "usage", "target", "length", "locks", "total"}
-    # Style, capture and the image settings came later; batches saved before them used none.
-    later = {"style", "capture", "image_locks", "panels", "colors", "has_image"}
-    if not isinstance(value, dict) or not fields <= set(value) <= fields | later:
+    # Style, capture and colours came later; batches saved before them used none.
+    later = {"style", "capture", "colors"}
+    if not isinstance(value, dict) or not fields <= set(value) <= fields | later | set(RETIRED_IMAGE_FIELDS):
         raise ValueError("Invalid batch settings.")
-    has_image = value.get("has_image", False)
-    if not isinstance(has_image, bool):
-        raise ValueError("Invalid batch settings.")
+    # A batch written from a picture can no longer be regenerated here: the page keeps its cards, not the batch.
+    if value.get("has_image") is True:
+        return None
+    value = _without_image(value)
     reference_target = _optional_target(value["reference_target"])
     style, capture = _look(value.get("style", "Auto"), value.get("capture", "Auto"), value["target"], reference_target)
-    kept, from_image = _kept(value["locks"], value.get("image_locks", []))
-    return {"reference": text(value["reference"], "Reference prompt", MAX_PROMPT_CHARS, optional=has_image),
+    return {"reference": text(value["reference"], "Reference prompt", MAX_PROMPT_CHARS),
             "reference_target": reference_target,
-            "instructions": _instructions(value["instructions"], style, has_image),
+            "instructions": _instructions(value["instructions"], style),
             "style": style, "capture": capture,
             "usage": _usage(value["usage"]),
             "target": _target(value["target"], allow_match=True),
             "length": _choice(value["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-            "locks": kept, "image_locks": from_image, "has_image": has_image,
-            "panels": _choice(value.get("panels", PANELS_WHOLE), PANEL_MODES, "panel setting"),
+            "locks": locks(value["locks"]),
             "colors": _choice(value.get("colors", COLOR_MODES[0]), COLOR_MODES, "colour setting"),
             "total": _count(value["total"], "Batch size")}
 
@@ -250,6 +249,7 @@ def _result(value):
 
 def validate_variations_draft(value):
     defaults = default_variations_draft()
+    value = _without_image(value)
     if not isinstance(value, dict) or value.keys() - defaults.keys():
         raise ValueError("Invalid variations settings fields.")
     draft = {**defaults, **value}
@@ -280,8 +280,7 @@ def validate_variations_draft(value):
         "brainstorm": _choice(draft["brainstorm"], BRAINSTORM_MODES, "brainstorm setting"),
         "target": _target(draft["target"], allow_match=True),
         "length": _choice(draft["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
-        **dict(zip(("locks", "image_locks"), _kept(draft["locks"], draft["image_locks"]))),
-        "panels": _choice(draft["panels"], PANEL_MODES, "panel setting"),
+        "locks": locks(draft["locks"]),
         "colors": _choice(draft["colors"], COLOR_MODES, "colour setting"),
         "packs": packs,
         "list_text": text(draft["list_text"], "Pasted list", MAX_PROMPT_CHARS, optional=True),
@@ -333,17 +332,18 @@ def validate_pack(record):
             "entries": _entries(record.get("entries"), name)}
 
 
-# What a saved profile restores: how a batch is written, not its sources (reference, image) or its results.
-PROFILE_SETTINGS = ("instructions", "usage", "style", "capture", "colors", "panels", "locks", "image_locks", "count",
-                    "brainstorm", "target", "length", "packs", "list_text", "list_distribution", "seed", "seed_mode")
+# What a saved profile restores: how a batch is written, not its source (reference) or its results.
+PROFILE_SETTINGS = ("instructions", "usage", "style", "capture", "colors", "locks", "count", "brainstorm", "target",
+                    "length", "packs", "list_text", "list_distribution", "seed", "seed_mode")
 
 
 def validate_profile(record):
     if not isinstance(record, dict) or set(record) != {"id", "name", "settings"} or not isinstance(record["settings"], dict):
         raise ValueError("A profile has an id, a name and its settings.")
-    if record["settings"].keys() - set(PROFILE_SETTINGS):
+    saved = _without_image(record["settings"])
+    if saved.keys() - set(PROFILE_SETTINGS):
         raise ValueError("Invalid profile settings fields.")
-    settings = validate_variations_draft(record["settings"])
+    settings = validate_variations_draft(saved)
     return {"id": _record_id(record["id"], "Profile"),
             "name": text(record["name"], "Profile name", MAX_PACK_NAME_CHARS).strip(),
             "settings": {key: settings[key] for key in PROFILE_SETTINGS}}

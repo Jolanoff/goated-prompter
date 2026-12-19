@@ -13,13 +13,10 @@ REFERENCE_USAGE_ALIASES = {
     "Inherit concept": INHERIT_CONCEPT,
     "Change what's requested": CHANGE_REQUESTED,
 }
-# The details a batch can keep from the reference image or the reference prompt; the rest are free to change.
+# The details a batch can keep from the reference prompt; the rest are free to change.
 KEEP_DETAILS = ("identity", "outfit", "pose", "scene", "camera", "lighting", "colors")
 # Details kept when New shots is chosen with nothing kept: the people, their clothes and the palette stay.
 CONCEPT_DEFAULT_LOCKS = ("identity", "outfit", "colors")
-# How a reference image is read: as one picture, or one prompt per panel in a reading order.
-PANELS_WHOLE = "Whole image"
-PANEL_MODES = (PANELS_WHOLE, "Each panel, right to left", "Each panel, left to right")
 # Colours of a drawn or toned source: believable natural colours, or the source's own.
 COLOR_MODES = ("Natural", "As drawn")
 PACK_DISTRIBUTIONS = ("Ordered", "Shuffle", "Random")

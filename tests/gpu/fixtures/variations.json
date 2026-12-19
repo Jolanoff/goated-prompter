@@ -262,43 +262,6 @@
       }
     },
     {
-      "id": "panels-standin-realistic",
-      "covers": "A drawn three-panel page read right to left becomes one realistic prompt per panel, without the balloon text, sound effect or panel borders",
-      "image": "standin-page",
-      "expected_count": 3,
-      "absent": ["HELLO", "WHOOSH", "panel", "speech bubble", "balloon"],
-      "request": {
-        "reference": "",
-        "instructions": "",
-        "usage": "Recreate it",
-        "style": "Realistic",
-        "image_locks": ["identity", "outfit", "pose", "scene", "camera", "lighting", "colors"],
-        "locks": [],
-        "panels": "Each panel, right to left",
-        "colors": "Natural",
-        "reference_target": "Krea 2",
-        "count": 1,
-        "seed": 1
-      }
-    },
-    {
-      "id": "whole-image-standin",
-      "covers": "The same page as one picture: every element described, drawing marks turned into what they show",
-      "image": "standin-page",
-      "absent": ["HELLO", "WHOOSH", "speech bubble", "balloon"],
-      "request": {
-        "reference": "",
-        "instructions": "Make it a single real photograph of the whole scene.",
-        "usage": "Recreate it",
-        "image_locks": ["identity", "outfit", "pose", "scene", "camera", "lighting", "colors"],
-        "locks": [],
-        "panels": "Whole image",
-        "reference_target": "Krea 2",
-        "count": 1,
-        "seed": 1
-      }
-    },
-    {
       "id": "comic-concept-swap-style",
       "covers": "The same comic reference with the Style select on Realistic: the look comes from the chosen style, not only from the typed instruction",
       "absent": [
