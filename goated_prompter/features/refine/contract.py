@@ -16,8 +16,8 @@ MAX_PROMPT_CHARS = 100000
 MAX_INSTRUCTION_CHARS = 10000
 MAX_ERROR_CHARS = 2000
 RESULT_STATUSES = ("done", "failed", "stopped")
-# Image settings of drafts, batches and profiles saved while Variations still took a reference image. Pictures are now
-# the Anime ⇄ Realism tab's; these fields are dropped on load, and details kept from the image are kept from the prompt.
+# Image settings of drafts, batches and profiles saved while Variations still took a reference image. These fields are
+# dropped on load, and details kept from the image are kept from the prompt.
 RETIRED_IMAGE_FIELDS = ("image_locks", "panels", "has_image")
 
 

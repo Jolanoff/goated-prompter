@@ -66,7 +66,7 @@ VARIATION_INSTRUCTIONS = {
         "prompts."
     ),
 }
-# Sections that left with the reference image (now the Anime ⇄ Realism tab); saved overrides of them are dropped.
+# Sections that left with the reference image; saved overrides of them are dropped.
 RETIRED_INSTRUCTIONS = ("recreate_image", "drawn_source", "panels")
 # Keep the saved Advanced instruction keys stable across display name changes.
 USAGE_SECTIONS = {INHERIT_CONCEPT: "same_concept", CHANGE_REQUESTED: "change_only", INHERIT_STRUCTURE: "format_only"}

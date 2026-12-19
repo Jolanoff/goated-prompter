@@ -291,19 +291,18 @@ The app writes prompts; the quality and faithfulness of the generated descriptio
 
 ### Variations
 
-Open **Variations** from the sidebar. Start from an image, a reference prompt, or both: drop an image into **Reference image** or paste a screenshot with Ctrl+V, paste or import a prompt, or click **Make variations** under Builder output. Say what should change (or nothing, to recreate an image as it is), pick how the sources are used and how many prompts to write.
+Open **Variations** from the sidebar. Paste or import a reference prompt, or click **Make variations** under Builder output. Say what should change, pick how the prompt is used and how many prompts to write.
 
-1. **Recreate it** keeps every detail and changes only the look (Style, Capture, Colors) and what you ask. From an image it describes the whole picture; from a prompt it is a precise edit.
+1. **Recreate it** keeps every detail and changes only the look (Style, Capture, Colors) and what you ask: a precise edit.
 2. **New shots** keeps who is there, what they do and the theme, and changes poses, viewpoint, place and light.
 3. **New scenes** borrows only the writing pattern of a reference prompt and writes new scenes from your request.
-4. **Keep from image** and **Keep from prompt** are small toggles for people, outfit, pose, setting, camera angle, lighting and colors (hover one for its name). A ticked detail stays as its source has it; an unticked one may change. Each detail comes from one source.
-5. **Panels** reads a comic or manga page panel by panel, right to left or left to right, or the whole image as one picture. With panels, **Prompts per panel** sets how many prompts each panel gets; otherwise **Number of prompts** sets the batch size. Speech balloons, sound effects and panel borders are left out, and drawing marks become what they show. **Colors: Natural** gives black-and-white pages believable colors.
-6. **Packs** give every prompt one entry from each selected pack (Ordered, Shuffle or Random).
-7. **Seed** and **Seed control** in Advanced settings repeat or vary a batch: the same seed and settings deal the same pack entries and usually write the same prompts.
-8. **Profiles** save how a batch is written (mode, toggles, look, panels, packs, seed and instructions) under a name, so you can switch back to it. They do not save the image, the reference prompt or results.
-9. Each card can be copied, saved, regenerated, deleted or used as the next reference. **Copy all** and **Download TXT** give one prompt per line, ready for a prompt-list node.
+4. **Keep from prompt** is a row of small toggles for people, outfit, pose, setting, camera angle, lighting and colors (hover one for its name). A ticked detail stays as the prompt has it; an unticked one may change.
+5. **Packs** give every prompt one entry from each selected pack (Ordered, Shuffle or Random).
+6. **Seed** and **Seed control** in Advanced settings repeat or vary a batch: the same seed and settings deal the same pack entries and usually write the same prompts.
+7. **Profiles** save how a batch is written (mode, toggles, look, packs, seed and instructions) under a name, so you can switch back to it. They do not save the reference prompt or results.
+8. Each card can be copied, saved, regenerated, deleted or used as the next reference. **Copy all** and **Download TXT** give one prompt per line, ready for a prompt-list node.
 
-The image stays in the page only: after a reload, add it again. Images need a prompt engine with a vision projector (an mmproj). A requested or kept detail is named only where the chosen pose and viewpoint would show it, so a detail on the back of an object is left out of front views instead of being moved.
+A requested or kept detail is named only where the chosen pose and viewpoint would show it, so a detail on the back of an object is left out of front views instead of being moved.
 
 <details>
 <summary><strong>Autosave and advanced instructions</strong></summary>

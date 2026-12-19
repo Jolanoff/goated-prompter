@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
 import { ui } from "../../ui.js";
 import { activeJobStatuses } from "../../useJobPolling.js";
-import { downloadText } from "../../shared/download.js";
 import WorkflowSettingsStatus from "../../shared/workflow/WorkflowSettingsStatus.jsx";
 import { captureApplies, styleChoices, styleFamily, subStyleChoices, unsupportedStyles } from "../../shared/workflow/options.js";
 import AdvancedInstructions from "./AdvancedInstructions.jsx";
@@ -20,6 +19,15 @@ import {
   applyRegenerate, batchCards, batchLists, batchRequest, batchSnapshot, defaultKeep, mergeBatch, nextBatchSeed,
   outputTarget, regenerateRequest, toggleKeep, variationsText,
 } from "./variations.js";
+
+function downloadText(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 const keepNotes = {
   [changeRequested]: "Ticked details stay exactly as written; unticked ones may change.",
@@ -108,10 +116,7 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
     <div className={ui.workspaceGrid}>
       <div className={ui.column}>
         <section className={`${ui.panel} flex flex-col gap-4`} aria-labelledby="variation-sources">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="variation-sources" className="font-display text-base font-bold">Start from</h2>
-            <span className="text-xs text-muted">A picture to turn into a prompt? Use Anime ⇄ Realism.</span>
-          </div>
+          <h2 id="variation-sources" className="font-display text-base font-bold">Start from</h2>
           <div className="flex flex-wrap gap-4">
             <div className="flex min-w-0 flex-[999_1_320px] flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">

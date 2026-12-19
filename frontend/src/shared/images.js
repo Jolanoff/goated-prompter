@@ -1,4 +1,4 @@
-// Reference images read in the browser before generation (Builder slots, the Variations source image).
+// Reference images read in the browser before generation (Builder slots).
 
 export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 export const maxImageBytes = 20 * 1024 * 1024;

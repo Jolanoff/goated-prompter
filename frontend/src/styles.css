@@ -438,10 +438,6 @@
   .variation-chip[data-tone=accent] { border-color: var(--select-border); background: var(--color-selected); color: var(--color-accent); }
   .variation-chip[data-tone=warning] { border-color: color-mix(in srgb, var(--warning) 35%, var(--line)); background: var(--warning-bg); color: var(--warning); }
   .source-tag { padding: 2px 7px; border-radius: 5px; background: var(--color-accent); color: var(--on-action); font-size: 11px; font-weight: 700; text-transform: uppercase; }
-  .source-drop { display: flex; aspect-ratio: 4 / 5; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; border: 1px dashed var(--control-border); border-radius: 10px; background: var(--raised); color: var(--color-muted); font-size: 13px; text-align: center; cursor: pointer; }
-  .source-drop:hover { border-color: var(--control-hover); }
-  .source-drop:focus-within { outline: 3px solid var(--color-accent); outline-offset: 3px; }
-  .source-drop small { font-size: 12px; }
   .keep-toggle { position: relative; display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid var(--color-line); border-radius: 8px; background: var(--control); color: var(--color-muted); cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
   .keep-toggle:hover { border-color: var(--control-hover); }
   .keep-toggle[aria-pressed=true] { border-color: var(--select-border); background: var(--color-selected); color: var(--color-accent); }

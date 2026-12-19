@@ -45,7 +45,6 @@ class OptionParityTests(unittest.TestCase):
         self.assertEqual(tuple(exported(path, "packDistributions")), variations.PACK_DISTRIBUTIONS)
         self.assertEqual(tuple(exported(path, "conceptDefaultLocks")), variations.CONCEPT_DEFAULT_LOCKS)
         self.assertEqual(tuple(exported(path, "keepDetails")), variations.KEEP_DETAILS)
-        self.assertEqual(tuple(exported(path, "panelModes")), variations.PANEL_MODES)
         self.assertEqual(tuple(exported(path, "colorModes")), variations.COLOR_MODES)
         self.assertEqual(tuple(exported(path, "profileSettings")), PROFILE_SETTINGS)
         self.assertEqual(tuple(exported(path, "brainstormModes")), variations.BRAINSTORM_MODES)
