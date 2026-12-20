@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import contextmanager
+import json
 from pathlib import Path
 import tempfile
 import threading
@@ -59,6 +60,15 @@ class ScriptedBackend(GoatedPrompterBackend):
 
 def variation(index):
     return REFERENCE.replace("in a wooden chair beside a tall window", SETTINGS[index])
+
+
+def edit_review(*, source=None, evidence="", issue=""):
+    """A scripted response to the same grounded review used by the app."""
+    issues = [] if source is None else [
+        {"category": "scene_fidelity", "kind": "scene_drift", "index": 0, "source_quote": source,
+         "evidence": evidence, "message": issue}]
+    return json.dumps({"checks": {"action_fidelity": "pass", "scene_fidelity": "fail" if issues else "pass"},
+                       "accepted_facts": [], "issues": issues})
 
 
 class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
@@ -211,6 +221,98 @@ class VariationEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["result"]["items"][0]["prompt"], changed)
         self.assertEqual(len(self.backend.calls), 1)
         self.assertIn(REFERENCE, self.backend.writes()[0].user_message)
+
+    async def test_precise_pack_edits_share_requested_wording_without_rewriting_or_sharing_people(self):
+        source = "An assistant stands by the door. A reader sits by a window and holds a book."
+        shared = "A tall oak bookcase full of old travel journals stands behind the reader. "
+        objects = ["map", "globe"]
+        prompts = [shared + source.replace("a book", "a " + value) for value in objects]
+        self.backend.answers = [prompts[0], edit_review(), prompts[1], edit_review()]
+        result = await self.terminal(await self.start(
+            reference=source, usage=CHANGE_REQUESTED, count=2, locks=["identity", "pose", "scene"],
+            instructions=shared + "Replace the book with the assigned object. Leave the assistant unchanged.",
+            lists=[{"name": "Object", "description": "Held by the reader", "entries": objects,
+                    "distribution": "Ordered"}]))
+        items = result["result"]["items"]
+        self.assertEqual([(i["prompt"], i["similar_to"]) for i in items], [(p, None) for p in prompts])
+        self.assertEqual(len(self.backend.writes()), 2)
+        for call in self.backend.calls[2:]:
+            self.assertNotIn("map", call.user_message)
+            self.assertIn("globe", call.user_message)
+            self.assertIn("Held by the reader", call.user_message)
+        self.assertNotIn("ALREADY WRITTEN", self.backend.writes()[1].user_message)
+
+    async def test_precise_pack_copy_is_repaired_and_checked_again(self):
+        changed = REFERENCE.replace("wooden", "painted")
+        missed = edit_review(source="painted", evidence="wooden", issue="The chair still has the old finish.")
+        self.backend.answers = [REFERENCE, missed, changed, edit_review()]
+        result = await self.terminal(await self.start(
+            usage=CHANGE_REQUESTED, count=1, instructions="Apply the finish to the chair.",
+            lists=[{"name": "Finish", "entries": ["painted"], "distribution": "Ordered"}]))
+        item = result["result"]["items"][0]
+        self.assertEqual((item["status"], item["prompt"]), ("done", changed))
+        self.assertEqual(len(self.backend.calls), 4)
+        repair = self.backend.writes()[1].user_message
+        self.assertIn("old finish", repair)
+        self.assertIn("painted", repair)
+        self.assertNotIn("repeated another prompt", repair)
+
+    async def test_repeated_rejected_edit_is_not_published(self):
+        missed = edit_review(source="painted", evidence="wooden", issue="The finish did not change.")
+        self.backend.answers = [REFERENCE, missed, REFERENCE]
+        result = await self.terminal(await self.start(
+            usage=CHANGE_REQUESTED, count=1, instructions="Change the finish to painted."))
+        item = result["result"]["items"][0]
+        self.assertEqual((item["status"], item["prompt"]), ("failed", ""))
+        self.assertIn("finish did not change", item["error"])
+        self.assertEqual(len(self.backend.calls), 3)
+
+    async def test_unverifiable_identity_review_does_not_authorize_a_rewrite(self):
+        self.backend.answers = [variation(0), "unreadable", "unreadable"]
+        result = await self.terminal(await self.start(
+            usage=CHANGE_REQUESTED, count=1, locks=["identity"], instructions="Move the reader to a station."))
+        item = result["result"]["items"][0]
+        self.assertEqual((item["status"], item["prompt"]), ("failed", ""))
+        self.assertIn("could not verify", item["error"])
+        self.assertEqual(len(self.backend.writes()), 1)
+
+    async def test_edit_review_keeps_each_assignment_separate_and_accepts_equivalent_wording(self):
+        lists = [{"name": "Location", "entries": ["railway terminal"], "distribution": "Ordered"},
+                 {"name": "Seat", "description": "Under the reader", "entries": ["bench"], "distribution": "Shuffle"}]
+        edited = REFERENCE.replace("in a wooden chair beside a tall window", "on a bench in a train station")
+        self.backend.answers = [edited, edit_review()]
+        result = await self.terminal(await self.start(
+            usage=CHANGE_REQUESTED, instructions="Use the lists.", lists=lists, count=1))
+        item = result["result"]["items"][0]
+        self.assertEqual(item["prompt"], edited)
+        review = json.loads(self.backend.calls[1].user_message)
+        fields = review["contract"]["original_requirements"]
+        self.assertEqual(fields["reference_before_edits"], REFERENCE)
+        self.assertEqual(fields["requested_changes"], "Use the lists.")
+        self.assertEqual(fields["THIS PROMPT"], item["entries"])
+        self.assertEqual(review["candidate"], edited)
+
+    async def test_regenerate_rechecks_who_owns_each_detail_and_rejects_a_wrong_repair(self):
+        source = "A man with a beard and a woman with a braid stand by the door."
+        wrong = "A man with a braid and a woman with a beard stand by the door. The man holds a lamp."
+        swapped = source + " The woman holds a lamp."
+        self.backend.answers = [
+            wrong, edit_review(source="man with a beard", evidence="man with a braid",
+                               issue="The people's features have been exchanged."),
+            swapped, edit_review(source="man's left hand", evidence="woman holds a lamp",
+                                 issue="The object went to the wrong person.")]
+        result = await self.terminal(await self.start(
+            reference=source, usage=CHANGE_REQUESTED, instructions="Add the assigned object.",
+            regenerate={"number": 2, "total": 3, "idea": None,
+                        "entries": [{"name": "Object", "description": "man's left hand", "entry": "a lamp"}],
+                        "others": [{"number": 1, "prompt": "A gardener holds a spade."}]}))
+        item = result["result"]["items"][0]
+        self.assertEqual((item["status"], item["prompt"]), ("failed", ""))
+        self.assertIn("wrong person", item["error"])
+        self.assertEqual(len(self.backend.calls), 4)
+        for call in self.backend.calls:
+            self.assertNotIn("gardener", call.user_message)
+            self.assertIn("man's left hand", call.user_message)
 
     async def test_an_unreadable_brainstorm_does_not_stop_the_batch(self):
         self.backend.ideas = "One long paragraph with every idea in it."

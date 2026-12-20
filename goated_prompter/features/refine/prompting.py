@@ -53,11 +53,9 @@ VARIATION_INSTRUCTIONS = {
     ),
     "change_only": (
         "Your task is a minimal edit. Copy the reference sentence by sentence, tag by tag, in the same order. "
-        "Keep its exact words except the phrases that the request or their direct consequences require you to "
-        "change. Keep the full colour palette, every subject's appearance, position, pose, expression, action "
-        "and all props exactly as written unless the request changes them. Preserve the words inside quotes "
-        "unless asked to edit them. Details listed as free to change may differ from the reference. Check the "
-        "original line by line and restore any missing details before returning the complete prompt."
+        "Keep the exact words everywhere except the requested changes and their direct consequences. "
+        "Preserve unrelated details, including quoted text. Details listed as free to change may differ. "
+        "Check the finished tags and prose against each requested change before returning the complete prompt."
     ),
     "brainstorm": (
         "Plan one short idea per line, in the requested order. Each idea is one short line, not a finished prompt, "
@@ -125,6 +123,30 @@ def writing_outline(reference, outline):
     return outline
 
 
+EDIT_SCOPE = (
+    "The request includes every entry assigned under THIS PROMPT. Apply them together, using each list's "
+    "name and description to identify what it changes and who it applies to. These edits override "
+    "conflicting reference and kept details only for the affected subject or feature.\n"
+    "Track each person separately. Keep their anatomy, physical traits, actions and points of contact with "
+    "that person throughout. When replacing someone, keep their role and rebuild their physical description "
+    "and movement for the replacement. Remove incompatible details wherever they occur. Make it clear whose "
+    "body, pose or action is described. Respect explicitly requested traits."
+)
+
+
+def edit_requirements(workflow, item, total):
+    """Keep the original fields separate so the reviewer can cite one source for each correction."""
+    return {
+        "reference_before_edits": workflow["reference"],
+        "requested_changes": workflow["instructions"],
+        "prompt_number": item["number"], "total": total,
+        "THIS PROMPT": item["entries"],
+        "style": workflow["style"], "capture": workflow["capture"],
+        "scope": EDIT_SCOPE,
+        "reference_details": keep_section(workflow["usage"], workflow["locks"]),
+    }
+
+
 def _reference_and_instructions(reference, instructions, usage, style, capture):
     """The batch's source and request."""
     parts = []
@@ -138,11 +160,8 @@ def _reference_and_instructions(reference, instructions, usage, style, capture):
         if capture != "Auto":
             request.append(f"Requested capture: {capture}")
     if usage == CHANGE_REQUESTED:
+        request.append(EDIT_SCOPE)
         request.append(
-            "Apply only the changes requested above.\n"
-            "If replacing subjects, describe each replacement from scratch in its original role. For every subject, "
-            "adapt all physical features, poses, movements and expressions to its own anatomy. Remove every trace "
-            "of features that belong only to the old subjects.\n"
             "If changing style or capture, convert the medium, rendering and any incompatible layout wording "
             "throughout. Rewrite the placement of overlaid captions relative to subjects or landmarks, never the "
             "frame or image boundaries. Keep them as typographic overlays. Keep physical labels on their original "
