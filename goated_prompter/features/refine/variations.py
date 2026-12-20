@@ -180,7 +180,7 @@ class VariationService:
                                             earlier=shown, note=note)
             system, user = build_variation_messages(
                 source, workflow["instructions"], workflow["usage"], item_text, workflow["behavior"],
-                locks=workflow["locks"], colors=workflow["colors"], style=workflow["style"],
+                locks=workflow["locks"], style=workflow["style"],
                 capture=workflow["capture"], target=adapter, length=length, contract=contract)
             return PromptInstruction(system_message=system, user_message=user, model_family=family,
                                      diagnostic_stage="variations:write", max_tokens=None, unlimited_tokens=True,

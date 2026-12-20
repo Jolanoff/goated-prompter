@@ -4,7 +4,7 @@ from ...options.lengths import PROMPT_LENGTH_NAMES
 from ...options.styles import CAPTURE_NAMES, STYLE_NAMES, UNSUPPORTED_STYLES, style_family
 from ...options.targets import TARGET_MODEL_NAMES, canonical_target
 from ...options.variations import (
-    BRAINSTORM_MODES, CHANGE_REQUESTED, COLOR_MODES, INHERIT_LENGTH, INHERIT_STRUCTURE, KEEP_DETAILS,
+    BRAINSTORM_MODES, CHANGE_REQUESTED, INHERIT_LENGTH, INHERIT_STRUCTURE, KEEP_DETAILS,
     MATCH_REFERENCE, MAX_ENTRY_CHARS, MAX_LISTS_PER_BATCH, MAX_PACK_DESCRIPTION_CHARS, MAX_PACK_ENTRIES,
     MAX_PACK_NAME_CHARS, MAX_PACKS, MAX_PROFILES, MAX_SEED, MAX_VARIATIONS, PACK_DISTRIBUTIONS,
     REFERENCE_USAGE_ALIASES, REFERENCE_USAGES, SEED_MODES,
@@ -16,9 +16,10 @@ MAX_PROMPT_CHARS = 100000
 MAX_INSTRUCTION_CHARS = 10000
 MAX_ERROR_CHARS = 2000
 RESULT_STATUSES = ("done", "failed", "stopped")
-# Image settings of drafts, batches and profiles saved while Variations still took a reference image. These fields are
-# dropped on load, and details kept from the image are kept from the prompt.
-RETIRED_IMAGE_FIELDS = ("image_locks", "panels", "has_image")
+# Image settings of drafts, batches and profiles saved while Variations still took a reference image, including the
+# colour choice for a drawn source. These fields are dropped on load, and details kept from the image are kept from
+# the prompt.
+RETIRED_IMAGE_FIELDS = ("image_locks", "panels", "has_image", "colors")
 
 
 def _choice(value, options, name):
@@ -146,7 +147,6 @@ def validate_variation_request(payload):
         "target": target,
         "length": _choice(payload.get("length", INHERIT_LENGTH), (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
         "locks": [] if structure else locks(payload.get("locks", [])),
-        "colors": _choice(payload.get("colors", COLOR_MODES[0]), COLOR_MODES, "colour setting"),
         "lists": [_list(item) for item in lists],
         # The batch seed deals the packs and seeds each variation's sampling; None lets the engine choose.
         "seed": _seed(payload.get("seed"), optional=True),
@@ -185,7 +185,7 @@ def default_variations_draft():
     return {"active": False, "reference": "", "reference_target": None, "instructions": "",
             "usage": CHANGE_REQUESTED, "count": 5, "brainstorm": BRAINSTORM_MODES[0], "target": MATCH_REFERENCE,
             "length": INHERIT_LENGTH, "locks": list(KEEP_DETAILS), "packs": [], "list_text": "",
-            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto", "colors": COLOR_MODES[0],
+            "list_distribution": PACK_DISTRIBUTIONS[0], "style": "Auto", "capture": "Auto",
             "seed": 0, "seed_mode": SEED_MODES[0], "job_id": None,
             "merged": 0, "batch": None, "regenerating": None, "results": []}
 
@@ -195,8 +195,8 @@ def _batch(value):
     if value is None:
         return None
     fields = {"reference", "reference_target", "instructions", "usage", "target", "length", "locks", "total"}
-    # Style, capture and colours came later; batches saved before them used none.
-    later = {"style", "capture", "colors"}
+    # Style and capture came later; batches saved before them used none.
+    later = {"style", "capture"}
     if not isinstance(value, dict) or not fields <= set(value) <= fields | later | set(RETIRED_IMAGE_FIELDS):
         raise ValueError("Invalid batch settings.")
     # A batch written from a picture can no longer be regenerated here: the page keeps its cards, not the batch.
@@ -213,7 +213,6 @@ def _batch(value):
             "target": _target(value["target"], allow_match=True),
             "length": _choice(value["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
             "locks": locks(value["locks"]),
-            "colors": _choice(value.get("colors", COLOR_MODES[0]), COLOR_MODES, "colour setting"),
             "total": _count(value["total"], "Batch size")}
 
 
@@ -281,7 +280,6 @@ def validate_variations_draft(value):
         "target": _target(draft["target"], allow_match=True),
         "length": _choice(draft["length"], (INHERIT_LENGTH, *PROMPT_LENGTH_NAMES), "length"),
         "locks": locks(draft["locks"]),
-        "colors": _choice(draft["colors"], COLOR_MODES, "colour setting"),
         "packs": packs,
         "list_text": text(draft["list_text"], "Pasted list", MAX_PROMPT_CHARS, optional=True),
         "list_distribution": _choice(draft["list_distribution"], PACK_DISTRIBUTIONS, "distribution"),
@@ -333,7 +331,7 @@ def validate_pack(record):
 
 
 # What a saved profile restores: how a batch is written, not its source (reference) or its results.
-PROFILE_SETTINGS = ("instructions", "usage", "style", "capture", "colors", "locks", "count", "brainstorm", "target",
+PROFILE_SETTINGS = ("instructions", "usage", "style", "capture", "locks", "count", "brainstorm", "target",
                     "length", "packs", "list_text", "list_distribution", "seed", "seed_mode")
 
 

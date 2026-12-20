@@ -12,7 +12,7 @@ import { KeepToggles } from "./Sources.jsx";
 import VariationResults from "./VariationResults.jsx";
 import { usePacks, useProfiles } from "./useLibrary.js";
 import {
-  brainstormModes, changeRequested, colorModes, inheritConcept, inheritLength, inheritStructure, matchReference,
+  brainstormModes, changeRequested, inheritConcept, inheritLength, inheritStructure, matchReference,
   maxListsPerBatch, maxSeed, maxVariations, referenceUsages, seedModes,
 } from "./options.js";
 import {
@@ -168,11 +168,6 @@ export default function VariationsTab({ preferences, job, disabled, canGenerate,
               <select className={ui.select} value={draft.capture} disabled={disabled || !realistic}
                 onChange={(event) => update({ capture: event.target.value })}>
                 {inputs.capture[0].map((value) => <option key={value}>{value}</option>)}
-              </select>
-            </label>
-            <label className={`${ui.field} flex-1 basis-32`}><span>Colors</span>
-              <select className={ui.select} value={draft.colors} disabled={disabled} onChange={(event) => update({ colors: event.target.value })}>
-                {colorModes.map((mode) => <option key={mode}>{mode}</option>)}
               </select>
             </label>
           </div>

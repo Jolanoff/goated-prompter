@@ -17,8 +17,6 @@ REFERENCE_USAGE_ALIASES = {
 KEEP_DETAILS = ("identity", "outfit", "pose", "scene", "camera", "lighting", "colors")
 # Details kept when New shots is chosen with nothing kept: the people, their clothes and the palette stay.
 CONCEPT_DEFAULT_LOCKS = ("identity", "outfit", "colors")
-# Colours of a drawn or toned source: believable natural colours, or the source's own.
-COLOR_MODES = ("Natural", "As drawn")
 PACK_DISTRIBUTIONS = ("Ordered", "Shuffle", "Random")
 BRAINSTORM_MODES = ("Auto", "On", "Off")
 # Seed control between batches, as in ComfyUI: a new seed, the same seed, or the last seed plus one.

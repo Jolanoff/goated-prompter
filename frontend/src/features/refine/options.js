@@ -13,10 +13,9 @@ export const keepDetails = ["identity", "outfit", "pose", "scene", "camera", "li
 export const keepDetailNames = { identity: "People and faces", outfit: "Outfit", pose: "Pose", scene: "Setting",
   camera: "Camera angle", lighting: "Lighting", colors: "Colors" };
 export const conceptDefaultLocks = ["identity", "outfit", "colors"];
-export const colorModes = ["Natural", "As drawn"];
 // What a saved profile restores; mirrors PROFILE_SETTINGS in goated_prompter/features/refine/contract.py.
-export const profileSettings = ["instructions", "usage", "style", "capture", "colors", "locks", "count", "brainstorm",
-  "target", "length", "packs", "list_text", "list_distribution", "seed", "seed_mode"];
+export const profileSettings = ["instructions", "usage", "style", "capture", "locks", "count", "brainstorm", "target",
+  "length", "packs", "list_text", "list_distribution", "seed", "seed_mode"];
 export const packDistributions = ["Ordered", "Shuffle", "Random"];
 export const brainstormModes = ["Auto", "On", "Off"];
 export const seedModes = ["Randomize", "Fixed", "Increment"];

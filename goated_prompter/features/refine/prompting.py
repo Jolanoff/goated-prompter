@@ -3,7 +3,7 @@
 import re
 
 from ...options.variations import (
-    CHANGE_REQUESTED, COLOR_MODES, INHERIT_CONCEPT, INHERIT_STRUCTURE, KEEP_DETAILS,
+    CHANGE_REQUESTED, INHERIT_CONCEPT, INHERIT_STRUCTURE, KEEP_DETAILS,
 )
 from ...output_repetition import anima_tags
 from ...prompting.styles import style_guidance
@@ -77,10 +77,6 @@ DETAIL_NAMES = {"identity": "who each person is (face, hair, build)", "outfit": 
                 "pose": "poses and body placement", "scene": "the setting", "camera": "camera angle and distance",
                 "lighting": "lighting", "colors": "colour palette", "composition": "composition",
                 "materials": "materials", "style": "style"}
-# Colour choices for a drawn or toned source.
-COLOR_TEXT = {COLOR_MODES[0]: "If a source is black and white or toned, give the scene natural, believable colours "
-                              "that fit it.",
-              COLOR_MODES[1]: "Keep the source's own colours, black and white or toned included."}
 
 
 def keep_section(usage, prompt_locks):
@@ -202,8 +198,8 @@ def _usage_section(usage, behavior):
     return behavior[USAGE_SECTIONS[usage]]
 
 
-def build_variation_messages(reference, instructions, usage, item_text, behavior, *, locks=(), colors=COLOR_MODES[0],
-                             style="Auto", capture="Auto", target="", length="", contract=""):
+def build_variation_messages(reference, instructions, usage, item_text, behavior, *, locks=(), style="Auto",
+                             capture="Auto", target="", length="", contract=""):
     """Build one variation's writer messages. Everything before ``item_text`` is the same for the whole batch."""
     system = "\n\n".join(part for part in [
         "You write prompts for image and video models. Return only the finished prompt: no title, notes, "
@@ -212,8 +208,6 @@ def build_variation_messages(reference, instructions, usage, item_text, behavior
         behavior["writer"],
         _writer_style(style, capture),
         _usage_section(usage, behavior),
-        # A toned or black-and-white source keeps its own colours only when asked.
-        COLOR_TEXT.get(colors, "") if colors != COLOR_MODES[0] else "",
         keep_section(usage, locks),
         "TARGET MODEL\n" + target if target else "",
         "LENGTH\n" + length if length else "",
