@@ -32,7 +32,9 @@ VARIATION_INSTRUCTIONS = {
     ),
     "format_only": (
         "Create a fresh scene from the request and assigned entries. Use the outline only for the writing "
-        "pattern, syntax, emphasis and density, adapting it to the target. When the request assigns one choice "
+        "pattern, syntax, emphasis and density, adapting it to the target. Quotation marks in the prompt text are "
+        "drawn as visible text: use them only for words the image shows as text, never around tags, settings or "
+        "descriptions. When the request assigns one choice "
         "per prompt, take each choice exactly once in the stated order. Start each idea with its assigned choice. "
         "Ignore any suggestion that conflicts with that assignment. Where the request leaves room, choose "
         "contrasting subjects, activities, surroundings and viewpoints. Give each scene its own opening and "
