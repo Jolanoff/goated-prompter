@@ -11,7 +11,7 @@ import {
 const draft = (patch = {}) => ({
   reference: "A reader in a chair.", reference_target: "Krea 2", instructions: "Different rooms.", usage: inheritConcept,
   style: "Auto", capture: "Auto",
-  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"], colors: "Natural",
+  count: 3, brainstorm: "Auto", target: "Match reference", length: "Inherit", locks: ["lighting"],
   packs: [], list_text: "", list_distribution: "Ordered", job_id: null, merged: 0, results: [], ...patch,
 });
 test("a batch request carries the kept details and no image settings", () => {

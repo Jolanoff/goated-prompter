@@ -234,6 +234,18 @@ class MessageTests(unittest.TestCase):
                                                     variation_item_text(1, 1), builtin_variation_instructions())
         self.assertNotIn("KEPT DETAILS", structure)
 
+    def test_new_scenes_keeps_quotation_marks_for_visible_text(self):
+        # An outline can call a closing list "tags"; quoting them would draw them as text in the image.
+        rule = "Quotation marks in the prompt text are drawn as visible text: use them only for words the image shows"
+        behavior = builtin_variation_instructions()
+        structure, _user = build_variation_messages("outline", "New rooms.", INHERIT_STRUCTURE,
+                                                    variation_item_text(1, 1), behavior)
+        self.assertIn(rule, structure)
+        # Modes that work from the reference keep its own quotes.
+        for usage in (INHERIT_CONCEPT, CHANGE_REQUESTED):
+            system, _user = build_variation_messages(REFERENCE, "New rooms.", usage, variation_item_text(1, 1), behavior)
+            self.assertNotIn(rule, system)
+
     def test_recreating_keeps_overlaid_captions_as_overlays(self):
         _system, written = build_variation_messages(REFERENCE, "Add a sign.", CHANGE_REQUESTED, variation_item_text(1, 1),
                                                     builtin_variation_instructions())
@@ -246,11 +258,6 @@ class MessageTests(unittest.TestCase):
         brainstorm, _user = build_brainstorm_messages(REFERENCE, "New poses.", INHERIT_CONCEPT, 3,
                                                       builtin_variation_instructions())
         self.assertIn("Name a kept detail in an idea only when that idea's pose and viewpoint show it", brainstorm)
-
-    def test_colours_kept_as_drawn_apply_without_an_image_too(self):
-        system, _user = self.messages(variation_item_text(1, 1), colors="As drawn")
-        self.assertIn("Keep the source's own colours", system)
-        self.assertNotIn("drawing depicts", system)
 
     def test_a_chosen_style_is_sent_as_a_requested_change(self):
         system, user = build_variation_messages(REFERENCE, "", CHANGE_REQUESTED, variation_item_text(1, 1),
@@ -287,6 +294,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(draft["locks"], ["pose", "identity"])
         self.assertNotIn("panels", draft)
         self.assertNotIn("image_locks", draft)
+        # The colour choice for a drawn source left with the picture too.
+        draft = validate_variations_draft({"locks": ["pose"], "colors": "As drawn"})
+        self.assertEqual(draft["locks"], ["pose"])
+        self.assertNotIn("colors", draft)
+        saved = {"reference": "A room.", "reference_target": None, "instructions": "Other rooms.",
+                 "usage": CHANGE_REQUESTED, "target": "Match reference", "length": "Inherit", "locks": [], "total": 2}
+        self.assertNotIn("colors", validate_variations_draft({"batch": {**saved, "colors": "Natural"}})["batch"])
         batch = {"reference": "", "reference_target": None, "instructions": "", "usage": CHANGE_REQUESTED,
                  "target": "Match reference", "length": "Inherit", "locks": [], "total": 2, "has_image": True,
                  "image_locks": ["identity"], "panels": "Whole image"}
@@ -294,11 +308,12 @@ class ContractTests(unittest.TestCase):
 
     def test_profiles_keep_settings_only_with_unique_names(self):
         settings = {"usage": "Change only", "locks": ["outfit"], "image_locks": ["identity"], "panels": "Whole image",
-                    "seed": 7}
+                    "colors": "As drawn", "seed": 7}
         saved = validate_profiles({"profiles": [{"id": "p1", "name": " Panels ", "settings": settings}]})["profiles"][0]
         self.assertEqual((saved["name"], saved["settings"]["usage"], saved["settings"]["seed"],
                           saved["settings"]["locks"]), ("Panels", CHANGE_REQUESTED, 7, ["outfit", "identity"]))
         self.assertNotIn("image_locks", saved["settings"])
+        self.assertNotIn("colors", saved["settings"])
         self.assertNotIn("reference", saved["settings"])
         for bad in ({"reference": "A room."}, {"results": []}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -394,9 +409,9 @@ class ContractTests(unittest.TestCase):
             validate_variations_draft({"results": [result, {**result, "number": 2}]})
         batch = {"reference": "A room.", "reference_target": None, "instructions": "Other rooms.",
                  "usage": "Same concept", "target": "Match reference", "length": "Inherit", "locks": [], "total": 3}
-        # Batches saved before Style, Capture and Colors existed load with their defaults.
+        # Batches saved before Style and Capture existed load with their defaults.
         self.assertEqual(validate_variations_draft({"batch": batch})["batch"],
-                         {**batch, "usage": INHERIT_CONCEPT, "style": "Auto", "capture": "Auto", "colors": "Natural"})
+                         {**batch, "usage": INHERIT_CONCEPT, "style": "Auto", "capture": "Auto"})
         with self.assertRaises(ValueError):
             validate_variations_draft({"batch": {**batch, "total": 0}})
 

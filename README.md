@@ -293,7 +293,7 @@ The app writes prompts; the quality and faithfulness of the generated descriptio
 
 Open **Variations** from the sidebar. Paste or import a reference prompt, or click **Make variations** under Builder output. Say what should change, pick how the prompt is used and how many prompts to write.
 
-1. **Recreate it** keeps every detail and changes only the look (Style, Capture, Colors) and what you ask: a precise edit.
+1. **Recreate it** keeps every detail and changes only the look (Style, Capture) and what you ask: a precise edit.
 2. **New shots** keeps who is there, what they do and the theme, and changes poses, viewpoint, place and light.
 3. **New scenes** borrows only the writing pattern of a reference prompt and writes new scenes from your request.
 4. **Keep from prompt** is a row of small toggles for people, outfit, pose, setting, camera angle, lighting and colors (hover one for its name). A ticked detail stays as the prompt has it; an unticked one may change.

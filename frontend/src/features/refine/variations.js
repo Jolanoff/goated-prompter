@@ -32,7 +32,7 @@ export function batchSnapshot(draft) {
   const structure = draft.usage === inheritStructure;
   return { reference: draft.reference, reference_target: draft.reference_target, instructions: draft.instructions,
     usage: draft.usage, style: draft.style, capture: effectiveCapture(draft), target: draft.target, length: draft.length,
-    locks: structure ? [] : draft.locks, colors: draft.colors, total: draft.count };
+    locks: structure ? [] : draft.locks, total: draft.count };
 }
 
 /** The details a mode keeps by default. */
