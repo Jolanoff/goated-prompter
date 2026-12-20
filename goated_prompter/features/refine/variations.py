@@ -16,10 +16,13 @@ from ...local_jobs import JobCancelled
 from ...options.variations import (
     CHANGE_REQUESTED, INHERIT_LENGTH, INHERIT_STRUCTURE, MATCH_REFERENCE,
 )
+from ...planning.semantic_validation import (
+    SemanticValidationError, invariant_contract, repair_contract, review_candidate,
+)
 from ...prompting.output import OUTPUT_CONTRACT, output_contract
 from ...prompting.target_models import get_model_adapter, get_target_capabilities, resolve_target_length
 from .prompting import (
-    build_brainstorm_messages, build_structure_messages, build_variation_messages,
+    build_brainstorm_messages, build_structure_messages, build_variation_messages, edit_requirements,
     variation_format_note, variation_item_text, variation_variety_note, writing_outline,
 )
 from .contract import MAX_ERROR_CHARS
@@ -30,6 +33,8 @@ from .variety import (
 
 # A batch stops after this many variations fail in a row: the engine is not answering usefully.
 MAX_FAILURES_IN_A_ROW = 2
+# An edit gets one targeted correction, followed by the same checks as the first draft.
+MAX_EDIT_CORRECTIONS = 1
 # Earlier cards are numbered. Keep the sample distinct from those numbers when checking for copies.
 REFERENCE_KEY = "reference"
 
@@ -155,6 +160,7 @@ class VariationService:
     def _write_all(self, session, workflow, family, target, convert, items, others, total, progress, share):
         reference = workflow["reference"]
         structure_only = workflow["usage"] == INHERIT_STRUCTURE
+        precise = workflow["usage"] == CHANGE_REQUESTED
         source = self._outline(session, reference, family, progress) if structure_only else reference
         # An unspecified target lets the sample decide between prose, tags and other forms.
         target_known = workflow["reference_target"] is not None or workflow["target"] != MATCH_REFERENCE
@@ -168,14 +174,12 @@ class VariationService:
         adapter = get_model_adapter(target) if guided else ""
         # Only the modes that inherit content may discount shared reference wording.
         shared = "" if structure_only else reference
-        # With shared wording discounted, only a verbatim copy of the concept reference counts.
-        compare_source = {} if workflow["usage"] == CHANGE_REQUESTED else {REFERENCE_KEY: reference}
         mode = source_mode(reference)
 
         def instruction(item, earlier, note=""):
             # Only the last user part differs between variations, so the engine can reuse the processed start.
-            # A planned scene stands on its own. Showing other scenes here can pull their subjects into it.
-            shown = [] if structure_only and item["idea"] else earlier_prompts(earlier)
+            # Precise edits and planned scenes stand alone. Other cards can introduce unrelated subjects.
+            shown = [] if precise or (structure_only and item["idea"]) else earlier_prompts(earlier)
             item_text = variation_item_text(item["number"], total, idea=item["idea"], entries=item["entries"],
                                             earlier=shown, note=note)
             system, user = build_variation_messages(
@@ -190,13 +194,46 @@ class VariationService:
             return replace(current, user_message=current.user_message + "\n\n" + variation_format_note(error, contract),
                            diagnostic_stage=current.diagnostic_stage + ":format_retry")
 
-        def write(item, earlier, note=""):
-            return generate_validated_prompt(session, instruction(item, earlier, note), target, self.checkpoint,
+        def write(item, message):
+            return generate_validated_prompt(session, message, target, self.checkpoint,
                                              progress, repair, label=f"Variation {item['number']}", mode=mode)
 
+        def check_edit(item, message, prompt):
+            # Review the actual assignment, including its scope. Another card is never evidence for this edit.
+            requirements = invariant_contract(edit_requirements(workflow, item, total), target=target)
+            progress(f"Checking variation {item['number']} against the requested changes and subjects.")
+            for attempt in range(MAX_EDIT_CORRECTIONS + 1):
+                try:
+                    review_candidate(session, requirements, prompt, stage="variations:edit", family=family,
+                                     checkpoint=self.checkpoint, checks=("action_fidelity", "scene_fidelity"))
+                    return prompt
+                except SemanticValidationError as exc:
+                    # A failed audit without evidence is not a reason to invent a different edit.
+                    if not all(issue.get("source_quote") for issue in exc.issues):
+                        raise BackendGenerationError("The engine could not verify the requested edit. "
+                                                     "Try regenerating this variation.") from exc
+                    defect = " ".join(issue["message"] for issue in exc.issues)
+                    if attempt == MAX_EDIT_CORRECTIONS:
+                        raise BackendGenerationError(f"The corrected edit still missed a requested detail. {defect}") from exc
+                    progress(f"Correcting the requested details in variation {item['number']}.")
+                    correction = repair_contract(requirements, prompt, exc, exc.accepted_facts)
+                    revised = write(item, replace(message, user_message=correction,
+                                                  diagnostic_stage="variations:write:edit_retry"))
+                    if revised == prompt:
+                        raise BackendGenerationError(f"The engine repeated the rejected edit. {defect}") from exc
+                    prompt = revised
+
         def write_variation(item, earlier):
-            prompt = write(item, earlier)
-            compared = {**compare_source, **earlier}
+            message = instruction(item, earlier)
+            prompt = write(item, message)
+            compared = {REFERENCE_KEY: reference, **earlier}
+            if precise:
+                # Common edits can legitimately make most new wording identical. Check the requested facts,
+                # even on a retry, instead of asking the writer to vary locked details.
+                if (item["entries"] or "identity" in workflow["locks"]
+                        or find_duplicate(prompt, compared, shared) is not None):
+                    prompt = check_edit(item, message, prompt)
+                return prompt, None
             duplicate = find_duplicate(prompt, compared, shared)
             if duplicate is None:
                 return prompt, None
@@ -209,7 +246,7 @@ class VariationService:
                 item.update(prompt=prompt, similar_to=duplicate)
             note = variation_variety_note(None if copied else used_summary(earlier[duplicate], shared))
             try:
-                retry = write(item, earlier, note)
+                retry = write(item, instruction(item, earlier, note))
             except Exception as exc:
                 if not keep_first:
                     raise

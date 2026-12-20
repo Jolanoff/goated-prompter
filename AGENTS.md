@@ -109,8 +109,8 @@ These rules apply to code, tests, documentation, audits and workflow changes.
 
 ## Local model location
 
-- The owner-provided local model folder is `G:\AI\models\LLM\qwen3.8`.
+- The owner-provided local model folder is `G:\AI\models\LLM\gemmaq4`.
   Use this known location for approved GPU tests rather than asking for it again.
-  It contains the Qwen3.8-27B Uncensored HauhauCS Aggressive model and matching
+  It contains the Gemma4-26B-A4B HauhauCS Balanced IQ4_XS model and matching
   mmproj. This reference does not waive task-scoped resource approval or authorize
   changing the owner's saved model settings.

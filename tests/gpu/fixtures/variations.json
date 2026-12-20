@@ -1,6 +1,25 @@
 {
   "cases": [
     {
+      "id": "recreate-pack-roles",
+      "covers": "Two packs, one shared change, separate people and hand positions, no transfer of the replaced subject's features",
+      "request": {
+        "reference": "A woman with long copper curls stands on the left, holding a book in her right hand. A woman with a silver braid on the right holds a pen in her left hand. They face each other by a window.",
+        "reference_target": "Krea 2",
+        "instructions": "Replace the person on the left with a bald man with a short beard. Give each person the object assigned to their hand instead of the original object. Keep their sides and hand positions. Add a tall oak bookcase full of old travel journals behind them.",
+        "usage": "Recreate it",
+        "locks": ["identity", "outfit", "pose", "scene", "camera", "lighting", "colors"],
+        "lists": [
+          {"name": "Reader", "description": "In the man's right hand", "distribution": "Ordered", "entries": ["a map", "a compass"]},
+          {"name": "Guide", "description": "In the woman's left hand", "distribution": "Ordered", "entries": ["a key", "a whistle"]}
+        ],
+        "seed": 17,
+        "count": 2
+      },
+      "absent": ["copper", "curls"],
+      "present": ["bald", "beard", "braid", "bookcase"]
+    },
+    {
       "id": "structure-open",
       "covers": "Open request with a known target, a writing pattern to follow and no scene details to inherit",
       "absent": ["violin", "orchestra", "balcony", "maroon", "concerto"],
